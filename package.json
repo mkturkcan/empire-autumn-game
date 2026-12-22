@@ -1,0 +1,49 @@
+{
+  "name": "empire-autumn-game",
+  "version": "1.0.0",
+  "description": "A driving game for the browser on six real roads in Upstate New York in October. three.js and WebGL 2, built with Vite.",
+  "private": true,
+  "license": "MIT",
+  "homepage": "https://kedikatstudios.itch.io/empire-autumn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mkturkcan/empire-autumn-game.git"
+  },
+  "bugs": "https://github.com/mkturkcan/empire-autumn-game/issues",
+  "type": "module",
+  "keywords": [
+    "game",
+    "driving",
+    "racing",
+    "threejs",
+    "webgl2",
+    "openstreetmap",
+    "lidar",
+    "procedural"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build --base=./",
+    "build:lite": "npm run build && node tools/build-lite.mjs",
+    "portable": "npm run build && node tools/portable.mjs",
+    "itch": "node tools/itch-zip.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "verify:portable": "node --max-old-space-size=512 tools/portable-check.mjs",
+    "verify:route": "node --max-old-space-size=512 tools/survey.mjs",
+    "verify:shaders": "node tools/glsl.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "test:fast": "node tools/test-fast.mjs"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "linkedom": "0.18.15",
+    "playwright": "1.66.0",
+    "vite": "7.3.8"
+  }
+}

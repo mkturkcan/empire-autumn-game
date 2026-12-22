@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#06120e">
+  <title>EMPIRE AUTUMN — Upstate New York</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2050%2050%22%3E%3Cstyle%3Esvg%7Bfill%3A%23151a20%7D%40media(prefers-color-scheme%3Adark)%7Bsvg%7Bfill%3A%23f4f4ed%7D%7D%3C%2Fstyle%3E%3Ctext%20x%3D%2227%22%20y%3D%2236.5%22%20text-anchor%3D%22middle%22%20transform%3D%22skewX(-12)%22%20font-family%3D%22Helvetica%20Neue%2CHelvetica%2CArial%2CSegoe%20UI%2Csans-serif%22%20font-weight%3D%22800%22%20font-size%3D%2231%22%20letter-spacing%3D%22-1%22%3EEA%3C%2Ftext%3E%3Crect%20x%3D%229%22%20y%3D%2241%22%20width%3D%2232%22%20height%3D%223.2%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="./src/style.css">
+  <style>
+/* The loading screen (src/attesa.js, src/plates.js). It stands in the page so that it is there with its first bytes; colours, slant and type are those of src/stile.css. */
+html,body{margin:0;height:100%;overflow:hidden;background:#06120e;overscroll-behavior:none}
+#load{--u:min(1vw,1.7778vh);--m:max(18px,calc(3.6*var(--u)));--show:Empire,"DIN Condensed","Avenir Next Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",Arial,sans-serif;
+ position:absolute;inset:0;overflow:hidden;background:#06120e;color:#f7f5ee;font:400 max(13px,calc(1.16*var(--u)))/1.4 Bahnschrift,Officina,"DIN Alternate","Avenir Next Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",Arial,sans-serif}
+#load p,#load h1{margin:0}
+#load .plate{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;opacity:0;transition:opacity 1.07s ease}
+#load .plate.visible{opacity:1;animation:av-push 24s linear both}
+#plates,#plates:after{position:absolute;inset:0;width:100%;height:100%}
+#plates:after{content:"";background:linear-gradient(0deg,#06120ef2 0,#06120eb8 17%,#06120e38 40%,transparent 56%),linear-gradient(180deg,#06120e8c,transparent 24%)}
+@keyframes av-push{from{transform:scale(1.001)}to{transform:scale(1.07)}}
+@keyframes av-in{from{opacity:0;transform:translate3d(-28px,0,0)}}
+.av-mark{position:absolute;left:var(--m);top:var(--m);width:max(196px,calc(26*var(--u)))}
+.av-mark svg{display:block;width:100%;height:auto}
+#load .photoNote{position:absolute;right:var(--m);top:var(--m);left:auto;bottom:auto;text-align:right;font-size:max(12px,calc(1.02*var(--u)));line-height:1.35;color:#e4ebe6}
+#load .photoNote[hidden]{display:none}
+#load #plateName,#load #platePlace{display:block;font-size:inherit;color:inherit}
+#load #plateName{font-weight:600;color:#f7f5ee}
+.av-foot{position:absolute;left:var(--m);right:var(--m);bottom:calc(var(--m)*.86);display:flex;justify-content:space-between;align-items:flex-end;gap:calc(4*var(--u))}
+.av-road{min-width:0;animation:av-in .6s cubic-bezier(.16,1,.3,1) both}
+.av-no{display:inline-block;transform:skewX(-9deg);background:#ffb52e;color:#0a1510;font-weight:600;font-size:max(13px,calc(1.3*var(--u)));line-height:1;padding:.36em .7em .32em;margin:0 0 .55em .5em}
+.av-no:empty{display:none}
+#load h1.routeName{margin:0;font:400 max(34px,calc(6.1*var(--u)))/.93 var(--show);letter-spacing:.004em;text-transform:uppercase;text-wrap:balance;text-shadow:none;color:#f7f5ee;max-width:11.5em}
+.av-way{color:#d5dfd8;font-size:max(14px,calc(1.42*var(--u)));margin-top:.5em!important}
+.av-state{flex:none;text-align:right;max-width:min(46vw,34em)}
+#load .loadNumber{display:block;font:400 max(38px,calc(5.6*var(--u)))/.9 var(--show);margin:0 0 .12em;letter-spacing:0}
+#load #loadMessage{font-weight:400;color:#f7f5ee}
+#loadBytes{color:#bdcbc2;min-height:1.4em;font-variant-numeric:tabular-nums}
+#load #loadWide{display:flex;justify-content:flex-end;align-items:center;gap:.5em;margin-top:.35em;font-weight:600;color:#ffb52e}
+#load #loadWide[hidden],#load.error #loadWide{display:none}
+#loadWide svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2}
+.av-keys{position:absolute;right:var(--m);top:var(--m);display:flex;gap:1.5em;color:#e4ebe6;font-size:max(12px,calc(1.02*var(--u)))}
+.av-keys span{display:flex;align-items:center;gap:.5em}
+.av-keys kbd{font:inherit;font-weight:600;border:1px solid #f7f5ee80;border-radius:.22em;min-width:1.55em;padding:.02em .36em;text-align:center;box-sizing:border-box}
+#load #bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:#f7f5ee2e}
+#load #bar i{display:block;width:100%;height:100%;background:#ffb52e;transform:scaleX(var(--loaded,.02));transform-origin:left;transition:transform .32s ease}
+#load #bar.live i{transition:none;will-change:transform}
+#loadAgain{display:none;pointer-events:auto;margin-top:1.1em;background:#ffb52e;color:#0a1510;border:0;padding:.62em 1.5em .58em;font:600 max(15px,calc(1.3*var(--u)))/1 inherit;font-family:inherit;transform:skewX(-9deg);cursor:pointer}
+#load.again #loadAgain,#load.error #loadAgain{display:inline-block}
+#load.error :is(#bar,.loadNumber,.av-keys,.photoNote,.av-road,#loadBytes){display:none}
+#load.error .av-foot{justify-content:flex-start}
+#load.error .av-state{text-align:left;max-width:36em}
+#load.error #loadMessage{font-size:max(16px,calc(1.6*var(--u)));line-height:1.45;color:#f7f5ee}
+@media (pointer:coarse),(max-width:760px){.av-keys{display:none}}
+@media (max-width:640px) and (orientation:portrait){.av-mark{width:56vw}.av-foot{display:block}.av-state{display:grid;grid-template-columns:auto 1fr;gap:0 1em;align-items:end;text-align:right;max-width:none;margin-top:1.4em}#load .loadNumber{grid-row:1/3;margin:0}}
+@media (prefers-reduced-motion:reduce){#load .plate.visible,.av-road{animation:none}}
+/* invito { */
+/* The featured drives (src/invito.js). The same cards are the upper part of the title page, so their look stands here. Two large ones side by side under a slanted cut, two small ones beneath. A picture is as large as the window and only moved and scaled: a card that opens is one transform, nothing is laid out or drawn again. */
+.iv{--u:min(1vw,1.7778vh);--m:max(18px,calc(3.6*var(--u)));--h:71vh;--cut:calc(.0792*var(--h));--w:20.5;--x1:calc(var(--m) + 3.25vh);--x2:calc(var(--x1) + 20.5vw + 1.3*var(--u));--y:calc(var(--h) + 3vh);--e:cubic-bezier(.3,.7,.1,1);--show:Empire,"DIN Condensed","Avenir Next Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",Arial,sans-serif;
+ position:absolute;inset:0;overflow:hidden;isolation:isolate;background:#06120e;color:#f7f5ee;font-family:Bahnschrift,Officina,"DIN Alternate","Avenir Next Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",Arial,sans-serif}
+#load:not(.front) .iv{display:none}
+#load.front :is(#plates,.av-keys,.photoNote){display:none}
+.iv-card{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;pointer-events:none;outline:none;-webkit-tap-highlight-color:transparent;transition:transform .62s var(--e),opacity .3s linear}
+.iv-win{position:absolute;left:0;top:0;width:100vw;height:100vh;overflow:hidden;transform-origin:0 0;transform:translate3d(0,0,0) scale(1) skewX(0deg);pointer-events:auto;cursor:pointer;transition:transform .62s var(--e)}
+.iv-pic{position:absolute;inset:0;transform-origin:0 0;transform:skewX(0deg) translate3d(var(--px,0),var(--py,0),0) scale(var(--k,.8));background:#0b1f18 center/cover;transition:transform .62s var(--e)}
+.iv-move{position:absolute;inset:0;animation:iv-move 26s ease-in-out infinite alternate;animation-delay:var(--phase,0s)}
+@keyframes iv-move{from{transform:scale(1.002)}to{transform:scale(1.06)}}
+.iv-move img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;color:transparent}
+.iv-l{opacity:0;transition:opacity .3s linear}.iv-l.on{opacity:1}
+/* (dark only behind the words: the pictures are the best thing here) */
+.iv-win:after{content:"";position:absolute;left:0;top:0;width:100%;height:var(--h);z-index:2;pointer-events:none;transition:opacity .24s linear;background:linear-gradient(0deg,#06120ee6 0,#06120ea6 14%,#06120e3d 27%,transparent 37%)}
+.iv-card[data-drive=neve]{z-index:1;--px:-.5vw;--py:-2.5vh}
+.iv-card[data-drive=pioggia]{z-index:2;--px:calc(-11vw - var(--cut));--py:-3vh}
+.iv-card[data-drive=pioggia] .iv-win{transform:translate3d(calc(50vw + var(--cut)),0,0) scale(1) skewX(-9deg)}
+.iv-card[data-drive=pioggia] .iv-pic{transform:skewX(9deg) translate3d(var(--px),var(--py),0) scale(var(--k,.8))}
+.iv-card[data-drive=pioggia] .iv-win:after{box-shadow:inset 3px 0 #06120e,inset 5px 0 #dcefe48c}
+.iv-floor{position:absolute;left:0;right:0;top:var(--h);bottom:0;z-index:3;background:#06120e;box-shadow:0 -2px #dcefe42e;transition:transform .62s var(--e)}
+.iv-small{z-index:4}
+.iv-small .iv-win{transform:translate3d(var(--x1),var(--y),0) scale(.205) skewX(-9deg)}
+.iv-small[data-drive=dopo] .iv-win{transform:translate3d(var(--x2),var(--y),0) scale(.205) skewX(-9deg)}
+.iv-small .iv-pic{transform:skewX(9deg) translate3d(-16vh,-5vh,0) scale(1.14)}
+.iv-small .iv-win:after{height:102%;background:linear-gradient(0deg,#06120ef2 0,#06120ea8 36%,transparent 66%)}
+.iv-small.selected .iv-win:after{box-shadow:inset 0 0 0 max(10px,calc(1.1*var(--u))) #ffb52e}
+.iv-text{position:absolute;left:var(--m);bottom:calc(100vh - var(--h) + 2.6vh);display:grid;gap:calc(.62*var(--u));justify-items:start;pointer-events:none;text-shadow:0 1px 14px #06120eb8;transition:opacity .2s linear}
+.iv-card[data-drive=pioggia] .iv-text{left:calc(50vw - var(--cut) + 2.4*var(--u))}
+.iv-name{font:400 calc(8.2*var(--u))/.82 var(--show);text-transform:uppercase;letter-spacing:-.004em;transition:color .16s linear}
+.selected>.iv-text>.iv-name{color:#ffb52e}
+.iv-where{display:flex;align-items:center;gap:.6em;font-size:max(15px,calc(1.72*var(--u)));font-weight:600;line-height:1.2;white-space:nowrap}
+.iv-where em{font-style:normal;font-size:.8em;line-height:1;background:#ffb52e;color:#0a1510;padding:.32em .6em .26em;transform:skewX(-9deg);text-shadow:none;margin-left:.25em}
+.iv-look{font-size:max(13px,calc(1.28*var(--u)));line-height:1.3;color:#dde7e0;white-space:nowrap}
+.iv-small .iv-text{left:calc(var(--x1) - 1.2vh);width:calc(20.5vw - 1vh);bottom:calc(100vh - var(--y) - 20.5vh + 1.3vh);gap:calc(.28*var(--u))}
+.iv-small[data-drive=dopo] .iv-text{left:calc(var(--x2) - 1.2vh)}
+.iv-small .iv-name{font-size:max(19px,calc(2.55*var(--u)));line-height:.92}
+.iv-small .iv-where{font-size:max(11.5px,calc(1.02*var(--u)));gap:.5em}.iv-small .iv-where em{font-size:.86em}
+.iv-small .iv-look{font-size:max(11px,calc(.94*var(--u)))}
+.iv-go{position:absolute;bottom:calc(100vh - var(--h) + 2.8vh);right:var(--m);display:flex;align-items:center;gap:.6em;background:#06120e80;color:#f7f5ee;box-shadow:inset 0 0 0 max(1.5px,calc(.12*var(--u))) #f7f5ee94;font:400 max(17px,calc(2*var(--u)))/1 var(--show);text-transform:uppercase;padding:.5em 1em .44em;transform:skewX(-9deg);transition:opacity .2s linear;pointer-events:none}
+.iv-go:before{content:"";border:solid transparent;border-width:.34em 0 .34em .56em;border-left-color:currentColor}
+.iv-card[data-drive=neve] .iv-go{right:calc(50vw + var(--cut) + 2.2*var(--u))}
+.selected>.iv-go{background:#ffb52e;color:#0a1510;box-shadow:none}
+.iv-fall{position:absolute;left:0;top:0;width:64vw;height:var(--h);z-index:1;overflow:hidden;pointer-events:none;transition:opacity .3s linear}
+.iv-fall i{position:absolute;left:0;top:calc(-1*var(--t));width:100%;height:calc(100% + var(--t));background-size:auto var(--t);animation:iv-fall var(--s) linear infinite}
+@keyframes iv-fall{to{transform:translate3d(0,var(--t),0)}}
+@keyframes iv-sway{from{transform:translate3d(-16px,0,0)}to{transform:translate3d(16px,0,0)}}
+.iv-snow{left:-20px;animation:iv-sway 7s ease-in-out infinite alternate}
+.iv-snow i{--t:420px;--s:9.5s;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3CradialGradient id='g'%3E%3Cstop offset='.25' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cg fill='url(%23g)'%3E%3Ccircle cx='111' cy='215' r='1.6' opacity='0.91'/%3E%3Ccircle cx='184' cy='41' r='1.6' opacity='0.66'/%3E%3Ccircle cx='364' cy='321' r='1.8' opacity='0.52'/%3E%3Ccircle cx='31' cy='47' r='2.2' opacity='0.53'/%3E%3Ccircle cx='8' cy='321' r='1.8' opacity='0.56'/%3E%3Ccircle cx='158' cy='76' r='2.6' opacity='0.89'/%3E%3Ccircle cx='25' cy='79' r='2.3' opacity='0.64'/%3E%3Ccircle cx='170' cy='343' r='2.6' opacity='0.74'/%3E%3Ccircle cx='41' cy='198' r='2' opacity='0.8'/%3E%3Ccircle cx='215' cy='411' r='1.7' opacity='0.83'/%3E%3Ccircle cx='404' cy='187' r='1.9' opacity='0.73'/%3E%3Ccircle cx='62' cy='111' r='1.7' opacity='0.85'/%3E%3Ccircle cx='365' cy='224' r='2' opacity='0.93'/%3E%3Ccircle cx='231' cy='301' r='1.9' opacity='0.65'/%3E%3Ccircle cx='332' cy='342' r='2.9' opacity='0.55'/%3E%3Ccircle cx='6' cy='16' r='2.5' opacity='0.79'/%3E%3Ccircle cx='412' cy='223' r='2.9' opacity='0.58'/%3E%3Ccircle cx='64' cy='3' r='2.7' opacity='0.85'/%3E%3Ccircle cx='346' cy='27' r='2' opacity='0.92'/%3E%3Ccircle cx='44' cy='220' r='2.7' opacity='0.74'/%3E%3Ccircle cx='106' cy='15' r='2.2' opacity='0.67'/%3E%3Ccircle cx='110' cy='199' r='2.4' opacity='0.7'/%3E%3Ccircle cx='325' cy='196' r='3' opacity='0.78'/%3E%3Ccircle cx='13' cy='78' r='2.3' opacity='0.81'/%3E%3Ccircle cx='286' cy='226' r='2.6' opacity='0.87'/%3E%3Ccircle cx='392' cy='241' r='1.6' opacity='0.66'/%3E%3C/g%3E%3C/svg%3E")}
+.iv-snow i+i{--t:620px;--s:8.2s;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='620' height='620'%3E%3CradialGradient id='g'%3E%3Cstop offset='.25' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cg fill='url(%23g)'%3E%3Ccircle cx='91' cy='374' r='3.5' opacity='0.37'/%3E%3Ccircle cx='615' cy='562' r='3.2' opacity='0.52'/%3E%3Ccircle cx='483' cy='156' r='3.2' opacity='0.59'/%3E%3Ccircle cx='264' cy='267' r='3.5' opacity='0.44'/%3E%3Ccircle cx='340' cy='7' r='3.3' opacity='0.64'/%3E%3Ccircle cx='261' cy='541' r='3.2' opacity='0.52'/%3E%3Ccircle cx='393' cy='478' r='3.6' opacity='0.46'/%3E%3Ccircle cx='226' cy='477' r='3.5' opacity='0.62'/%3E%3Ccircle cx='186' cy='112' r='6.5' opacity='0.59'/%3E%3Ccircle cx='562' cy='72' r='3.3' opacity='0.45'/%3E%3Ccircle cx='503' cy='179' r='6.3' opacity='0.4'/%3E%3Ccircle cx='602' cy='572' r='4' opacity='0.67'/%3E%3Ccircle cx='248' cy='395' r='3.4' opacity='0.44'/%3E%3C/g%3E%3C/svg%3E")}
+.iv-rain i{--t:520px;--s:.74s;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='520'%3E%3Cg stroke='%23e6f0f6' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M80 120v28' opacity='0.27'/%3E%3Cpath d='M245 378v34' opacity='0.23'/%3E%3Cpath d='M207 424v23' opacity='0.2'/%3E%3Cpath d='M211 125v43' opacity='0.31'/%3E%3Cpath d='M85 70v26' opacity='0.3'/%3E%3Cpath d='M72 275v34' opacity='0.34'/%3E%3Cpath d='M233 297v39' opacity='0.33'/%3E%3Cpath d='M112 176v29' opacity='0.32'/%3E%3Cpath d='M186 458v34' opacity='0.14'/%3E%3Cpath d='M164 252v27' opacity='0.34'/%3E%3Cpath d='M70 419v44' opacity='0.28'/%3E%3Cpath d='M106 476v31' opacity='0.34'/%3E%3Cpath d='M150 36v39' opacity='0.15'/%3E%3Cpath d='M213 76v27' opacity='0.31'/%3E%3Cpath d='M120 352v43' opacity='0.23'/%3E%3Cpath d='M108 234v36' opacity='0.15'/%3E%3Cpath d='M16 444v41' opacity='0.17'/%3E%3C/g%3E%3C/svg%3E")}
+.iv-rain i+i{--t:640px;--s:.58s;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='640'%3E%3Cg stroke='%23e6f0f6' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M408 188v79' opacity='0.15'/%3E%3Cpath d='M348 411v78' opacity='0.21'/%3E%3Cpath d='M118 519v64' opacity='0.24'/%3E%3Cpath d='M372 354v79' opacity='0.1'/%3E%3Cpath d='M367 510v94' opacity='0.19'/%3E%3Cpath d='M178 546v93' opacity='0.14'/%3E%3Cpath d='M99 1v72' opacity='0.1'/%3E%3Cpath d='M191 355v85' opacity='0.22'/%3E%3Cpath d='M153 231v76' opacity='0.19'/%3E%3C/g%3E%3C/svg%3E")}
+/* A card is chosen: the rain slides away, the floor sinks, the picture takes the screen. */
+.iv:after{content:"";position:absolute;inset:0;z-index:10;pointer-events:none;opacity:0;background:linear-gradient(0deg,#06120ef2 0,#06120eb8 17%,#06120e38 40%,transparent 56%),linear-gradient(180deg,#06120e8c,transparent 24%);transition:opacity .5s linear .12s}
+#load.open .iv:after{opacity:1}
+#load.open .iv-card .iv-win{pointer-events:none}
+#load.open .iv-text,#load.open .iv-go,#load.open .iv-fall,#load.open .iv-win:after{opacity:0}
+#load.open .iv-floor,#load.open .iv-small:not(.on){transform:translate3d(0,34vh,0)}
+#load.open .iv-card[data-drive=pioggia]:not(.on) .iv-win{transform:translate3d(116vw,0,0) scale(1) skewX(-9deg)}
+#load.open .iv-card.on .iv-win{transform:translate3d(0,0,0) scale(1) skewX(0deg)}
+#load.open .iv-card.on .iv-pic{transform:skewX(0deg) translate3d(0,0,0) scale(1)}
+#load.open .iv-small.on{z-index:9}
+#load.still :is(.iv,.iv *,.iv *:before,.iv *:after,.iv:after){transition:none}
+#load.rise{animation:iv-rise .32s linear both}
+@keyframes iv-rise{from{opacity:0}}
+/* What the loading screen says, beside the small cards until one is chosen. */
+#load.front:not(.open) .av-road{display:none}
+#load.front:not(.open) .av-foot{left:calc(100vw - var(--m) - 46.6vw);top:74vh;bottom:auto;height:10.6vh;align-items:center;justify-content:flex-end}
+#load.front:not(.open):not(.error) .av-foot:before{content:"Choose a drive";margin-right:auto;font:400 max(22px,calc(2.6*var(--u)))/1 var(--show);text-transform:uppercase;color:#f7f5ee}
+#load.front .loadNumber{font-size:max(22px,calc(2.6*var(--u)))}
+#load.front .av-mark{filter:drop-shadow(0 1px 10px #06120e80)}
+#load.done .iv-win{pointer-events:none}
+/* The first picture of all: the cards come in from their sides, in a third of a second. */
+#load.front:not(.still) .iv-card,#load.front:not(.still) .iv-rest{animation:iv-in .3s var(--e,ease-out) backwards}
+#load.front .iv-card[data-drive=neve]{--fx:-3.4vw}#load.front .iv-card[data-drive=pioggia]{--fx:3.4vw}#load.front .iv-small{--fx:0;--fy:3.2vh;animation-delay:.05s}#load.front .iv-small[data-drive=dopo]{animation-delay:.09s}#load.front .iv-rest{--fx:0;--fy:2vh;animation-delay:.13s}
+@keyframes iv-in{from{transform:translate3d(var(--fx,0),var(--fy,0),0);opacity:0}}
+/* Where the player was last. */
+.iv-last .iv-text:before{content:"Last driven";justify-self:start;background:#06120eb8;color:#ffb52e;font-weight:600;font-size:max(12px,calc(1.02*var(--u)));line-height:1;padding:.42em .8em .34em;margin-left:.3em;transform:skewX(-9deg);text-shadow:none}
+.iv-small.iv-last .iv-text:before{font-size:max(10.5px,calc(.8*var(--u)))}
+#load.open .av-road{animation:none}
+/* Four of the tiles of the title page stand where they will stand (stile.css, .strip); one that is chosen early opens as soon as there is a game to open it. */
+.iv-rest{--u:min(1vw,1.7778vh);--m:max(18px,calc(3.6*var(--u)));--show:Empire,"DIN Condensed","Avenir Next Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",Arial,sans-serif;position:absolute;left:calc(100vw - var(--m) - 46.6vw + .4em);right:var(--m);bottom:5.5vh;height:8.35vh;display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:max(4px,calc(.42*var(--u)))}
+#load:not(.front) .iv-rest,#load.open .iv-rest,#load.error .iv-rest{display:none}
+.iv-rest button{position:relative;isolation:isolate;min-width:0;display:grid;align-content:center;gap:.1em;border:0;margin:0;background:none;color:#f7f5ee;text-align:left;padding:.2em .5em .1em 1.05em;font:inherit;font-size:max(11px,calc(.92*var(--u)));line-height:1.3;white-space:nowrap;pointer-events:auto;cursor:pointer;outline:none}
+.iv-rest button:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-9deg);background:linear-gradient(180deg,#102b2199,#0b1f18e0);box-shadow:inset 0 2px #dcefe42e}
+.iv-rest b{font:400 max(14px,calc(1.3*var(--u)))/1 var(--show);text-transform:uppercase}.iv-rest small{font-size:max(11px,calc(.76*var(--u)));color:#bdcbc2;overflow:hidden;text-overflow:ellipsis}
+.iv-rest .selected{color:#0a1510}.iv-rest .selected small{color:#1c1405d9}.iv-rest .selected:before{background:linear-gradient(90deg,#ffb52e,#ffc766);box-shadow:none}
+.iv-rest .asked:not(.selected):before{box-shadow:inset 0 0 0 2px #ffb52e}
+#load.done .iv-rest button{pointer-events:none}
+@media (max-height:640px){.iv-rest small{display:none}}
+@media (max-width:760px) and (orientation:landscape){.iv-small .iv-look{display:none}}
+@media (max-aspect-ratio:1/1){
+ .iv{--h:62vh}
+ .iv-big .iv-win{height:31vh}.iv-win:after{height:100%}
+ .iv-card.iv-big .iv-pic{transform:skewX(0deg) translate3d(0,0,0) scale(1)}
+ .iv-card[data-drive=pioggia] .iv-win{transform:translate3d(0,31vh,0) scale(1) skewX(0deg)}
+ .iv-card[data-drive=pioggia] .iv-win:after{box-shadow:inset 0 2px #dcefe45e}
+ .iv-text,.iv-card[data-drive=pioggia] .iv-text{left:var(--m)}.iv-card[data-drive=neve] .iv-text{bottom:calc(69vh + 1.6vh)}.iv-card[data-drive=pioggia] .iv-text{bottom:calc(38vh + 1.6vh)}
+ .iv-name{font-size:min(17vw,11vh)}.iv-where{font-size:max(14px,1.9vh)}.iv-look{font-size:max(12px,1.6vh)}
+ .iv-go,.iv-card[data-drive=neve] .iv-go{right:var(--m)}.iv-card[data-drive=neve] .iv-go{bottom:calc(69vh + 2vh)}.iv-card[data-drive=pioggia] .iv-go{bottom:calc(38vh + 2vh)}
+ .iv-small .iv-win,.iv-small[data-drive=dopo] .iv-win{width:calc(50vw - 1.3*var(--m));height:15vh;transform:translate3d(var(--m),64vh,0) scale(1) skewX(0deg)}
+ .iv-small[data-drive=dopo] .iv-win{transform:translate3d(calc(50vw + .3*var(--m)),64vh,0) scale(1) skewX(0deg)}
+ .iv-small .iv-pic{transform:skewX(0deg) translate3d(0,0,0) scale(1)}.iv-small.selected .iv-win:after{box-shadow:inset 0 0 0 3px #ffb52e}
+ .iv-small .iv-text,.iv-small[data-drive=dopo] .iv-text{left:calc(var(--m) + 10px);bottom:calc(21vh + 8px);width:calc(50vw - 1.3*var(--m) - 20px)}.iv-small[data-drive=dopo] .iv-text{left:calc(50vw + .3*var(--m) + 10px)}
+ .iv-small .iv-name{font-size:max(18px,2.6vh)}.iv-small .iv-where{white-space:normal}.iv-small .iv-look{display:none}
+ #load.open .iv-card.on .iv-win{width:100vw;height:100vh}#load.open .iv-big.on{z-index:9}
+ #load.front:not(.open) .av-foot{left:var(--m);top:80vh;height:8vh}.iv-rest{left:var(--m);bottom:3vh;height:7.4vh}
+}
+@media (prefers-reduced-motion:reduce){#load.front:not(.still) :is(.iv-card,.iv-rest),.iv-move,.iv-fall,.iv-fall i{animation:none}.iv-fall{display:none}.iv,.iv *,.iv *:before,.iv *:after{transition-duration:.01ms!important}}
+.iv-card[data-drive=neve] .iv-pic{background-image:url(data:image/webp;base64,UklGRjgDAABXRUJQVlA4WAoAAAAgAAAAJwAAFgAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggSgEAALAHAJ0BKigAFwA+0VaiTagkIqIwFVqpABoJZwC7BvJ10VEKB73UTeJXNNd4fkNSr1/PN5xYSnHtVWdhlsQYOL6mRWqkgQAA+dU5eCN60r7Ua1gpHIgl6f9lKXu89ouGSeA1r/cwVMqD9kQNoIT669a079WGKRYdrse0+5NntofOJEwY+sqmBHTvbLa3JesVyYBuGfGVOO0oHNWG4O+iIwBTjmTkE/4IFO40tYlbSOWsTvcLjG6d1kGjkKvd0OSnl3n4ZTmy9riX9tlnym9i6Dr5VQ+GK7T6Y5xtThfrQWLy8GtbhRg2ibOvn/yRp+UQKgMLhtdeoA8hlP15BlkZR14u3Fsx7hO0RY1/XqwoZRI5wl9/5vNl9155oWesGRmomYTEanHO/FAuX2VHkqtOO6fkFlWs2uPZ4ojObdvA+1nXkQMgIohOSMoAAA==)}
+.iv-card[data-drive=pioggia] .iv-pic{background-image:url(data:image/webp;base64,UklGRtACAABXRUJQVlA4WAoAAAAgAAAAJwAAFgAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDgg4gAAAJAGAJ0BKigAFwA+zVCfS6ekoqGwGq1Q8BmJQBdmdmguBGfR2ddWDrfPjv3FbKfcvX+xR2wc2g14nT9nEsAA/sF9yKc0LuYa6DtOJcboyOSZ26goDRNByMmckpfX6s+KMk35wXoNEVYGC4rhznVWzehmv8Ysd736K9unOfJfNC1svwoI+8Kbsd6ZyW61IDWiZFBCoo9QFwLMuPlKweNPJH5p/WDALzMQMnyBcGKzKmn4eCDiHtSNzszu4zPVaHDJLDdZOXL0ivqLXE4pGy5i1w7N0jeG+zijImzuW74YBHYqgAA=)}
+.iv-card[data-drive=oro] .iv-pic{background-image:url(data:image/webp;base64,UklGRuACAABXRUJQVlA4WAoAAAAgAAAAJwAAFgAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDgg8gAAAPAGAJ0BKigAFwA+0WCqUCglI6KlaZkAGglAFST3yG+5iTHuXjpuH+kYAX7HR3FpLqq3t0eDmfaMR9g022AvLgAA/q92oAz+3GK1CojnYm/x9quio+5G/oM4aaz0wxqPIJ7DixbtpDBasvLDN+kPKwUOCuKy3yWDkQsj7Mdx+HGgTia2OK6fg794cB1vpzITIoIXrlDcbu2ggN2PJOmbHYm/COlv8YCbHZ2YQWUZiE41t2J0T2c55P1ItwtXiCCWFtagKfDmRv+Go0JlBKZky4G30IFHCsHHdN2lYRUiEf4aHWrsFwa1g5yg08fPbUsgAAAA)}
+.iv-card[data-drive=dopo] .iv-pic{background-image:url(data:image/webp;base64,UklGRvgCAABXRUJQVlA4WAoAAAAgAAAAJwAAFgAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggCgEAALAGAJ0BKigAFwA+0VakTKgko6IqrAEAGgljALsEC3CsQy8s1z9YtXPvMYxGojwXeIq+1ip4Jx5Y2qeA5uhgAP7kPzNp6zm17kyE0KyzDLVhsgCHr/fL4Njxq8m5H7gOBvYWwsegYuG4M0Vkg5UW6nnTWx5QRPmK0ec7WW2GAk9+kJYVn/0BSjX2tygD0kT/oVc5djVz5A4+U0cdr3UiFFjcTQTqluNM5A5nYmEuiwFzWF/lyzj3HZp8S+BX+qutZJWns0y9Xub1REJcc2YyN6XUy8HitPVABAFF+IANy+PPusu3W3yEvYSFCBKkIDEPoCw1uYXwV0j0tPy+AEBpys0qRBfMlAqNIAAA)}
+/* } invito */
+  </style>
+</head>
+<body>
+  <canvas id="world" aria-label="Empire Autumn driving game"></canvas>
+  <main id="hud" hidden></main>
+  <div id="overlay" hidden></div>
+  <div id="load">
+    <div id="plates" aria-hidden="true">
+      <img class="plate visible" alt="" fetchpriority="high">
+      <img class="plate" alt="">
+    </div>
+<!-- invito { --><div class="iv"><button type="button" class="iv-card iv-big selected" data-action="drive-neve" data-drive="neve"><span class="iv-win"><span class="iv-pic"><span class="iv-move"><img class="iv-s" alt="" src="./invito/neve-s.webp" fetchpriority="high"><img class="iv-l" alt="" src="./invito/neve.webp" onload="this.classList.add('on')"></span></span><span class="iv-fall iv-snow"><i></i><i></i></span></span><span class="iv-text"><b class="iv-name">Snow</b><span class="iv-where"><em>NY 431</em>Whiteface Memorial Highway</span><span class="iv-look">Whiteface Mountain &nbsp;·&nbsp; 3:41 PM &nbsp;·&nbsp; Summit GTS</span></span><span class="iv-go">Drive</span></button><button type="button" class="iv-card iv-big" data-action="drive-pioggia" data-drive="pioggia"><span class="iv-win"><span class="iv-pic"><span class="iv-move"><img class="iv-s" alt="" src="./invito/pioggia-s.webp" fetchpriority="high"><img class="iv-l" alt="" src="./invito/pioggia.webp" onload="this.classList.add('on')"></span></span><span class="iv-fall iv-rain"><i></i><i></i></span></span><span class="iv-text"><b class="iv-name">Rain</b><span class="iv-where"><em>NY 73</em>Cascade Lakes</span><span class="iv-look">Upper Cascade Lake &nbsp;·&nbsp; 3:56 PM &nbsp;·&nbsp; Corsa 6S</span></span><span class="iv-go">Drive</span></button><button type="button" class="iv-card iv-small" data-action="drive-oro" data-drive="oro"><span class="iv-win"><span class="iv-pic"><span class="iv-move"><img class="iv-s" alt="" src="./invito/oro-s.webp"><img class="iv-l" alt="" onload="this.classList.add('on')"></span></span></span><span class="iv-text"><b class="iv-name">First light</b><span class="iv-where"><em>NY 218</em>Storm King Highway</span><span class="iv-look">7:57 AM &nbsp;·&nbsp; Strale 82</span></span></button><button type="button" class="iv-card iv-small" data-action="drive-dopo" data-drive="dopo"><span class="iv-win"><span class="iv-pic"><span class="iv-move"><img class="iv-s" alt="" src="./invito/dopo-s.webp"><img class="iv-l" alt="" onload="this.classList.add('on')"></span></span></span><span class="iv-text"><b class="iv-name">After the rain</b><span class="iv-where"><em>NY 23A</em>Kaaterskill Clove</span><span class="iv-look">3:42 PM &nbsp;·&nbsp; Stallion GT</span></span></button><span class="iv-floor"></span></div>
+    <nav class="iv-rest" aria-label="More"><button type="button" data-wish="roads"><b>Roads</b><small>6 real roads</small></button><button type="button" data-wish="garage"><b>Garage</b><small>Your cars</small></button><button type="button" data-wish="settings"><b>Settings</b><small>Graphics</small></button><button type="button" data-wish="controls"><b>Controls</b><small>Keys</small></button></nav><!-- } invito -->
+    <div class="av-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 0 929 120" role="img" aria-label="Empire Autumn"><path fill="#f7f5ee" d="M68.5 20.0L31.5 20.0L17.9 100.0L54.9 100.0L51.5 120.0L-5.5 120.0L14.9 0.0L71.9 0.0ZM16.6 49.0L57.6 49.0L54.2 69.0L13.2 69.0ZM101.3 0.0L80.9 120.0L60.9 120.0L81.3 0.0ZM167.3 0.0L146.9 120.0L126.9 120.0L147.3 0.0ZM103.0 0.0L120.7 84.0L99.3 84.0L81.6 0.0ZM167.0 0.0L120.7 84.0L99.3 84.0L145.6 0.0ZM156.3 120.0L176.7 0.0L216.0 -0.0L221.1 0.3L226.1 1.5L230.6 3.8L234.4 7.1L237.0 11.4L238.4 16.3L238.7 21.5L238.2 26.7L234.0 51.3L232.8 56.5L230.7 61.7L227.6 66.6L223.5 70.9L218.7 74.2L213.4 76.5L207.9 77.7L202.8 78.0L173.4 78.0L176.8 58.0L205.5 58.0L208.4 57.8L210.2 57.4L211.2 57.0L211.7 56.6L212.1 56.1L212.7 55.2L213.4 53.5L214.1 50.7L218.1 27.3L218.3 24.5L218.2 22.8L218.0 21.9L217.7 21.4L217.3 21.0L216.4 20.6L214.8 20.2L212.0 20.0L193.3 20.0L176.3 120.0ZM272.1 0.0L251.7 120.0L231.7 120.0L252.1 0.0ZM261.1 120.0L281.5 0.0L320.8 -0.0L325.9 0.3L330.9 1.5L335.4 3.8L339.2 7.1L341.8 11.4L343.2 16.3L343.5 21.5L343.0 26.7L339.1 49.3L337.9 54.5L335.8 59.7L332.7 64.6L328.7 68.9L323.8 72.2L318.5 74.5L313.1 75.7L307.9 76.0L278.6 76.0L282.0 56.0L310.6 56.0L313.5 55.8L315.3 55.4L316.3 55.0L316.8 54.6L317.3 54.1L317.9 53.2L318.6 51.5L319.2 48.7L322.9 27.3L323.1 24.5L323.0 22.8L322.8 21.9L322.5 21.4L322.1 21.0L321.2 20.6L319.6 20.2L316.8 20.0L298.1 20.0L281.1 120.0ZM313.5 66.0L331.3 120.0L308.9 120.0L291.1 66.0ZM414.7 20.0L377.7 20.0L364.1 100.0L401.1 100.0L397.7 120.0L340.7 120.0L361.1 0.0L418.1 0.0ZM362.8 49.0L403.8 49.0L400.4 69.0L359.4 69.0Z"/><path fill="#ffb52e" d="M427.5 120.0L471.9 0.0L502.2 0.0L505.8 120.0L485.5 120.0L482.5 20.0L484.8 20.0L447.8 120.0ZM456.5 68.0L494.5 68.0L491.1 88.0L453.1 88.0ZM553.2 0.0L537.3 93.7L537.1 96.3L537.1 97.8L537.4 98.5L537.6 98.9L537.9 99.1L538.6 99.5L540.0 99.8L542.6 100.0L555.9 100.0L558.6 99.8L560.1 99.5L560.9 99.1L561.3 98.9L561.6 98.5L562.1 97.8L562.7 96.3L563.3 93.7L579.2 0.0L599.2 0.0L583.2 94.3L582.1 99.2L580.0 104.2L577.1 109.0L573.1 113.1L568.4 116.4L563.3 118.5L558.1 119.7L553.2 120.0L538.5 120.0L533.7 119.7L528.9 118.5L524.5 116.4L520.9 113.1L518.4 109.0L517.0 104.2L516.7 99.2L517.2 94.3L533.2 0.0ZM608.6 0.0L664.6 0.0L661.2 20.0L605.2 20.0ZM644.9 10.0L626.2 120.0L606.2 120.0L624.9 10.0ZM694.0 0.0L678.1 93.7L677.9 96.3L677.9 97.8L678.2 98.5L678.4 98.9L678.7 99.1L679.4 99.5L680.8 99.8L683.4 100.0L696.7 100.0L699.4 99.8L700.9 99.5L701.7 99.1L702.1 98.9L702.4 98.5L702.9 97.8L703.5 96.3L704.1 93.7L720.0 0.0L740.0 0.0L724.0 94.3L722.9 99.2L720.8 104.2L717.9 109.0L713.9 113.1L709.2 116.4L704.1 118.5L698.9 119.7L694.0 120.0L679.3 120.0L674.5 119.7L669.7 118.5L665.3 116.4L661.7 113.1L659.2 109.0L657.8 104.2L657.5 99.2L658.0 94.3L674.0 0.0ZM769.4 0.0L749.0 120.0L729.0 120.0L749.4 0.0ZM835.4 0.0L815.0 120.0L795.0 120.0L815.4 0.0ZM771.1 0.0L788.9 84.0L767.5 84.0L749.7 0.0ZM835.1 0.0L788.9 84.0L767.5 84.0L813.7 0.0ZM864.8 0.0L844.4 120.0L824.4 120.0L844.8 0.0ZM913.8 0.0L893.4 120.0L873.4 120.0L893.8 0.0ZM866.6 0.0L893.2 120.0L871.7 120.0L845.1 0.0Z"/></svg></div>
+    <aside class="av-keys" aria-label="Driving controls">
+      <span><kbd>W</kbd> Drive</span><span><kbd>S</kbd> Brake</span><span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>C</kbd> Camera</span><span><kbd>Esc</kbd> Menu</span>
+    </aside>
+    <div class="photoNote" hidden><span id="plateName"></span><span id="platePlace"></span></div>
+    <div class="av-foot">
+      <div class="av-road"><b class="av-no"></b><h1 class="routeName"></h1><p class="av-way"></p></div>
+      <div class="av-state">
+        <span class="loadNumber" aria-hidden="true"></span>
+        <p id="loadMessage" role="status">Opening the road</p>
+        <p id="loadBytes"></p>
+        <button id="loadAgain" type="button">Try again</button>
+      </div>
+    </div>
+    <div id="bar"><i></i></div>
+    <script>
+/* The picture and the name of the road that is loading, before any other script is here. __posters: tiny pictures in the page itself (itch.io edition). */
+(()=>{
+  const q=new URLSearchParams(location.search),$=s=>document.querySelector(s),img=$('#plates .plate'),P=window.__posters
+  const R={ny23a:['NY 23A','Kaaterskill Clove','Palenville','Tannersville'],whiteface:['NY 431','Whiteface Memorial Highway','Toll House','Whiteface Castle'],ny86:['NY 86','Wilmington Notch','Wilmington','Wilmington Notch'],ny9n:['NY 9N','Lake Shore Drive','Fish Point','Indian Brook'],ny73:['NY 73','Cascade Lakes','Owls Head','Mud Pond'],ny218:['NY 218','Storm King Highway','Cornwall-on-Hudson','West Point']}
+  // The featured drives (src/invito.js) are the first thing a player sees; tools, invitations and a race on another road go straight on. Who has not
+  // driven one of them yet gets the road of the first card behind them. &drive=: one was picked, its picture already fills the screen.
+  const F={neve:'whiteface',pioggia:'ny73',oro:'ny218',dopo:'ny23a'},load=$('#load'),drive=q.get('drive'),kept=k=>{try{return localStorage.getItem(k)}catch{return null}}
+  const tool=q.has('test')||q.has('diagnostics')||q.has('play')||!!location.hash||navigator.webdriver&&!q.has('title')&&!q.has('drive'),picked=!tool&&drive&&F[drive]===q.get('route'),fresh=!tool&&!picked&&!kept('empire-autumn-invito')
+  if(!tool&&!q.has('route')){const own=fresh?'whiteface':kept('empire-autumn-road');if(R[own]){q.set('route',own);try{history.replaceState(null,'','?'+q)}catch{}}}
+  let id=q.get('route')??(q.has('test')||q.has('diagnostics')?null:'ny23a');if(P&&!P[id])id='ny23a'
+  const r=R[id],put=(s,t)=>{$(s).textContent=t}
+  put('.routeName',r?r[1]:'Empire Autumn');put('.av-no',r?r[0]:'');put('.av-way',r?r[2]+' → '+r[3]:'Upstate New York')
+  if(!tool&&r){
+    $('.iv').style.cssText='--phase:-'+Date.now()%52e3+'ms';load.className=picked?'front still open':'front';if(fresh)load.dataset.first=1
+    if(picked){const c=$('.iv-card[data-drive='+drive+']'),t=s=>c.querySelector(s).textContent,l=c.querySelector('.iv-l');c.classList.add('on');if(!l.getAttribute('src'))l.src='./invito/'+drive+'.webp';put('.routeName',t('.iv-name'));put('.av-way',r[1]+' · '+t('.iv-look').replace(/^.*?(?=\d+:)/,'').replace(/\s+/g,' '))}
+  }
+  $('#loadAgain').onclick=()=>location.reload()
+  img.onerror=()=>img.removeAttribute('src') // (no picture is better than the sign of a broken one)
+  if(!r){img.src='./plates/2.webp';return}
+  if(!tool)return
+  if(P)img.src=P[id]
+  const full=new Image(),small=img.src;full.src='./real/'+id+'.plate.jpg'
+  full.decode().then(()=>{if(img.src===small)img.src=full.src},()=>{if(!P)img.src='./plates/2.webp'})
+})()
+    </script>
+  </div>
+  <script type="module" src="./src/invito.js"></script>
+  <script type="module" src="./src/boot.js"></script>
+</body></html>

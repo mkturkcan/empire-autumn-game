@@ -1,0 +1,323 @@
+// A continuous, low frequency copy of the actual mountain rather than
+// another camera-facing skyline. Neighbouring road sections share rows.
+// Only elevation is stored; the route table provides x, z and heading.
+import * as T from 'three'
+import {binary} from './asset.js'
+import {sidePoint,LENGTH,clamp,real,realHeight,terrainHeight,otherRoad,PAVE,realCover,conifer} from './route.js'
+import {common} from './light.js'
+import {alpineSurface} from './alpine.js'
+import {fallMosaicGLSL} from './bosco.js'
+
+export const pitch=10
+export const lo=-1590,hi=LENGTH+1590
+export const offsets=[-182,-150.5,-121,-97,-79.7,-59.7,-46.6,-32,-20.64,-11.02,-4.54,4.54,11.02,16.58,25.9,32,46.6,66,88,121,167,202,331,468]
+const columns=offsets.length
+const rows=1+(hi-lo)/pitch
+export const total=rows*columns
+const step=(columns-1)*6
+
+// Also used on the outer edge of the detailed terrain, before dissolving
+// it into the permanent surface. At this distance tree crowns, not grass
+// blades, carry most of the contrast. All fields are fixed to the valley.
+// Peak-autumn hardwood canopy seen from a distance: stand-sized patches of
+// orange, scarlet, gold and russet, broken by dark conifer stands (more on
+// the high ground) and a few hardwoods that are still turning. xz in metres.
+// The tree palette itself (bosco.js fallMosaic, shared with vegetation.js):
+// a crown-scale mosaic, mostly gold, orange and russet, late green and bare
+// grey-brown crowns, rare scarlet; dark conifer stands on the high ground.
+export const fallCanopyGLSL=fallMosaicGLSL+/*glsl*/`
+vec3 fallCanopy(vec2 xz,float height,float tone){
+  vec4 a=texture2D(fields,xz*.00213+vec2(.31,.17));
+  vec4 b=texture2D(fields,xz*.0071+vec2(.71,.43));
+  float E=height+${(real?.datum??0).toFixed(1)};
+  float pine=smoothstep(.6,.68,a.b+.36*(b.a-.5)+.08*(.5-tone)+.28*smoothstep(650.,1150.,E)+.6*smoothstep(1000.,1150.,E));
+  float past=clamp(.07+.36*smoothstep(700.,1000.,E)+.16*(b.g-.5),0.,.8);
+  float green=clamp(.16+.44*(a.g-.5),.05,.4)*(1.-past);
+  vec3 col=fallMosaic(xz,past,green,.06+.86*pine,sun);
+  // distant canopy loses chroma before the haze takes it
+  col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.-.3*smoothstep(500.,5000.,length(cameraPosition.xz-xz)));
+  return col*.34;
+}
+`
+// Real routes: the measured conifer share (NLCD forest type, route.js
+// conifer) as a texture on the land-cover grid: r share, g 1 where known.
+// Every material that includes highland calls forestUniforms(u).
+let coniferTex=null
+export function forestUniforms(u){
+  if(!real)return u
+  if(!coniferTex){
+    const c=realCover,w=c?c.w:1,h=c?c.h:1,px=new Uint8Array(2*w*h)
+    if(c)for(let j=0;j<h;j++)for(let i=0;i<w;i++){const q=conifer(c.x0+(i+.5)*c.step,c.z0+(j+.5)*c.step);if(q>=0){px[2*(j*w+i)]=Math.round(q*255);px[2*(j*w+i)+1]=255}}
+    coniferTex=new T.DataTexture(px,w,h,T.RGFormat)
+    coniferTex.minFilter=coniferTex.magFilter=T.LinearFilter;coniferTex.wrapS=coniferTex.wrapT=T.ClampToEdgeWrapping;coniferTex.generateMipmaps=false
+    coniferTex.name='Conifer share';coniferTex.needsUpdate=true
+  }
+  if(!u.coniferMap)u.coniferMap={value:coniferTex}
+  return u
+}
+// Real routes: the closed forest seen from a distance is a canopy of single
+// crowns. Conifer spires (~3.5 m, balsam fir and red spruce) are cones lit on
+// the sun side, each casting its shadow into the gap behind; hardwood crowns
+// are the bosco.js mosaic. Both resolve to their exact mean by footprint, so
+// the shell carries on where the instanced trees end without a seam.
+// The near hill shader is out of texture units: it takes the route mean.
+let coniferMean=.5
+if(realCover){let a=0,k=0;for(let j=0;j<realCover.h;j+=4)for(let i=0;i<realCover.w;i+=4){const q=conifer(realCover.x0+(i+.5)*realCover.step,realCover.z0+(j+.5)*realCover.step);if(q>=0&&(realCover.v[j*realCover.w+i]&15)===0){a+=q;k++}}if(k)coniferMean=a/k}
+const realCanopyGLSL=real?/*glsl*/`
+#ifndef HILL
+uniform sampler2D coniferMap;
+#endif
+float coniferAt(vec2 xz,float fallback){
+  #ifdef HILL
+  return mix(fallback,${coniferMean.toFixed(3)},.75);
+  #endif
+  if(coverRect.w<.5)return fallback;
+  vec2 t=((xz-coverRect.xy)/coverRect.z)/coverSize;
+  if(t.x<0.||t.y<0.||t.x>1.||t.y>1.)return fallback;
+  #ifndef HILL
+  vec2 c=textureLod(coniferMap,t,0.).rg;
+  return mix(fallback,c.r/max(c.g,.004),c.g);
+  #endif
+  return fallback;
+}
+// x: albedo factor of the spire layer, y: 1 inside a crown, z: crown seed,
+// w: detail weight (0 = filtered to the mean)
+vec4 spires(vec2 xz,vec3 sunDir){
+  vec2 g=xz*.29+(texture2D(fields,xz*.023+vec2(.17,.61)).rg-.5)*1.7;
+  float w=1.-smoothstep(.3,.85,length(fwidth(g)));
+  if(w<.001)return vec4(.8,0.,.5,0.);
+  vec2 id=floor(g),f=fract(g)-.5;
+  float r=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453),s=fract(r*53.17+.7);
+  vec2 c=f-.28*(vec2(s,fract(s*7.3))-.5);
+  float rad=length(c)/(.34+.16*s);
+  vec2 sd=normalize(sunDir.xz+1e-4);
+  float side=dot(c,sd)/max(length(c),.02);
+  float low=1.-smoothstep(.05,.5,sunDir.y);
+  // the cone: sun side lit, lee side in its own shade, a pale tip
+  float cone=.62+.5*side*(.5+.5*low)+.25*(1.-smoothstep(0.,.25,rad));
+  // the gap: open ground near the sun side, shadowed behind the crown
+  float gap=mix(.5,.16,smoothstep(-.2,.6,-side));
+  float inside=1.-smoothstep(.85,1.,rad);
+  return vec4(mix(.8,mix(gap,cone,inside),w),inside,r,w);
+}
+// Mapped canopy 0..1 at a cover sample (light.js coverAt), y in game metres.
+// Whiteface: grass, lawn, "developed" and low alpine cells and the thin
+// NLCD canopy of the stunted fir are closed forest below the summit cone.
+float woodCover(vec4 cv,float y){
+  ${real.treeline?`float E=y+${real.datum.toFixed(1)};
+  // krummholz mats thin out over the summit cone, not at the line itself
+  float low=(1.-smoothstep(${(real.treeline+30).toFixed(1)},${(real.treeline+130).toFixed(1)},E))*smoothstep(880.,920.,E);
+  return max(cv.r,low*(cv.a>.9?0.:.8));`:'return cv.r;'}
+}
+vec3 realCanopy(vec2 xz,float E,float cold,float tone){
+  vec4 a=texture2D(fields,xz*.00213+vec2(.31,.17));
+  vec4 b=texture2D(fields,xz*.0071+vec2(.71,.43));
+  float guess=smoothstep(.6,.68,a.b+.36*(b.a-.5)+.08*(.5-tone)+.28*smoothstep(650.,1150.,E+cold));
+  float cf=coniferAt(xz,guess);
+  // conifer stands clump within the measured share; cold, high ground is fir
+  float pine=clamp(cf+.7*(a.b-.5)+.35*(b.a-.5)+.4*smoothstep(950.,1150.,E+cold),0.,1.);
+  pine=smoothstep(.2,.8,pine);
+  float past=clamp(.07+.36*smoothstep(700.,1000.,E)+.16*(b.g-.5),0.,.8);
+  float green=clamp(.16+.44*(a.g-.5),.05,.4)*(1.-past);
+  vec3 hard=fallMosaic(xz,past,green,0.,sun);
+  vec4 sp=spires(xz,sun);
+  // per crown: fir dark green, spruce a little bluer, dead silver snags
+  float s=fract(sp.z*31.7);
+  vec3 fir=mix(vec3(.1,.165,.095),vec3(.085,.14,.115),s)*.62*(.8+.4*fract(sp.z*7.1));
+  float snag=step(.93,fract(sp.z*13.3))*smoothstep(900.,1150.,E);
+  fir=mix(fir,vec3(.3,.29,.27)*.62,snag*sp.y*sp.w);
+  float isPine=mix(pine,step(fract(sp.z*3.9),pine),sp.w);
+  vec3 col=mix(hard,fir*sp.x*1.25,isPine);
+  col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.-.3*smoothstep(500.,5000.,length(cameraPosition.xz-xz)));
+  return col*.34;
+}
+`:''
+export const highland=fallCanopyGLSL+realCanopyGLSL+/*glsl*/`
+uniform sampler2D groves;
+uniform vec2 terrainReach;
+uniform float odometer;
+vec3 highlandColour(vec3 p,vec3 n){
+  vec2 slope=${real?"p.xz*.0019":"vec2(-p.z+p.x*.362,p.y-p.x*.797)*.00186"};
+  vec3 stand=texture2D(groves,slope,-.39).rgb;
+  vec4 field=texture2D(fields,p.xz*.00564);
+  ${real?`// world-space rock grain on the face's own plane: no stretch on any aspect
+  vec3 tw3=n*n;tw3/=tw3.x+tw3.y+tw3.z;
+  vec4 fold=${real?.treeline?'texture2D(schist,vec2(p.z,p.y)*.0074)*tw3.x+texture2D(schist,vec2(p.x,p.y)*.0074)*tw3.z+texture2D(schist,p.xz*.0074)*tw3.y':'texture2D(fields,vec2(p.z,p.y)*.019)*tw3.x+texture2D(fields,vec2(p.x,p.y)*.019)*tw3.z+texture2D(fields,p.xz*.019)*tw3.y'};`:
+  "vec4 fold=texture2D(schist,vec2(p.z*.0074,p.y*.01+p.x*.0031));"}
+  float meadow=smoothstep(.424,.816,field.r+stand.y*.135)*${real?".25":"1."};
+  // Real routes: only true faces (past ~53 deg) and mapped rock go bare, in
+  // slabs and slides; lontano.js leaves out its trees by the same rule;
+  // the 30-45 deg Adirondack slopes are wooded to the top.
+  float escarpment=${real?"smoothstep(.46,.62,1.-n.y+.3*(field.b-.5))":"smoothstep(.174,.54,1.-n.y+.207*(field.b-.5))"};
+  // a cold north aspect behaves like higher ground: hemlock, spruce, bare crowns
+  vec3 pine=${real?"realCanopy(p.xz,p.y+"+real.datum.toFixed(1)+",180.*max(0.,dot(n.xz,vec2("+(-Math.sin(real.rot)).toFixed(3)+","+(-Math.cos(real.rot)).toFixed(3)+"))),stand.g)":"fallCanopy(p.xz,p.y+0.,stand.g)"}*1.55;
+  pine=mix(pine,vec3(.4,.34,.19),.42*meadow);
+  // Real routes: mapped land cover (light.js coverAt). Lawns, fields and
+  // shores open to cured grass, bare rock and alpine slabs to stone.
+  vec4 cv=coverAt(p.xz);
+  float openLand=smoothstep(.5,.95,1.-${real?"woodCover(cv,p.y)":"cv.r"})*(1.-cv.a);
+  meadow=max(meadow,openLand);
+  // (the map says water, yet here is land: the bank of a lake. Earth and needles; as cured grass a pale beach shone round every mountain lake)
+  float secca=1.-smoothstep(.03,.22,cv.r+cv.g+cv.b+cv.a);
+  pine=mix(pine,mix(mix(vec3(.42,.36,.2),vec3(.2,.25,.1),cv.g),vec3(.135,.105,.072),secca)*(.85+.3*field.g),openLand*.9);
+  ${real?.treeline?`// alpine cells: bare only over the top of the mountain (the crowns hold
+  // the mapped "alpine" well down the road), rock and slides stay bare
+  // krummholz mats carpet the gentler alpine ground; slides and slabs are
+  // the steep faces (the 50 m mesh normal is broken up so no facet shows)
+  float steepRock=smoothstep(.12,.42,1.-n.y+.3*(field.b-.5)+.18*(field.a-.5));
+  float rockCell=cv.a>.9?cv.a*mix(.55,1.,steepRock):cv.a*smoothstep(${(real.treeline+10).toFixed(1)},${(real.treeline+90).toFixed(1)},p.y+${real.datum.toFixed(1)})*mix(.35,1.,steepRock);
+  escarpment=max(escarpment,rockCell*.9);`:"escarpment=max(escarpment,cv.a*.9);"}
+  pine*=.363+.641*stand.r+.453*stand.b+.282*field.g;
+  float crowns=0.;
+  float wooded=0.;
+  ${real?`// Real crowns stand here to 4 km (lontano.js). Between them shows the floor
+  // in their shade, litter or needles, with no crowns painted on it: seen at
+  // a flat angle those drew out into streaks down the mountain.
+  crowns=(1.-meadow)*(1.-smoothstep(3000.,3900.,length(p-cameraPosition)));
+  pine=mix(pine,mix(vec3(.105,.07,.04),vec3(.062,.05,.033),coniferAt(p.xz,.4))*(.7+.6*field.g),crowns);`:''}
+  // Crown-scale stipple: lit crowns and dark gaps at tree size, faded to the
+  // mean by screen footprint so it never aliases.
+  vec4 tc=texture2D(fields,p.xz*.13+vec2(.21,.47));
+  float tw=1.-smoothstep(.5,1.4,length(fwidth(p.xz*.13))*4.);
+  pine*=mix(1.,.82+.36*smoothstep(.3,.75,tc.r+.2*(tc.a-.5)),tw*(1.-.6*meadow)${real?"*meadow":""});
+  // A coarser octave of crown clumps and gaps carries the texture further.
+  vec4 tg=texture2D(fields,p.xz*.031+vec2(.63,.17));
+  float tw2=1.-smoothstep(.5,1.4,length(fwidth(p.xz*.031))*4.);
+  pine*=mix(1.,.8+.4*smoothstep(.25,.75,tg.g+.25*(tg.b-.5)),tw2*(1.-tw)*(1.-.6*meadow)*(1.-crowns));
+  if(snowCover>.01){
+    // Bare hardwood slopes: snow seen through a grey-violet twig haze,
+    // with dark spruce-fir stands; meadows and ledges stay open white.
+    float con=smoothstep(.56,.7,stand.g+.25*(field.g-.5));
+    vec3 winter=mix(vec3(.6,.6,.64),vec3(.16,.19,.17),con*.75)*(.8+.5*stand.r+.2*field.b);
+    // Individual trees: dark spruce crowns and grey twig clumps stipple the
+    // snow at tree scale, fading to their mean before they can shimmer.
+    float spruceDot=smoothstep(.6,.72,tc.b+.35*con-.15*meadow);
+    float twig=smoothstep(.45,.6,tc.g)*(1.-meadow);
+    vec3 dots=mix(mix(winter,vec3(.42,.4,.43),twig*.6),vec3(.1,.13,.11),spruceDot);
+    vec3 mean=mix(winter,vec3(.36,.36,.39)*(.85+.3*stand.r),.55*(1.-meadow));
+    winter=mix(mean,dots,tw);
+    winter=mix(winter,vec3(.4,.43,.49),crowns);
+    wooded=snowCover*(1.-meadow)*(.55+.3*con);
+    pine=mix(pine,winter,snowCover);
+  }
+  // the schist strata only as a soft grain: at this scale their stripes
+  // smeared into diagonal streaks down the summit face
+  // (real roads: no strata at all, a slab is even and weathers in patches)
+  vec3 shale=${real?'vec3(.47,.462,.45)*(.7+.35*(field.r-.5)+.7*(fold.g-.5))':'vec3(.439,.43,.421)*(.5+fold.b*.55+.35*(field.r-.5))'};
+  // Empire Autumn: Adirondack ledges are dark, lichened anorthosite, and
+  // trees cling to all but the sheerest faces: no pale bare peaks in fall.
+  shale=mix(shale*vec3(.62,.6,.58),shale,snowCover);
+  ${real?.treeline?`// ... except the summit cone, pale grey slabs
+  shale=mix(shale,vec3(.45,.462,.468)*(.62+.6*fold.b+.4*(field.r-.5)),(1.-snowCover)*smoothstep(${(real.treeline-90-real.datum).toFixed(1)},${(real.treeline+40-real.datum).toFixed(1)},p.y));`:''}
+  vec3 cover=mix(pine,shale,escarpment*mix(.5,1.,snowCover)*mix(1.,smoothstep(.35,.6,tc.b),.6*tw*(1.-snowCover)));
+  float line=highPass(p);
+  if(line>.045)cover=mix(cover,firn(fold.b,.66),snowDepth(p,n,line,fold.b,.053)*(1.-min(1.,wooded*1.55)*(1.-escarpment)));
+  float key=sat(dot(n,sun))*(.124+.819*smoothstep(.196,.819,field.g));
+  vec3 lit=cover*(bounce*(.65+.37*n.y)+keyLight*(.084+key));
+  if(rainCloud>.05&&snowCover<.01){
+    ${real?`// Rain: torn stratus hangs on the wooded slopes in drifting bands. Only
+    // its broad shapes: fine detail here read as streaks of snow.
+    vec4 drift=textureLod(fields,p.xz*.0011+vec2(clock*.00021,0.),3.5),torn=textureLod(fields,p.xz*.0034+vec2(clock*.0005,.31),3.);
+    float base=150.+130.*drift.g;
+    float band=exp(-sq((p.y-base)/(44.+34.*drift.b)))*smoothstep(.25,.8,drift.r*.75+.32*torn.g);
+    lit=mix(lit,mist*.9,rainCloud*.7*band);`:`// Rain: torn stratus hangs on the wooded slopes in drifting bands.
+    vec4 drift=texture2D(fields,p.xz*.0011+vec2(clock*.00021,0.));
+    float base=150.+130.*drift.g;
+    float band=exp(-sq((p.y-base)/(38.+30.*drift.b)))*smoothstep(.35,.7,drift.r+.25*field.a);
+    lit=mix(lit,mist*1.08,rainCloud*.85*band);`}
+  }
+  return lit;
+}
+`
+const vertex=/*glsl*/`
+  uniform vec2 terrainReach;
+  uniform float odometer;
+  varying vec3 P,N;
+  varying float station;
+  attribute float survey;
+  void main(){
+    float along=survey-odometer;
+    float fade=abs(along)/(along<0.?terrainReach.y:terrainReach.x);
+    vec3 p=position;
+    // The overlap is buried inside the surveyed hill. At the approach
+    // end, well beyond the marked road, let the last ridge meet the sea.
+    float inside=smoothstep(.685,.875,fade);
+    float terminal=1.-smoothstep(1340.,1585.,max(-survey,survey-24000.));
+    p.y=mix(-9.,p.y-.528,inside*terminal);
+    P=p;N=normal;station=abs(along);
+    gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(p-cameraPosition),1.);
+  }
+`
+const fragment=common+alpineSurface+/*glsl*/`
+  uniform sampler2D schist;
+  varying vec3 P,N;
+  varying float station;
+`+highland+/*glsl*/`
+  void main(){
+    if(P.y<.3)discard;
+    vec3 v=P-cameraPosition;
+    float dist=length(v);
+    vec3 ground=highlandColour(P,normalize(N));
+    float layer=smoothstep(.851,1.,dist/sight);
+    float fog=1.-exp(-dist*(.00082+forest*.00197+rainCloud*.00581));
+    fog+=layer*(1.-fog)*.56;
+    // Empire Autumn: a far wooded ridge must not wash out to a pale,
+    // snow-like peak against the sky; keep it a hazy dark-blue wood line.
+    fog=min(fog,mix(.45,1.,max(.4*snowCover,rainCloud)));
+    vec3 c=mix(ground,fogTint(v/dist),fog);
+    float tail=${real?"0.":"smoothstep(2980.,3690.,station)"};
+    if(tail>0.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<tail)discard;
+    gl_FragColor=vec4(c,1.);
+  }
+`
+export function crinaleMaterial(u){
+  return new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms:forestUniforms(u),side:T.DoubleSide})
+}
+// (real routes have no ribbon any more; lontano.js stands on farLand, real-far.js)
+export const ribbon=null
+export class Crinale{
+  constructor(u,elev){
+    if(elev.length!==total||total>65535)throw Error('Missing mountain survey')
+    const pos=new Float32Array(3*total),station=new Float32Array(total)
+    const idx=new Uint16Array((rows-1)*step)
+    const p=new T.Vector3()
+    for(let i=0,k=0,j=0;i<rows;i++){
+      const d=lo+i*pitch
+      for(const x of offsets){
+        sidePoint(d,x,0,p)
+        pos[3*k]=p.x;pos[3*k+1]=elev[k]/32;pos[3*k+2]=p.z
+        station[k]=d
+        if(i>0&&k%columns){
+          const a=k-columns-1
+          idx[j++]=a;idx[j++]=a+1;idx[j++]=k-1
+          idx[j++]=a+1;idx[j++]=k;idx[j++]=k-1
+        }
+        k++
+      }
+    }
+    const geo=this.geometry=new T.BufferGeometry()
+    geo.setIndex(new T.BufferAttribute(idx,1))
+    geo.setAttribute('position',new T.BufferAttribute(pos,3))
+    geo.setAttribute('survey',new T.BufferAttribute(station,1))
+    geo.computeVertexNormals()
+    const root=this.root=new T.Mesh(geo,crinaleMaterial(u))
+    root.name='Crinale • distant terrain'
+    root.layers.set(7)
+    root.frustumCulled=false
+    root.renderOrder=9
+    this.reach=u.terrainReach.value
+  }
+  update(d,view,around){
+    this.reach.set(view.ahead,view.back)
+    const start=clamp(Math.floor((d+(around?-3710:.65*view.ahead)-lo)/pitch),0,rows-1)
+    const end=clamp(Math.ceil((d+3710-lo)/pitch),0,rows-1)
+    this.geometry.setDrawRange(start*step,(end-start)*step)
+  }
+}
+export async function loadCrinale(u){
+  // Real routes: past the loaded chunks lies the survey itself (real-far.js).
+  if(real)return {root:new T.Group(),update(d,view){u.terrainReach.value.set(view.ahead,view.back)}}
+  const res=await binary('./models/crinale.bin')
+  if(!res.ok)throw Error('Missing ridge elevations')
+  return new Crinale(u,new Int16Array(await res.arrayBuffer()))
+}

@@ -1,0 +1,216 @@
+/* Opening titles: start page, road picker and the locator map (sigla.js).
+   The road keeps moving behind both, so nothing here blurs the canvas. */
+#overlay:is(.title,.roads){
+ --gutter:max(var(--edge),calc(14px + env(safe-area-inset-left,0px)));
+ --unit:min(1vw,1.7778vh);
+ background:linear-gradient(180deg,#060a0e8c,transparent 24% 68%,#060a0e99)
+}
+/* The titles are bright: only the text has a shadow under it. */
+#overlay.title{background:linear-gradient(180deg,#060a0e47,transparent 15% 80%,#060a0e6b)}
+/* Cuts between the shots pass through black. */
+#overlay:after{background-color:rgb(4 7 10 / var(--curtain,0))}
+#overlay:is(.title,.roads):not(.photo):before{
+ left:0;width:58vw;transform:none;clip-path:none;border:0;
+ background:linear-gradient(90deg,#070b0fe8 0,#070b0fbd 46%,#070b0f52 77%,transparent)
+}
+#overlay.title:not(.photo):before{
+ width:54vw;background:linear-gradient(90deg,#070b0fc7 0,#070b0f9e 42%,#070b0f42 74%,transparent);
+ -webkit-mask-image:linear-gradient(180deg,transparent 9%,#0005 30%,#000b 42%,#000 60%);mask-image:linear-gradient(180deg,transparent 9%,#0005 30%,#000b 42%,#000 60%)
+}
+#overlay.title:after{background-image:radial-gradient(ellipse at 62% 46%,transparent 62%,#06090e33 100%)}
+#overlay.title .brand{filter:drop-shadow(0 1px 2px #0009) drop-shadow(0 2px 14px #000b)}
+#overlay.title .opening{text-shadow:0 1px 3px #000a,0 2px 16px #000c}
+#overlay.roads:not(.photo):before{width:100%;background:#070b0fd6}
+#overlay:is(.title,.roads) .panel{
+ width:calc(var(--gutter) + clamp(330px,33*var(--unit),1268px));
+ padding:clamp(18px,3*var(--unit),116px) 0 clamp(16px,2.6*var(--unit),100px) var(--gutter)
+}
+#overlay.roads .panel{width:100%;padding-right:var(--gutter)}
+#overlay:is(.title,.roads) .panel .brand{font-size:clamp(20px,2.3*var(--unit),89px);margin:0}
+#overlay.roads .panel .brand{font-size:clamp(17px,1.5*var(--unit),58px)}
+.opening{margin-top:auto;width:100%;text-shadow:0 1px 10px #060a0e8c}
+.opening .kicker{font-size:clamp(11px,.92*var(--unit),36px);letter-spacing:.11em}
+#overlay.title .panel h1{
+ font-size:clamp(28px,3.5*var(--unit),135px);font-weight:640;letter-spacing:-.022em;line-height:1.02;
+ text-transform:none;white-space:normal;text-wrap:balance;transform:none;margin:.2em 0 0
+}
+/* One heading for all the other pages. */
+#overlay:is(.wide,.roads) .panel h1{
+ font-size:clamp(22px,min(5vh,3.8vw),119px);font-weight:640;letter-spacing:-.032em;line-height:1;transform:skewX(-7deg)
+}
+#overlay.roads .panel h1{margin:.6em 0 .66em}
+.shield{
+ display:inline-block;font-weight:650;font-size:.82em;line-height:1;letter-spacing:.01em;color:#10151a;background:#f3f4ef;
+ border-radius:.32em;padding:.28em .46em .2em;margin-right:.62em;vertical-align:.08em
+}
+.opening .ends{margin:.62em 0 0;font-size:clamp(14px,1.18*var(--unit),46px);line-height:1.3;color:#eef0ec}
+.roadFacts{display:flex;gap:clamp(16px,2*var(--unit),77px);margin:clamp(9px,1.05*var(--unit),40px) 0 0}
+.roadFacts div{display:flex;flex-direction:column-reverse}
+.roadFacts dt{font-size:clamp(11px,.84*var(--unit),33px);color:#c2ccd2;line-height:1.35}
+.roadFacts dd{margin:0;font-size:clamp(14px,1.2*var(--unit),47px);font-weight:560;font-variant-numeric:tabular-nums;white-space:nowrap}
+#overlay.title .panel nav{margin-top:clamp(11px,1.5*var(--unit),58px);max-height:none;padding:0;overflow:visible}
+#overlay.title .panel .row{
+ min-height:clamp(33px,2.62*var(--unit),101px);padding:0 1em;gap:.88em;border-left:3px solid transparent;
+ font-size:clamp(14px,1.2*var(--unit),47px);font-weight:430;letter-spacing:.002em;color:#f5f6f7
+}
+#overlay.title .row:before{left:1em;right:.4em;background:#d2dfec1c}
+#overlay.title .row:after{display:none}
+#overlay.title .row>.end{color:#bcc6cc;font-weight:380;letter-spacing:0}
+#overlay.title .row:is(.selected,:focus-visible){background:#ffbe38;color:#131512;border-left-color:#ffbe38;font-weight:600}
+#overlay.title .row:is(.selected,:focus-visible) :is(svg,.end){color:inherit}
+#overlay.title .row:is(.selected,:focus-visible):before{display:none}
+.atlas{
+ position:absolute;right:var(--gutter);top:clamp(18px,3*var(--unit),115px);
+ display:flex;flex-direction:column;align-items:flex-end;text-align:right;text-shadow:0 1px 6px #000c,0 0 14px #0009
+}
+.stateMap{width:clamp(160px,14.5*var(--unit),560px);height:auto;filter:drop-shadow(0 1px 6px #0009)}
+.stateMap path{fill:#0a1016b8;stroke:#f4f6f3b8;stroke-width:3.4;stroke-linejoin:round}
+.stateMap circle{fill:#eef1ecb0}
+.stateMap .here{fill:var(--gold);stroke:#ffbf3166;stroke-width:15}
+.atlas p{margin:.55em 0 0;white-space:nowrap;font-size:clamp(13px,1.08*var(--unit),41px);line-height:1.36}
+.atlas b{display:block;font-weight:560}
+.atlas small{display:block;color:#d5dbdc;font-size:.84em}
+.tag{
+ font-style:normal;font-size:.74em;font-weight:560;letter-spacing:.02em;color:#ffd27a;border:1px solid #ffc65a80;
+ border-radius:.3em;padding:.14em .46em .06em;margin-left:.6em;white-space:nowrap
+}
+/* Keyboard and controller in one table, all of it on screen at 720p. */
+#overlay.controls{--extent:min(calc(100vw - var(--gutter)*2),clamp(430px,min(38vw,67.6vh),1460px))!important}
+#overlay.garage .carGrid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,auto);grid-auto-flow:column;column-gap:.6em;width:100%}
+#overlay.controls .panel .stack{margin-top:calc(var(--space)*.5)}
+.keyTable{width:100%;border-collapse:collapse;font-size:clamp(12.5px,min(1.86vh,1.2vw),41px)}
+.keyTable th,.keyTable td{padding:0;height:clamp(25px,3.95vh,86px);border-bottom:1px solid #ffffff1f;text-align:left;font-weight:400;white-space:nowrap}
+.keyTable thead th{height:clamp(22px,3.1vh,68px);color:#b9c4ca;font-size:.84em}
+.keyTable tbody th{color:#e6eaeb}
+.keyTable kbd{font-size:.88em;height:1.72em;min-width:1.9em;padding:.12em .5em 0;margin-right:.36em}
+#overlay.controls .panel .detail{margin:1.1em 0 0;font-size:clamp(12px,min(1.6vh,1.05vw),35px);line-height:1.45;color:#c5cdd1}
+/* Lists run down to the bottom edge instead of hiding their last rows. */
+@media (min-width:761px) and (min-height:551px){
+ #overlay:is(.garage,.workshop,.routes,.course,.finish,.route) .panel{padding-bottom:clamp(12px,2.6vh,58px)}
+ #overlay:is(.garage,.workshop,.routes,.course,.finish,.route) .panel .brand{margin-bottom:min(4.6vh,3.6vw)}
+ #overlay:is(.garage,.workshop,.routes,.course,.finish,.route) .panel .stack{max-height:none;flex:0 1 auto;min-height:0;margin-top:3vh}
+ #overlay.course .panel .row{min-height:clamp(33px,5.3vh,115px)}
+ #overlay.course .dataRows{margin:1.2vh 0 1.8vh}
+ #overlay.finish .resultActions .row{min-height:clamp(30px,4.5vh,98px)}
+ #overlay.finish .places{margin:.4vh 0 0}
+ #overlay.finish .places :is(td,th){padding-block:.62vh}
+}
+.dataRows b small{font-weight:380;color:#c5ced3;margin-right:.5em}
+/* Six pictures, three across; the picture carries the text. */
+.roadGrid{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(9px,1.05*var(--unit),40px);width:100%;
+ min-height:0;overflow:auto;padding:4px;margin:0 -4px;scrollbar-width:thin
+}
+#overlay.roads .roadTile{
+ height:clamp(168px,min(35.2vh,18.8vw),800px);min-height:0;padding:0;display:block;overflow:hidden;white-space:normal;
+ border-radius:clamp(3px,.32*var(--unit),12px);background:#141b21;color:#fff;font-weight:430;letter-spacing:.002em;text-align:left
+}
+#overlay.roads .roadTile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s var(--ease)}
+#overlay.roads .roadTile:before{inset:0;height:auto;z-index:1;background:linear-gradient(180deg,transparent 34%,#05080bb8 68%,#05080bf0)}
+#overlay.roads .roadTile:after{inset:0;z-index:2;opacity:0;border:3px solid var(--gold);border-radius:inherit;background:none}
+#overlay.roads .roadTile:is(.selected,:focus-visible):after{opacity:1}
+#overlay.roads .roadTile:is(.selected,:focus-visible) img{transform:scale(1.035)}
+.tileText{position:absolute;z-index:2;left:clamp(10px,1*var(--unit),38px);right:clamp(10px,1*var(--unit),38px);bottom:clamp(8px,.85*var(--unit),33px);display:block}
+.tileText b{display:block;font-size:clamp(15px,1.42*var(--unit),55px);font-weight:600;line-height:1.15;letter-spacing:-.006em}
+.tileText small{display:block;font-size:clamp(11.5px,.93*var(--unit),36px);line-height:1.42;color:#dde2e2}
+.tileFacts i{display:inline-block;width:.3em;height:.3em;border-radius:50%;background:#ffffff8a;margin:0 .6em .18em}
+.tileText .tileLight{color:#ffd283}
+.tileLight svg{display:inline-block;width:1.05em;height:1.05em;margin:0 .42em -.16em 0}
+#overlay.roads .roadTile>.tag{position:absolute;z-index:2;top:.9em;right:.9em;margin:0;background:#0a0f13c7;font-size:clamp(11px,.84*var(--unit),33px)}
+@media (max-aspect-ratio:1/1),(max-width:760px){
+ .atlas{display:none}
+ #overlay:is(.title,.roads):not(.photo):before{width:100%;background:linear-gradient(180deg,#070b0f8c,#070b0fd9 42%,#070b0ff0)}
+ #overlay.title .panel{width:100%;padding-right:var(--gutter);padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+ #overlay.title .panel .row{min-height:44px;font-size:15px}
+ .roadGrid{grid-template-columns:1fr}
+ #overlay.roads .roadTile{height:190px}
+ #overlay.roads .panel{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+}
+@media (max-height:550px){
+ .atlas,.opening .kicker,.opening .ends{display:none}
+ #overlay.title .panel{width:min(62vw,430px);padding-bottom:10px}
+ #overlay.title .panel h1{font-size:21px}
+ #overlay.title .panel .row{min-height:31px;font-size:13px}
+ .roadFacts dd{font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){#overlay.roads .roadTile img{transition:none}}
+
+/* The replay on its own: the film, one line of caption, two keys. */
+#overlay.replay{background:linear-gradient(180deg,transparent 78%,#060a0e8c)}
+#overlay.replay:not(.photo):before{display:none}
+#overlay.replay:after{background-image:none;backdrop-filter:none}
+.reel{
+ position:absolute;left:max(var(--edge),calc(14px + env(safe-area-inset-left,0px)));bottom:var(--bottom);display:flex;align-items:baseline;gap:1.1em;
+ font-size:clamp(13px,min(1.18vw,2.1vh),46px);line-height:1.2;color:#eef0ec;text-shadow:0 1px 8px #000c;font-variant-numeric:tabular-nums;white-space:nowrap
+}
+.reel b{font-weight:640;letter-spacing:.09em;text-transform:uppercase;transform:skewX(-7deg);color:var(--gold)}
+@media (max-width:760px){.reel{bottom:calc(var(--bottom) + 58px)}}
+
+/* Racing on a real road: place, gaps and splits large enough for a glance. */
+#gaps{list-style:none;margin:0;padding:0}
+#split{
+ position:absolute;left:50%;top:calc(var(--bottom)*1.24 + 7.2em);translate:-50% 0;font-size:var(--type);display:grid;justify-items:center;line-height:1.08;white-space:pre;
+ padding:.4em 1.3em .5em;border-radius:.6em;background:#080d12a8;animation:splitIn .22s var(--ease) both
+}
+#split[hidden]{display:none}
+#split small{font-size:.68em;font-weight:480;letter-spacing:.08em;text-transform:uppercase;color:#ffffffd6}
+#split b{font-size:2.15em;font-weight:620;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+#split span{font-size:.72em;font-weight:420;color:#ffffffd6}
+#split span:empty{display:none}
+#split.good b{color:#7dffb4}
+#split.bad b{color:#ffb25c}
+@keyframes splitIn{from{opacity:0;transform:scale(1.12)}}
+@media (min-width:761px) and (min-height:551px){
+ .gara #standing:not([hidden]){grid-template-columns:auto auto;column-gap:1.05em;row-gap:0;align-items:center}
+ .gara #standing>span{grid-column:1/-1;margin-bottom:.35em}
+ .gara #standing strong{font-size:2.65em;font-weight:560;line-height:.98;letter-spacing:-.03em}
+ .gara #standing strong:before{display:none}
+ .gara #field{font-size:1.02em}
+ .gara #gaps:not([hidden]){display:grid;gap:.26em;align-self:center;min-width:7.6em}
+ #gaps li{display:grid;grid-template-columns:.72em 1fr auto;align-items:baseline;gap:.42em;line-height:1.1}
+ #gaps li.off{visibility:hidden}
+ #gaps i{width:0;height:0;border:.3em solid transparent;align-self:center}
+ #gaps .front i{border-bottom:.46em solid var(--accent);border-top:0}
+ #gaps .rear i{border-top:.46em solid #cfdde4;border-bottom:0}
+ #standing #gaps span{font-size:.86em;font-weight:470;letter-spacing:.01em;text-transform:none;color:#fff}
+ #gaps .alone i{visibility:hidden}
+ #gaps b{font-size:1.14em;font-weight:580;min-width:2.1em;text-align:right}
+ #gaps .front b{color:var(--accent)}
+ #gaps .rear.close b{color:#ff9a7a}
+ .gara #chrono{font-size:1.62em;font-weight:460}
+ .gara #rival{font-size:1em;font-weight:500}
+ .gara #penalty{font-size:.9em}
+ .gained #rank{animation:placeUp .9s ease-out}
+ .lost #rank{animation:placeDown .9s ease-out}
+}
+@keyframes placeUp{0%{color:#7dffb4;transform:scale(1.28)}60%{color:#7dffb4}}
+@keyframes placeDown{0%{color:#ff9a7a;transform:scale(.8)}60%{color:#ff9a7a}}
+#standing strong{display:inline-block}
+@media (prefers-reduced-motion:reduce){.gained #rank,.lost #rank,#split{animation:none}}
+
+/* The race display on the real roads has white clouds, snow and a low sun behind it. Every text keeps a dark
+   rim and a soft shade that grow with the letters (a 4K screen used to get the 3 px of a small one), and the
+   shades behind the blocks fade out inside their own boxes, so no edge shows in the sky. Aim: 4.5:1 for small
+   letters, 3:1 for large ones, measured with CONTRAST= of tools/menu-sizes.mjs over the pictures of a tour. */
+#hud.real{
+ --shade:0 calc(var(--type)*.03) calc(var(--type)*.1) #01070be6,0 calc(var(--type)*.04) calc(var(--type)*.42) #0a1116b8;
+ --fade:#060c11ab,#060c11a1 34%,#060c1185 56%,#060c1152 74%,#060c111c 89%,transparent
+}
+/* The clock is painted anew in every frame: the wide shade behind it carries the contrast, one rim is enough. */
+#hud.real #chrono{text-shadow:0 calc(var(--type)*.03) calc(var(--type)*.1) #01070be6}
+#hud.real:before{width:48em;height:14em;background:radial-gradient(20em 10.6em at 7em 2.2em,var(--fade))}
+#hud.real.inEvent:before{background:radial-gradient(28em 11.4em at 12em 2.2em,var(--fade))}
+/* Free driving has two buttons there and no clock: a shade of that size stood in a pale sky like a black cloud, so
+   the buttons carry their own. Behind the clock it is lighter and longer than on the left: big figures need less. */
+#hud.real .corner:before{display:none}
+#hud.real.inEvent .corner:before{display:block;inset:calc(-1*var(--bottom)) calc(-1*var(--edge)) auto auto;width:27em;height:12em;background:radial-gradient(18em 9em at calc(100% - 8em) 1.6em,#060c1191,#060c1189 30%,#060c116e 50%,#060c1145 68%,#060c111d 85%,transparent)}
+#hud.real .instruments:before{background:radial-gradient(circle closest-side,#080e14c4,#0a1015c0 46%,#0a1015b8 64%,#0a101570 79%,#0a101521 91%,transparent)}
+#hud.real #discipline{color:#fffffff2;text-shadow:0 0 calc(var(--type)*.08) #01070bf2,0 0 calc(var(--type)*.18) #060c11f2,0 0 calc(var(--type)*.4) #060c11cc}
+#hud.real #paceNote{background:linear-gradient(180deg,#0b1014eb,#11181ddb);opacity:calc(.84 + .16*var(--urgency,0))}
+#hud.real #paceNote small{color:#ffffffeb}
+#hud.real .profile span{color:#fffffff0;text-shadow:inherit}
+#hud.real :is(#units,#driveMode,#field){color:#ffffffeb}
+#hud.real #signal{text-shadow:0 calc(var(--type)*.04) calc(var(--type)*.12) #000,0 calc(var(--type)*.07) calc(var(--type)*.4) #000}
+#hud.real .quick{filter:drop-shadow(0 calc(var(--type)*.03) calc(var(--type)*.09) #01070be6) drop-shadow(0 calc(var(--type)*.04) calc(var(--type)*.34) #0a1116c7)}
+#hud.real #split{background:#080d12c4}
+#hud.real .rpm text[fill="#ff8575"]{fill:#ffa99c}

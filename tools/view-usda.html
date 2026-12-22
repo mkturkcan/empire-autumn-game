@@ -1,0 +1,431 @@
+<!doctype html>
+<!-- Re-import of an exported real-route stage into three.js, straight from
+     the .usda text (tools/export-usd.mjs renders it next to the game).
+     ?stage=/export/real/<id>/route_<id>.usda&near=<route metre>&d0=<export start>
+     [&reach=500][&weather=fall_dry|rain|snow][&sky=afternoon|sunset]
+     A small USDA reader + composer for what src/export-real.js writes:
+     def/over/class prims, references, payloads (only chunks within reach of
+     `near` are loaded), variantSets with selections (weather, sky, lod),
+     global inherits of /World/Looks/* (the weather overrides), Mesh with
+     vertex or faceVarying st, GeomSubset bindings, PointInstancer with
+     instanceable prototypes, UsdPreviewSurface + UsdUVTexture (scale),
+     DistantLight, DomeLight (latlong .hdr). Not a general USD runtime. -->
+<html><head><meta charset="utf-8"><title>USDA check</title><link rel="icon" href="data:,">
+<style>html,body{margin:0;height:100%;background:#9fb6c8}canvas{display:block}#t{position:fixed;left:10px;top:8px;font:13px monospace;color:#111;background:#fff8;padding:4px 6px}</style>
+</head><body><div id="t">loading</div>
+<script type="module">
+import * as T from 'three'
+import {RGBELoader} from 'three/examples/jsm/loaders/RGBELoader.js'
+const q=new URLSearchParams(location.search)
+const label=document.getElementById('t')
+const stats={layers:0,meshes:0,instances:0,textures:0,missing:0,triangles:0,errors:[]}
+window.stats=stats
+
+// ------------------------------------------------------------ parser
+function parseLayer(text,url){
+  let i=0
+  const n=text.length
+  const err=m=>{throw Error(`${url}: ${m} at ${text.slice(i,i+60).replace(/\n/g,' ')}`)}
+  const ws=()=>{for(;;){const c=text.charCodeAt(i);if(c===32||c===10||c===13||c===9)i++;else if(c===35){while(i<n&&text[i]!=='\n')i++}else break}}
+  const peek=()=>{ws();return text[i]}
+  const ident=()=>{ws();const m=/^[A-Za-z_][\w:.\-]*(\[\])?/y;m.lastIndex=0;const s=text.slice(i,i+200).match(/^[A-Za-z_][\w:.]*/);if(!s)err('identifier expected');i+=s[0].length;return s[0]}
+  const str=()=>{ws();if(text.startsWith('"""',i)){const j=text.indexOf('"""',i+3);const s=text.slice(i+3,j);i=j+3;return s}if(text[i]!=='"')err('string expected');let j=i+1,s='';while(text[j]!=='"'){if(text[j]==='\\'){s+=text[j+1];j+=2}else s+=text[j++]}i=j+1;return s}
+  const resolve=a=>{if(/^\w+\.mdl$/.test(a))return a;try{return new URL(a,new URL(url,location.href)).pathname}catch{return a}}
+  const value=()=>{
+    ws();const c=text[i]
+    if(c==='"')return str()
+    if(c==='@'){const j=text.indexOf('@',i+1);const a=text.slice(i+1,j);i=j+1;const o={asset:resolve(a)};if(text[i]==='<'){const k=text.indexOf('>',i);o.path=text.slice(i+1,k);i=k+1}return o}
+    if(c==='<'){const j=text.indexOf('>',i);const p=text.slice(i+1,j);i=j+1;return {path:p}}
+    if(c==='['){
+      // numeric arrays fast path
+      let d=0,j=i;for(;j<n;j++){if(text[j]==='[')d++;else if(text[j]===']'){d--;if(!d)break}}
+      const body=text.slice(i+1,j)
+      if(!/["@<a-df-zA-DF-Z]/.test(body)){i=j+1;const out=[];const re=/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;let m;while((m=re.exec(body)))out.push(+m[0]);const tup=body.includes('(');return {nums:Float64Array.from(out),tuple:tup?(body.split(')')[0].split(',').length):1}}
+      i++;const out=[];while(peek()!==']'){out.push(value());if(peek()===',')i++}i++;return out
+    }
+    if(c==='('){i++;const out=[];while(peek()!==')'){out.push(value());if(peek()===',')i++}i++;return out}
+    if(c==='{'){i++;const o={};while(peek()!=='}'){let t=ident();if(peek()==='['){i++;ws();i++}const k=peek()==='"'?str():ident();ws();if(text[i]!=='=')err('= expected');i++;o[k]=value()}i++;return o}
+    const m=text.slice(i,i+64).match(/^(-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?|[A-Za-z_][\w]*)/i)
+    if(!m)err('value expected');i+=m[0].length;const v=m[0];return /^[-\d.]/.test(v)?+v:v==='true'?1:v==='false'?0:v
+  }
+  const meta=()=>{ // after '('
+    const o={}
+    while(peek()!==')'){
+      if(text[i]==='"'){str();continue}
+      let k=ident(),op=null
+      if(k==='prepend'||k==='append'||k==='add'||k==='delete'||k==='reorder'){op=k;k=ident()}
+      ws();if(text[i]!=='=')err('= expected in metadata');i++
+      o[k]=value()
+    }
+    i++;return o
+  }
+  const body=(prim)=>{ // after '{'
+    for(;;){
+      const c=peek()
+      if(c==='}'){i++;return}
+      const save=i,w=ident()
+      if(w==='def'||w==='over'||w==='class'){
+        let type='';ws();if(text[i]!=='"')type=ident()
+        const name=str()
+        const p={spec:w,type,name,meta:{},props:new Map(),children:[],vsets:new Map(),url}
+        if(peek()==='('){i++;p.meta=meta()}
+        if(peek()!=='{')err('{ expected');i++;body(p)
+        prim.children.push(p);continue
+      }
+      if(w==='variantSet'){
+        const set=str();ws();i++;ws();if(text[i]!=='{')err('{');i++
+        const vs=new Map()
+        while(peek()!=='}'){const vn=str();if(peek()==='('){i++;meta()}ws();i++;const v={props:new Map(),children:[],vsets:new Map(),meta:{},url};body(v);vs.set(vn,v)}
+        i++;prim.vsets.set(set,vs);continue
+      }
+      // property
+      i=save
+      let words=[]
+      while(true){ws();if(text[i]==='='||text[i]==='('||text[i]==='\n'||text[i]==='}')break;const s=text.slice(i,i+300).match(/^[A-Za-z_][\w:.]*(\[\])?/);if(!s)break;words.push(s[0]);i+=s[0].length}
+      const name=words[words.length-1]
+      let v=null
+      ws();if(text[i]==='='){i++;v=value()}
+      ws();if(text[i]==='('){i++;meta()}
+      if(name)prim.props.set(name,v)
+    }
+  }
+  ws()
+  if(!text.startsWith('#usda',i)){}
+  i=text.indexOf('\n')+1
+  const layer={url,meta:{},children:[],props:new Map(),vsets:new Map()}
+  if(peek()==='('){i++;layer.meta=meta()}
+  while(peek()&&i<n){const w=ident();let type='';ws();if(text[i]!=='"')type=ident();const name=str();const p={spec:w,type,name,meta:{},props:new Map(),children:[],vsets:new Map(),url};if(peek()==='('){i++;p.meta=meta()}ws();i++;body(p);layer.children.push(p)}
+  return layer
+}
+const layers=new Map(),layerByUrl=new Map()
+async function load(url){
+  if(!layers.has(url))layers.set(url,(async()=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);const t=await r.text();stats.layers++;const L=parseLayer(t,url);layerByUrl.set(url,L);return L})())
+  return layers.get(url)
+}
+const findPath=(layer,p)=>{let cur={children:layer.children};for(const part of p.split('/').filter(Boolean)){cur=cur.children.find(c=>c.name===part);if(!cur)return null}return cur}
+
+// ------------------------------------------------------------ composer
+// A composed prim: {name,type,path,props:Map(name->value),kids:Map}. Specs
+// are ordered strongest first: local, (global inherits), variants, references/payloads.
+let rootSpecs=null
+const arcs=v=>v==null?[]:Array.isArray(v)?v:[v]
+async function expand(specs,sel,allowPayload,path){
+  const out=[]
+  const selections={...sel}
+  for(const s of specs)for(const [k,v] of Object.entries(s.meta?.variants??{}))if(!(k in selections))selections[k]=v
+  for(const s of specs){
+    out.push(s)
+    // global inherits (/World/Looks/<key>): stage opinions under the
+    // selected /World variants
+    for(const a of arcs(s.meta?.inherits))if(a?.path&&rootSpecs){const t=await stageSpecs(a.path);if(t.length)out.push(...t)}
+    for(const [set,vs] of s.vsets??[]){
+      const name=selections[set]??Object.keys(s.meta?.variants??{}).includes(set)?selections[set]:null
+      const pick=selections[set]??[...vs.keys()][0]
+      const v=vs.get(pick);if(v)out.push(...await expand([v],selections,allowPayload,path))
+    }
+    for(const key of ['references','payload']){
+      for(const a of arcs(s.meta?.[key])){
+        if(!a||(!a.asset&&!a.path))continue
+        if(key==='payload'&&!allowPayload(path,a))continue
+        try{
+          const L=a.asset?await load(a.asset):layerOf(s)
+          const target=a.path??('/'+(L.meta.defaultPrim??''))
+          const t=findPath(L,target)
+          if(t)out.push(...await expand([t],selections,allowPayload,path))
+          else stats.errors.push(`${path}: ${key} target ${target} missing`)
+        }catch(e){stats.errors.push(String(e))}
+      }
+    }
+  }
+  return out
+}
+const layerOf=s=>layerByUrl.get(s.url)
+async function stageSpecs(p){
+  // walk the root layer stack composed with /World's selected variants
+  let specs=rootSpecs
+  for(const part of p.split('/').filter(Boolean)){
+    const next=[]
+    for(const s of specs){
+      for(const c of s.children)if(c.name===part)next.push(c)
+      for(const [set,vs] of s.vsets??[]){const v=vs.get(worldSel[set]??[...vs.keys()][0]);if(v)for(const c of v.children)if(c.name===part)next.push(c)}
+    }
+    specs=next;if(!specs.length)return []
+  }
+  return specs
+}
+let worldSel={}
+async function compose(specs,path,allowPayload,sel={}){
+  const all=await expand(specs,sel,allowPayload,path)
+  const node={name:path.split('/').pop(),path,type:'',props:new Map(),kids:new Map(),meta:{}}
+  for(const s of all){if(!node.type&&s.type)node.type=s.type;for(const [k,v] of s.props)if(!node.props.has(k))node.props.set(k,v);for(const [k,v] of Object.entries(s.meta??{}))if(!(k in node.meta))node.meta[k]=v}
+  const names=[];const kidSpecs=new Map()
+  for(const s of all)for(const c of s.children){if(!kidSpecs.has(c.name)){kidSpecs.set(c.name,[]);names.push(c.name)}kidSpecs.get(c.name).push(c)}
+  for(const nm of names){const k=await compose(kidSpecs.get(nm),path+'/'+nm,allowPayload);k.parent=node;node.kids.set(nm,k)}
+  return node
+}
+const get=(node,rel)=>{let c=node;for(const p of rel.split('/').filter(Boolean)){c=c?.kids.get(p)}return c}
+
+// ------------------------------------------------------------ scene
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(innerWidth,innerHeight)
+// A plain curve: linear up to .65, then a soft shoulder. (The neutral curve of
+// Khronos takes the smallest channel away in the dark: shade turned navy blue.)
+const CURVE='vec3 CustomToneMapping( vec3 color ) { return color; }'
+if(!T.ShaderChunk.tonemapping_pars_fragment.includes(CURVE))console.error('tone curve not found in this three.js')
+T.ShaderChunk.tonemapping_pars_fragment=T.ShaderChunk.tonemapping_pars_fragment.replace(CURVE,'vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; return mix( color, 1. - .35 * exp( ( .65 - color ) / .35 ), step( .65, color ) ); }')
+r.toneMapping=T.CustomToneMapping;r.toneMappingExposure=2
+r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;document.body.append(r.domElement)
+const scene=new T.Scene()
+const world=new T.Group();world.rotation.x=-Math.PI/2;scene.add(world)   // stage Z-up -> three Y-up
+const cam=new T.PerspectiveCamera(51,innerWidth/innerHeight,.25,20000)
+const texCache=new Map()
+const texLoader=new T.TextureLoader()
+function tex(url,srgb){
+  const k=url+srgb
+  if(!texCache.has(k)){
+    stats.textures++
+    const t=texLoader.load(url,undefined,undefined,()=>{stats.missing++;console.error('usda texture missing '+url)})
+    t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;t.anisotropy=8
+    texCache.set(k,t)
+  }
+  return texCache.get(k)
+}
+const matCache=new Map()
+function material(from,path,two=true){
+  if(!path)return new T.MeshStandardMaterial({color:0x888888,roughness:.8,side:T.DoubleSide})
+  const key0=(resolveFrom(from,path)?.path??path)+(two?'':'|1');if(matCache.has(key0))return matCache.get(key0)
+  const m=resolveFrom(from,path)
+  const mat=new T.MeshStandardMaterial({roughness:.8,side:two?T.DoubleSide:T.FrontSide,shadowSide:T.DoubleSide})
+  const pv=m?.kids.get('Preview')??m?.kids.get('Surface')   // road library, vehicles
+  if(pv){
+    const P=pv.props
+    const conn=k=>P.get(`inputs:${k}.connect`)?.path
+    const shader=c=>c?m.kids.get(c.split('/').slice(-1)[0].split('.')[0]):null
+    const dc=conn('diffuseColor')
+    if(dc){
+      const sh=shader(dc)
+      if(sh?.props.get('info:id')==='UsdUVTexture'){
+        mat.map=tex(sh.props.get('inputs:file')?.asset,true)
+        const s=sh.props.get('inputs:scale');if(s)mat.color.setRGB(s[0],s[1],s[2])
+      }else if(sh?.props.get('info:id')==='UsdPrimvarReader_float3')mat.vertexColors=true
+    }else{const c=P.get('inputs:diffuseColor');if(Array.isArray(c))mat.color.setRGB(c[0],c[1],c[2])}
+    const rc=conn('roughness')
+    if(rc){const sh=shader(rc);const f=sh?.props.get('inputs:file')?.asset;if(f){const t=tex(f,false);mat.roughnessMap=t;mat.roughness=1;if(conn('metallic')){mat.metalnessMap=t;mat.metalness=1}if(conn('occlusion'))mat.aoMap=t}}
+    else{mat.roughness=+P.get('inputs:roughness')||.8;mat.metalness=+P.get('inputs:metallic')||0}
+    const nc=conn('normal');if(nc){const f=shader(nc)?.props.get('inputs:file')?.asset;if(f)mat.normalMap=tex(f,false)}
+    const th=P.get('inputs:opacityThreshold')
+    if(conn('opacity')){const sh=shader(conn('opacity'));if(th){mat.alphaTest=th;if(sh?.name==='Opacity')mat.alphaMap=tex(sh.props.get('inputs:file').asset,false)}else{mat.transparent=true}}
+    const op=P.get('inputs:opacity');if(typeof op==='number'&&op<1){mat.transparent=true;mat.opacity=op}
+  }else stats.errors.push('material without Preview '+path)
+  // No mirror where the index of refraction is (nearly) one: grass, leaves,
+  // soil. By Fresnel such a surface reflects nothing at any angle; three would
+  // still give it a full mirror at grazing angles, so its weight goes down too.
+  const ior=+pv?.props.get('inputs:ior')||1.5
+  if(Math.abs(ior-1.5)>.02){
+    const p=new T.MeshPhysicalMaterial({roughness:mat.roughness,metalness:mat.metalness,color:mat.color,map:mat.map,normalMap:mat.normalMap,roughnessMap:mat.roughnessMap,metalnessMap:mat.metalnessMap,aoMap:mat.aoMap,alphaMap:mat.alphaMap,alphaTest:mat.alphaTest,transparent:mat.transparent,opacity:mat.opacity,vertexColors:mat.vertexColors,side:mat.side,shadowSide:mat.shadowSide,ior:Math.max(1.5,Math.min(2.333,ior)),specularIntensity:Math.min(1,((ior-1)/(ior+1))**2/.04)})
+    matCache.set(key0,p);return p
+  }
+  matCache.set(key0,mat);return mat
+}
+let stageRoot=null
+// a target path written inside a referenced layer is local to it: try the
+// stage path first, then the same tail under each ancestor of 'from'
+const resolveFrom=(from,p)=>{const n=findNode(p);if(n)return n;const seg=p.split('/').filter(Boolean);for(let k=1;k<seg.length;k++)for(let a=from;a;a=a.parent){const t=get(a,seg.slice(k).join('/'));if(t)return t}return null}
+const findNode=p=>{if(p.split('/')[1]!==stageRoot.name)return null;let c=stageRoot;for(const part of p.split('/').filter(Boolean).slice(1))c=c?.kids.get(part);return c}
+function geometry(node){
+  const P=node.props
+  const pts=P.get('points')?.nums,idx=P.get('faceVertexIndices')?.nums
+  if(!pts||!idx)return null
+  const st=P.get('primvars:st')?.nums,nrm=P.get('normals')?.nums,col=P.get('primvars:displayColor')?.nums
+  const fv=st&&st.length/2===idx.length&&st.length/2!==pts.length/3
+  const g=new T.BufferGeometry()
+  if(fv){
+    // de-index for faceVarying uv
+    const p=new Float32Array(idx.length*3),u=new Float32Array(idx.length*2)
+    for(let k=0;k<idx.length;k++){p.set(pts.subarray(idx[k]*3,idx[k]*3+3),k*3);u[k*2]=st[k*2];u[k*2+1]=st[k*2+1]}
+    g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('uv',new T.BufferAttribute(u,2))
+    g.computeVertexNormals()
+  }else{
+    g.setAttribute('position',new T.BufferAttribute(Float32Array.from(pts),3))
+    g.setIndex(Array.from(idx))
+    if(st)g.setAttribute('uv',new T.BufferAttribute(Float32Array.from(st),2))
+    if(nrm&&nrm.length===pts.length)g.setAttribute('normal',new T.BufferAttribute(Float32Array.from(nrm),3));else g.computeVertexNormals()
+    if(col&&col.length===pts.length)g.setAttribute('color',new T.BufferAttribute(Float32Array.from(col),3))
+  }
+  // subsets -> groups
+  const subs=[...node.kids.values()].filter(k=>k.type==='GeomSubset')
+  const mats=[]
+  if(subs.length){
+    const faces=idx.length/3,order=[],used=new Uint8Array(faces)
+    for(const s of subs){const f=s.props.get('indices')?.nums??[];order.push([s,f]);for(const v of f)used[v]=1}
+    const rest=[];for(let t=0;t<faces;t++)if(!used[t])rest.push(t)
+    if(rest.length)order.push([null,rest])
+    // reorder triangles by subset
+    if(fv){
+      const p0=g.attributes.position.array,u0=g.attributes.uv.array,p=new Float32Array(p0.length),u=new Float32Array(u0.length);let o=0
+      for(const [s,f] of order){const start=o;for(const t of f){p.set(p0.subarray(t*9,t*9+9),o*9);u.set(u0.subarray(t*6,t*6+6),o*6);o++}g.addGroup(start*3,(o-start)*3,mats.length);mats.push(s?.props.get('material:binding')?.path)}
+      g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('uv',new T.BufferAttribute(u,2));g.computeVertexNormals()
+    }else{
+      const ix=[];for(const [s,f] of order){const start=ix.length;for(const t of f)ix.push(idx[t*3],idx[t*3+1],idx[t*3+2]);g.addGroup(start,ix.length-start,mats.length);mats.push(s?.props.get('material:binding')?.path)}
+      g.setIndex(ix)
+    }
+  }
+  return {g,mats,bind:P.get('material:binding')?.path,colors:!!col}
+}
+function meshFor(node,stage){
+  const G=geometry(node);if(!G)return null
+  stats.meshes++;stats.triangles+=(G.g.index?G.g.index.count:G.g.attributes.position.count)/3
+  const two=!!+(node.props.get('doubleSided')??0)
+  const m=G.mats.length?G.mats.map(p=>material(node,p||G.bind,two)):material(node,G.bind,two)
+  return {g:G.g,m,shade:!+(node.props.get('primvars:doNotCastShadows')??0)}
+}
+const quat=a=>new T.Quaternion(a[1],a[2],a[3],a[0])
+// xformOpOrder: the first operation listed is the outermost
+function matrix(node){
+  const M=new T.Matrix4(),order=node.props.get('xformOpOrder')
+  if(node.props.get('xformOpOrder')==null)return null
+  for(const op of order){
+    const v=node.props.get(op),k=op.split(':')[1]
+    if(!v)continue
+    if(k==='translate')M.multiply(new T.Matrix4().makeTranslation(v[0],v[1],v[2]))
+    else if(k==='scale')M.multiply(new T.Matrix4().makeScale(v[0],v[1],v[2]))
+    else if(k==='orient')M.multiply(new T.Matrix4().makeRotationFromQuaternion(quat(v)))
+    else if(k==='rotateXYZ')M.multiply(new T.Matrix4().makeRotationFromEuler(new T.Euler(...v.map(x=>x*Math.PI/180),'ZYX')))
+    else stats.errors.push(node.path+': unknown '+op)
+  }
+  return M
+}
+async function build(node,parent,stage){
+  const vis=node.props.get('visibility'),purpose=node.props.get('purpose')
+  if(vis==='invisible'||purpose==='guide'||purpose==='proxy')return
+  const M=matrix(node)
+  if(M){const q=new T.Group();q.name=node.path;q.applyMatrix4(M);parent.add(q);parent=q}
+  if(node.type==='BasisCurves'){
+    const p=node.props.get('points')?.nums,c=node.props.get('curveVertexCounts')?.nums,v=[];if(!p)return
+    let o=0;for(const n of c){for(let i=0;i<n-1;i++)v.push(...p.subarray((o+i)*3,(o+i+2)*3));o+=n}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(Float32Array.from(v),3));const mt=material(node,node.props.get('material:binding')?.path)
+    stats.curves=(stats.curves??0)+c.length;parent.add(new T.LineSegments(g,new T.LineBasicMaterial({color:mt.color})));return
+  }
+  if(node.type==='Mesh'){const M=meshFor(node,stage);if(M){const o=new T.Mesh(M.g,M.m);o.name=node.path;o.castShadow=M.shade;o.receiveShadow=true;parent.add(o)}return}
+  if(node.type==='PointInstancer'){
+    const P=node.props,pos=P.get('positions')?.nums,ori=P.get('orientations')?.nums,scl=P.get('scales')?.nums,pi=P.get('protoIndices')?.nums
+    const rel=P.get('prototypes')??[]
+    const protos=(Array.isArray(rel)?rel:[rel]).map(x=>x.path.startsWith('/')?resolveFrom(node,x.path):get(node,x.path))
+    const n=pi?.length??0;stats.instances+=n
+    for(let k=0;k<protos.length;k++){
+      const proto=protos[k];if(!proto)continue
+      const list=[];for(let j=0;j<n;j++)if(pi[j]===k)list.push(j)
+      if(!list.length)continue
+      // flatten the prototype's meshes
+      const meshes=[];const walk=(nd,M)=>{if(nd.props.get('purpose')==='guide')return;const X=matrix(nd);if(X)M=M.clone().multiply(X);if(nd.type==='Mesh'){const R=meshFor(nd,stage);if(R)meshes.push({...R,M})}for(const c of nd.kids.values())if(c.name!=='Looks')walk(c,M)}
+      walk(proto,new T.Matrix4())
+      for(const R of meshes){
+        const im=new T.InstancedMesh(R.g,R.m,list.length);im.castShadow=R.shade;im.receiveShadow=true;im.name=node.path+' < '+proto.name
+        const m4=new T.Matrix4()
+        list.forEach((j,c)=>{m4.compose(new T.Vector3(pos[j*3],pos[j*3+1],pos[j*3+2]),quat([ori[j*4],ori[j*4+1],ori[j*4+2],ori[j*4+3]]),new T.Vector3(scl[j*3],scl[j*3+1],scl[j*3+2]));im.setMatrixAt(c,m4.multiply(R.M))})
+        parent.add(im)
+      }
+    }
+    return
+  }
+  for(const c of node.kids.values())if(c.name!=='Looks'&&c.name!=='Physics'&&c.name!=='Prototypes')await build(c,parent,stage)
+}
+
+// ------------------------------------------------------------ load
+const stageUrl=q.get('stage'),near=+(q.get('near')??0),reach=+(q.get('reach')??500)
+const L0=await load(stageUrl);layerByUrl.set(stageUrl,L0)
+const worldSpec=L0.children.find(c=>c.name===(L0.meta.defaultPrim??'World'))
+worldSel={...(worldSpec.meta.variants??{})}
+if(q.get('weather'))worldSel.weather=q.get('weather')
+if(q.get('sky'))worldSel.sky=q.get('sky')
+rootSpecs=[worldSpec]
+const d0=+(q.get('d0')??0)
+const allow=(path,a)=>{
+  if(/far\.usda/.test(a.asset))return true
+  const m=a.asset.match(/c_(\d+)\.usda/);if(!m)return true
+  return true
+}
+// payload filter by the chunk prims' customData
+const wantChunk=s=>{const cd=s.meta?.customData;if(!cd)return true;const a=cd.rangeStart,b=cd.rangeEnd;return b>near-reach&&a<near+reach}
+// pre-mark chunk specs outside reach by dropping their payload
+for(const s of worldSpec.children)if(s.name==='Chunks')for(const c of s.children)if(!wantChunk(c))delete c.meta.payload
+// keep layer url mapping for internal references
+const origLoad=load
+stageRoot=await compose([worldSpec],'/World',()=>true,worldSel)
+for(const [u,p] of layers)layerByUrl.set(u,await p)
+await build(stageRoot,world,stageRoot)
+// lights
+const sunN=get(stageRoot,'Lights/Sun'),domeN=get(stageRoot,'Lights/Sky')
+const rot=sunN?.props.get('xformOp:rotateXYZ')??[0,0,0]
+const e=new T.Euler(...rot.map(v=>v*Math.PI/180),'ZYX')    // USD rotateXYZ = X first
+const sunStage=new T.Vector3(0,0,1).applyEuler(e)
+const sunDir=new T.Vector3(sunStage.x,sunStage.z,-sunStage.y).normalize()
+const sc=sunN?.props.get('inputs:color')??[1,1,1]
+const sun=new T.DirectionalLight(new T.Color(sc[0],sc[1],sc[2]),(+sunN?.props.get('inputs:intensity')||3000)/1000)
+sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.0004;sun.shadow.normalBias=.05
+Object.assign(sun.shadow.camera,{left:-120,right:120,top:120,bottom:-120,near:1,far:2000})
+scene.add(sun,sun.target)
+const domeFile=domeN?.props.get('inputs:texture:file')?.asset
+if(domeFile){
+  const hdr=await new RGBELoader().loadAsync(domeFile)
+  hdr.mapping=T.EquirectangularReflectionMapping
+  // The dome has its pole on +Z and shows u = 0.5 toward -Y, u = 0.25 toward
+  // +X, as OpenUSD turns a latlong picture. three has u = 0.5 toward its own
+  // +X: a quarter turn about the up axis brings the two together.
+  scene.background=hdr;scene.environment=hdr
+  scene.backgroundRotation=new T.Euler(0,-Math.PI/2,0);scene.environmentRotation=new T.Euler(0,-Math.PI/2,0)
+  scene.backgroundIntensity=(+domeN.props.get('inputs:intensity')||1000)/1000
+  // This viewer traces no rays: houses and trees do not hide the sky, and no
+  // light bounces off the ground and the leaves. In their place the surfaces
+  // get 80 % of the dome and an even grey fill, fitted to shaded asphalt and
+  // shaded walls in the game. A path tracer needs neither.
+  scene.environmentIntensity=.8*scene.backgroundIntensity;scene.add(new T.AmbientLight(0xffffff,.12*sun.intensity))
+}
+await new Promise(res=>{const t=setInterval(()=>{if(T.Cache&&[...texCache.values()].every(t=>t.image)){clearInterval(t);res()}},200);setTimeout(()=>{clearInterval(t);res()},120000)})
+label.textContent=`${stageUrl}  ${stats.layers} layers, ${stats.meshes} meshes, ${(stats.triangles/1e6).toFixed(2)} M tris, ${stats.instances} instances, ${stats.textures} textures (${stats.missing} missing)${stats.errors.length?', '+stats.errors.length+' compose errors':''}`
+if(stats.errors.length)console.error('usda compose: '+stats.errors.slice(0,5).join(' | '))
+const toThree=p=>new T.Vector3(p[0],p[2],-p[1])
+const R=new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2,0,0))
+const render=()=>{sun.target.position.copy(cam.position);sun.position.copy(cam.position).addScaledVector(sunDir,800);sun.target.updateMatrixWorld();r.render(scene,cam)}
+// frames for views
+const frames=get(stageRoot,'RoadNetwork/Frames')?.props.get('points')?.nums
+const F=k=>{const n=frames.length/3,j=Math.max(0,Math.min(n-1,Math.round(k)));return toThree([frames[j*3],frames[j*3+1],frames[j*3+2]])}
+const at=Math.round((near-d0)/2)
+window.view=v=>{
+  cam.fov=51;cam.updateProjectionMatrix()
+  if(v==='aerial'){const a=F(at),b=F(at+20);cam.position.copy(a).add(new T.Vector3(70,110,70));cam.lookAt(b)}
+  if(v==='side'){const a=F(at),b=F(at+3),d=b.clone().sub(a).normalize();cam.position.copy(a).add(new T.Vector3(d.z*28,14,-d.x*28)).addScaledVector(d,-25);cam.lookAt(a.clone().add(new T.Vector3(0,1.5,0)))}
+  if(v==='chase'){const a=F(at),b=F(at+6);cam.position.copy(a).add(new T.Vector3(0,2.4,0)).addScaledVector(b.clone().sub(a).normalize(),-8);cam.lookAt(b.clone().add(new T.Vector3(0,1,0)))}
+  render()
+}
+// game camera pose in stage coordinates (Z-up)
+window.pose=p=>{
+  if(!p)return window.view('chase')
+  cam.position.copy(toThree(p.position));cam.quaternion.copy(R).multiply(new T.Quaternion().fromArray(p.quaternion));cam.fov=p.fov;cam.updateProjectionMatrix()
+  render()
+}
+// The game sets its exposure by itself. The picture here gets the one that
+// makes both equally bright (mean of the logarithm, the car's part left out),
+// so that a comparison shows colours and light, not the setting of the lens.
+window.meter=async src=>{
+  const img=new Image();img.src=src;await img.decode()
+  const c=document.createElement('canvas');c.width=160;c.height=90;const g=c.getContext('2d',{willReadFrequently:true})
+  const lin=v=>(v/255)**2.2,mean=i=>{
+    g.drawImage(i,0,0,160,90);const a=g.getImageData(0,0,160,90).data;let s=0,n=0
+    for(let y=0;y<90;y++)for(let x=0;x<160;x++){if(y>42&&x>48&&x<112)continue;const k=(y*160+x)*4;s+=Math.log(.2126*lin(a[k])+.7152*lin(a[k+1])+.0722*lin(a[k+2])+.003);n++}
+    return s/n}
+  const want=mean(img)
+  for(let i=0;i<5;i++){render();r.toneMappingExposure=Math.min(8,Math.max(.4,r.toneMappingExposure*Math.exp(want-mean(r.domElement))))}
+  render();return r.toneMappingExposure
+}
+window.sideBySide=async src=>{
+  const img=new Image();img.src=src;await img.decode()
+  const w=r.domElement.width,h=r.domElement.height
+  const c=document.createElement('canvas');c.width=w*2;c.height=h
+  const g=c.getContext('2d');g.drawImage(img,0,0,w,h);g.drawImage(r.domElement,w,0)
+  g.font='28px monospace';g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=4
+  for(const [t,x] of [['in game',20],['USD re-import (three.js)',w+20]]){g.strokeText(t,x,40);g.fillText(t,x,40)}
+  return c.toDataURL('image/jpeg',.88)
+}
+window.dbg={scene,sun,r,cam,render,T,stageRoot,get}
+window.view('chase');window.done=true
+</script></body></html>

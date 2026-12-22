@@ -1,0 +1,111 @@
+<!doctype html>
+<!-- The graphics check of the itch.io edition: check.html in the package (tools/itch-zip.mjs). Every shader program of the game is linked and drawn
+     with once, one after the other, and the page names those that the graphics driver refuses. On a Mac nothing else shows them: there a program
+     is only finished by its first draw, and the error comes from that draw (src/primo.js).
+     ?road=ny23a or ny23a- (the light game)   ?from=0&n=50 part of the list   ?big=60000 only texts above that length   ?game=index.html -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#06120e">
+  <title>Empire Autumn: graphics check</title>
+  <style>
+    html{background:#06120e;color:#e9efe9;font:17px/1.5 system-ui,sans-serif}
+    main{max-width:46rem;margin:0 auto;padding:2.5rem 1.2rem}
+    h1{font-size:1.7rem;line-height:1.2;margin:0 0 .6rem}
+    progress{width:100%;height:.8rem;accent-color:#ffb52e;margin:.4rem 0 1rem}
+    button{font:inherit;font-weight:600;padding:.6rem 1.1rem;border:0;border-radius:4px;background:#ffb52e;color:#1a1204;cursor:pointer}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1f19;padding:1rem;border-radius:4px;font-size:.85rem;line-height:1.45}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Graphics check</h1>
+    <p id="say">Loading the list of graphics programs.</p>
+    <progress id="bar" max="1" value="0"></progress>
+    <p><button id="copy" hidden>Copy the result</button></p>
+    <pre id="out" hidden></pre>
+  </main>
+  <script type="module">
+    const q=new URLSearchParams(location.search),$=id=>document.getElementById(id),nap=ms=>new Promise(r=>setTimeout(r,ms)),num=(k,d)=>q.has(k)?+q.get(k):d
+    const result=globalThis.__check={done:false,tried:0,bad:[],lost:[],all:[]}
+    const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)}
+    async function list(){
+      for(const page of [q.get('game'),'game.html','index.html'].filter(Boolean)){
+        const r=await fetch(page).catch(()=>null);if(!r?.ok)continue
+        const text=new DOMParser().parseFromString(await r.text(),'text/html').getElementById('pacco')?.textContent
+        if(text)return (await fetch(JSON.parse(text).programs)).json()
+      }
+      throw Error('no list of programs beside this page')
+    }
+    let gl,canvas,targets
+    function open(ext){
+      canvas=document.createElement('canvas');canvas.width=canvas.height=16;targets=[]
+      gl=canvas.getContext('webgl2',{powerPreference:'high-performance',antialias:false,alpha:false,depth:false,stencil:false});if(!gl)throw Error('no WebGL 2')
+      canvas.addEventListener('webglcontextlost',e=>e.preventDefault())
+      for(const e of ext)if(e!=='WEBGL_lose_context')gl.getExtension(e)
+    }
+    // A small floating point picture with as many layers as the program writes.
+    function target(n){
+      if(targets[n])return gl.bindFramebuffer(gl.FRAMEBUFFER,targets[n])
+      gl.bindFramebuffer(gl.FRAMEBUFFER,targets[n]=gl.createFramebuffer())
+      for(let i=0;i<n;i++){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA16F,16,16);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0)}
+      const d=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,16,16);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d)
+      gl.drawBuffers(Array.from({length:n},(_,i)=>gl.COLOR_ATTACHMENT0+i));gl.bindTexture(gl.TEXTURE_2D,null)
+    }
+    async function one(v,f,at){
+      const o={link:0,draw:0,why:''},t0=performance.now(),p=gl.createProgram()
+      for(const [k,s] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const x=gl.createShader(k);gl.shaderSource(x,s);gl.compileShader(x);gl.attachShader(p,x);gl.deleteShader(x)}
+      for(const [i,k] of at||[])gl.bindAttribLocation(p,i,k)
+      gl.linkProgram(p)
+      if(gl.getExtension('KHR_parallel_shader_compile'))for(let k=0;!gl.isContextLost()&&!gl.getProgramParameter(p,0x91B1);k++)await nap(k<40?2:12)
+      if(gl.isContextLost())return {...o,link:performance.now()-t0,why:'lost while linking'}
+      if(!gl.getProgramParameter(p,gl.LINK_STATUS)){o.why='does not link: '+(gl.getProgramInfoLog(p)||gl.getAttachedShaders(p).map(s=>gl.getShaderInfoLog(s)).join(' ')).replace(/\s+/g,' ').slice(0,300);gl.deleteProgram(p);return o}
+      o.link=performance.now()-t0
+      gl.useProgram(p);let unit=0
+      // (every picture gets a place of its own: two kinds in one place are an error in any browser)
+      for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const u=gl.getActiveUniform(p,i);if(/SAMPLER/.test(kinds.get(u.type)))gl.uniform1iv(gl.getUniformLocation(p,u.name),Array.from({length:u.size},()=>unit++))}
+      const layers=Math.max(1,...[...f.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\b/g)].map(m=>+m[1]+1))
+      target(layers);gl.viewport(0,0,16,16);while(gl.getError()&&!gl.isContextLost());
+      const t1=performance.now();gl.drawArrays(gl.TRIANGLES,0,3);const e=gl.getError();o.draw=performance.now()-t1
+      // (an error that comes at once is not the compiler: this one program needs something that only the game has)
+      if(gl.isContextLost())o.why='lost while drawing';else if(e&&(e!==gl.INVALID_OPERATION||o.draw>8))o.why='refused at the first draw ('+(kinds.get(e)||e)+')'
+      gl.deleteProgram(p);return o
+    }
+    const kinds=new Map();for(const k in WebGL2RenderingContext)if(/SAMPLER_|INVALID_|OUT_OF_MEMORY/.test(k))kinds.set(WebGL2RenderingContext[k],k)
+    async function run(){
+      const {l,t,s,e}=await list(),lines=l.split('\n'),text=i=>{const r=t[i],o=[];for(let k=0;k<r.length;k+=2)for(let j=0;j<r[k+1];j++)o.push(lines[r[k]+j]);return o.join('\n')}
+      const seen=new Set(),road=q.get('road'),big=num('big',0)
+      let todo=Object.entries(s).filter(([k])=>!road||k===road).flatMap(([k,x])=>x.map(y=>[y[0],y[1],y[2],y[3],k])).filter(([a,b])=>!seen.has(a+'/'+b)&&seen.add(a+'/'+b))
+      if(big)todo=todo.filter(x=>text(x[1]).length>big)
+      todo=todo.slice(num('from',0),num('from',0)+num('n',1e9))
+      open(e);const x=gl.getExtension('WEBGL_debug_renderer_info'),P=k=>gl.getParameter(gl[k]),began=performance.now()
+      result.card=gl.getParameter(x?x.UNMASKED_RENDERER_WEBGL:gl.RENDERER)
+      result.limits=`textures ${P('MAX_TEXTURE_IMAGE_UNITS')}/${P('MAX_VERTEX_TEXTURE_IMAGE_UNITS')}, varyings ${P('MAX_VARYING_VECTORS')}, uniforms ${P('MAX_VERTEX_UNIFORM_VECTORS')}/${P('MAX_FRAGMENT_UNIFORM_VECTORS')}, picture ${P('MAX_TEXTURE_SIZE')}`
+      for(let i=0;i<todo.length;i++){
+        const [a,b,g,at,where]=todo[i],v=text(a),f=text(b)
+        $('say').textContent=`Trying graphics program ${i+1} of ${todo.length}.${result.bad.length?' Refused so far: '+result.bad.length+'.':''} Please keep this page in front.`;$('bar').value=i/todo.length
+        const r=await one(v,f,at),row={i:num('from',0)+i,where,kind:g,letters:f.length,id:hash(v)+'-'+hash(f),link:Math.round(r.link),draw:Math.round(r.draw),why:r.why}
+        result.all.push(row);result.tried++;if(r.why){result.bad.push(row);console.log('refused',JSON.stringify(row))}
+        // The graphics process has given up: a new one, and on with the next program.
+        if(gl.isContextLost()){
+          result.lost.push(row.i);if(result.lost.length>12)break
+          for(let k=0;k<8;k++){await nap(1500);try{open(e);if(!gl.isContextLost())break}catch{}}
+          if(!gl||gl.isContextLost()){result.end='the browser gives no graphics any more';break}
+        }
+        if(i%4===3)await nap(0)
+      }
+      result.ms=Math.round(performance.now()-began)
+    }
+    function show(why=''){
+      const a=result.all,top=(k,n=6)=>[...a].sort((x,y)=>y[k]-x[k]).slice(0,n).map(r=>`${(r[k]/1e3).toFixed(1)} s (${r.letters} letters, ${r.id})`).join('\n    '),sum=k=>(a.reduce((s,r)=>s+r[k],0)/1e3).toFixed(1)
+      const text=['Empire Autumn, graphics check',new Date().toISOString().slice(0,16)+' UTC','Browser: '+navigator.userAgent,'Graphics: '+(result.card??'unknown'),'Limits: '+(result.limits??''),`Programs tried: ${result.tried}, refused: ${result.bad.length}, graphics lost: ${result.lost.length}, in ${((result.ms??0)/1e3).toFixed(0)} s (linking ${sum('link')} s, first draws ${sum('draw')} s)`,
+        why||result.end?'Stopped: '+(why||result.end):'',result.bad.length?'Refused:\n    '+result.bad.map(r=>`${r.id} · ${r.where} · group ${r.kind} · ${r.letters} letters · link ${r.link} ms · draw ${r.draw} ms · ${r.why}`).join('\n    '):'','Slowest to link:\n    '+top('link'),'Slowest first draws:\n    '+top('draw')].filter(Boolean).join('\n')
+      result.text=text;result.done=true;$('out').textContent=text;$('out').hidden=$('copy').hidden=false;$('bar').value=1
+      $('say').textContent=why?'The check stopped early. Please copy the result.':result.bad.length?`Done. ${result.bad.length} of ${result.tried} graphics programs were refused. Please copy the result.`:`Done. All ${result.tried} graphics programs work here.`
+    }
+    $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(result.text);$('copy').textContent='Copied'}catch{getSelection().selectAllChildren($('out'));$('copy').textContent='Selected: press Command+C or Ctrl+C'}}
+    run().then(()=>show(),e=>{console.error(e);show(String(e?.message??e))})
+  </script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# installed or built
+node_modules/
+dist/
+play/
+export/
+temp/
+
+# the scans come from polyhaven.com (node tools/scan-fetch.mjs); only their light versions are in the repository
+public/scan/*
+!public/scan/lod/
+
+# left behind by editors and tools
+*.blend1
+*.blend2
+__pycache__/
+.venv/
+*.log
+*.tmp
+*.partial
+.DS_Store
+Thumbs.db
+.env
+.env.*

@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Plain three.js viewer for an exported .glb (used by tools/export-usd.mjs
+     to render the export back and compare it with the game).
+     ?file=<glb>&route=<route.json>&sky=<sky.hdr> -->
+<html><head><meta charset="utf-8"><title>GLB check</title>
+<style>html,body{margin:0;height:100%;background:#9fb6c8}canvas{display:block}#t{position:fixed;left:10px;top:8px;font:13px monospace;color:#111;background:#fff8;padding:4px 6px}</style>
+</head><body><div id="t"></div>
+<script type="module">
+import * as T from 'three'
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
+import {RGBELoader} from 'three/examples/jsm/loaders/RGBELoader.js'
+const q=new URLSearchParams(location.search)
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(innerWidth,innerHeight)
+r.toneMapping=T.NeutralToneMapping;r.toneMappingExposure=1.5
+r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;document.body.append(r.domElement)
+const scene=new T.Scene()
+const cam=new T.PerspectiveCamera(51,innerWidth/innerHeight,.25,14000)
+const route=await (await fetch(q.get('route'))).json()
+// Route lighting is Z-up; the GLB is Y-up: (X,Y,Z) -> (X,Z,-Y).
+const L=route.lighting,sunDir=new T.Vector3(L.sun[0],L.sun[2],-L.sun[1]).normalize()
+const peak=Math.max(...L.sunColour)
+// The game lights albedo by keyLight*cos + bounce; three's Lambert divides
+// by pi, so the sun gets pi*keyLight and the sky dome is scaled to ~bounce.
+const sun=new T.DirectionalLight(new T.Color(...L.sunColour.map(v=>v/peak)),Math.PI*peak)
+if(L.mist)scene.fog=new T.FogExp2(new T.Color(...L.mist),L.haze*.8)
+sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.intensity=.7;sun.shadow.bias=-.0004;sun.shadow.normalBias=.05
+Object.assign(sun.shadow.camera,{left:-90,right:90,top:90,bottom:-90,near:1,far:1200})
+scene.add(sun,sun.target)
+if(q.get('sky')){
+  const hdr=await new RGBELoader().loadAsync(q.get('sky'))
+  hdr.mapping=T.EquirectangularReflectionMapping
+  // The dome is written Z-up with u=0.5 toward +X; in Y-up three that is a
+  // rotation of the default equirect (u=0.5 toward -Z).
+  scene.background=hdr;scene.environment=hdr
+  scene.backgroundRotation=new T.Euler(0,-Math.PI/2,0);scene.environmentRotation=new T.Euler(0,-Math.PI/2,0)
+  // The game's ambient is the bounce colour, not the whole sky: scale the
+  // dome so its cosine-weighted irradiance from above matches the bounce.
+  const {data,width:W,height:H}=hdr.image,f=hdr.type===T.HalfFloatType?T.DataUtils.fromHalfFloat:v=>v
+  let e=0,w=0
+  for(let y=0;y<H/2;y++){const c=Math.sin((.5-(y+.5)/H)*Math.PI);for(let x=0;x<W;x+=4){const i=(y*W+x)*4;e+=c*(.2126*f(data[i])+.7152*f(data[i+1])+.0722*f(data[i+2]));w+=c}}
+  const b=L.bounce??[.25,.27,.33],target=.2126*b[0]+.7152*b[1]+.0722*b[2]
+  scene.environmentIntensity=Math.min(1,target/Math.max(1e-3,e/w))
+  console.log('environmentIntensity',scene.environmentIntensity.toFixed(3))
+}
+const gltf=await new GLTFLoader().loadAsync(q.get('file'))
+gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
+scene.add(gltf.scene)
+let tris=0,inst=0
+gltf.scene.traverse(o=>{if(o.isMesh){tris+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*(o.count||1);if(o.isInstancedMesh)inst+=o.count}})
+const label=document.getElementById('t')
+label.textContent=`${q.get('file')}  ${(tris/1e6).toFixed(2)} M tris, ${inst} instances`
+const P=i=>{const p=route.centreline[Math.max(0,Math.min(route.centreline.length-1,i))].p;return new T.Vector3(p[0],p[2],-p[1])}
+const n=route.centreline.length
+const render=()=>{
+  sun.target.position.copy(cam.position);sun.position.copy(cam.position).addScaledVector(sunDir,600)
+  r.render(scene,cam)
+}
+window.view=v=>{
+  cam.fov=51;cam.updateProjectionMatrix()
+  if(v==='chase'){const a=P(Math.floor(n*.3)),b=P(Math.floor(n*.3)+12);cam.position.copy(a).add(new T.Vector3(0,2.2,0)).addScaledVector(b.clone().sub(a).normalize(),-9);cam.lookAt(b.clone().add(new T.Vector3(0,1,0)))}
+  if(v==='aerial'){const a=P(Math.floor(n*.5)),b=P(Math.floor(n*.5)+40);cam.position.copy(a).add(new T.Vector3(60,90,60));cam.lookAt(b)}
+  if(v==='side'){const a=P(Math.floor(n*.7)),b=P(Math.floor(n*.7)+5);const d=b.clone().sub(a).normalize();cam.position.copy(a).add(new T.Vector3(d.z*28,16,-d.x*28)).addScaledVector(d,-25);cam.lookAt(a.clone().add(new T.Vector3(0,1.5,0)))}
+  render()
+}
+// Game camera pose (relative to the export origin, game axes = GLB axes).
+window.pose=p=>{
+  if(!p)return window.view('chase')
+  cam.position.fromArray(p.position);cam.quaternion.fromArray(p.quaternion);cam.fov=p.fov;cam.updateProjectionMatrix()
+  render()
+}
+window.sideBySide=async src=>{
+  const img=new Image();img.src=src;await img.decode()
+  const w=r.domElement.width,h=r.domElement.height
+  const c=document.createElement('canvas');c.width=w*2;c.height=h
+  const g=c.getContext('2d');g.drawImage(img,0,0,w,h);g.drawImage(r.domElement,w,0)
+  g.font='28px monospace';g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=4
+  for(const [t,x] of [['in game',20],['export (GLB, three.js)',w+20]]){g.strokeText(t,x,40);g.fillText(t,x,40)}
+  return c.toDataURL('image/jpeg',.88)
+}
+window.dbg={scene,sun,r,cam,render,T};window.view('chase');window.done=true
+</script></body></html>
