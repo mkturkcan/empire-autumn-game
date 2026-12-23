@@ -1,17 +1,17 @@
 import {signAt,signPocket} from './sign-sites.js'
-import {roadPoint,bridges,tunnels,towns,ranges,curve,random} from './route.js'
+import {roadPoint,bridges,tunnels,towns,ranges,curve,random,real} from './route.js'
 
 // Late snow above the tree line. Compute the boundary in fixed world
 // coordinates so the coverage cannot slide as the eye moves. The same
 // field shades the hillside, exposed rocks and their lower-cost reflections.
-export const alpineSurface=/*glsl*/`
+const alpine=vicino=>/*glsl*/`
 // Seasonal seam: uniform snowCover (declared in light.js common, LightRig.u)
 // is 0 for the October foliage drive. A Snow weather raises it.
-float highPass(vec3 p){
+float highPass(vec3 p){${vicino?'\n  return .9*snowCover; // (the latitude of the high climb belongs to the invented road)':`
   float latitude=smoothstep(14460.,15740.,-p.z)*(1.-smoothstep(17450.,18890.,-p.z));
   // Fresh low-country snow everywhere in Snow weather, deepest on the
   // high Whiteface climb. Always 0 when snowCover is 0.
-  return snowCover*mix(.9,1.08,latitude*smoothstep(291.,362.,p.y));
+  return snowCover*mix(.9,1.08,latitude*smoothstep(291.,362.,p.y));`}
 }
 // Drift on the metre scale, then let granular melt expose the stone along
 // the snow line. The final noise channel comes from each host's existing
@@ -51,6 +51,8 @@ float sparkle(vec3 p,vec3 r){
   return smoothstep(.9965,1.,h)*(1.-smoothstep(.2,.5,length(q-i-.5)));
 }
 `
+// What lies on the horizon of a real road reaches into those latitudes too and keeps them: its ridges stay as white as they were.
+export const alpineSurface=alpine(!!real),alpineFar=alpine(false)
 
 export function markerSite(d){
   if(d<16040||d>18336||d%34!==8||ranges(d,tunnels,14)||ranges(d,bridges,21)||ranges(d,towns,6))return false

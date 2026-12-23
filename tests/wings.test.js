@@ -5,6 +5,7 @@ import * as T from 'three'
 import {loadWings} from '../src/wings.js'
 import {loadFunivia} from '../src/funivia.js'
 import {roadPoint,heading,terrainHeight} from '../src/route.js'
+import {sameArray} from './uguale.mjs'
 
 const original=globalThis.fetch
 globalThis.fetch=async p=>new Response(await readFile(new URL('../public/'+p,import.meta.url)))
@@ -39,7 +40,7 @@ test('Lift, bank and wing pose are deterministic across frame rates and route ju
     for(let i=0;i<134;i++)flock.update(23999-d,i*.038)
     flock.update(d,11)
     for(const [j,batch] of batches.entries()){
-      assert.deepEqual(batch.instanceMatrix.array.slice(0,batch.count*16),snapshot[j])
+      sameArray(batch.instanceMatrix.array.slice(0,batch.count*16),snapshot[j])
       for(let i=0;i<batch.count;i++){
         batch.getMatrixAt(i,matrix)
         const e=matrix.elements

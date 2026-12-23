@@ -38,7 +38,127 @@ export function powerBank(rate){
       teeth:[12,16,20,24,28,31],outlet:262,mount:112,
       runner:[-.121,.084,.137,-.092,-.048,.113,-.066,.041],
       ducts:[1.912,3.488,5.936],modes:[84,141,236,372,590,948,1720],
-      chamber:151,throat:604,flap:2950}
+      chamber:151,throat:604,flap:2950},
+    // The garage of the working cars and of the odd ones. flutter: how far the bypass stutters on a closed throttle; spit: pops on the overrun.
+    // Rally: two litres, a big turbo, unequal pipes that beat against each other.
+    {name:'I4T',rpm:7000,scale:1.09,lag:8.2,turbo:1.52,flutter:.93,spit:1.9,
+      spacing:[.86,1.14,.88,1.12],gain:[1.127,.896,1.064,.931],
+      mountArm:[.914,-.728,.837,-1.021],height:.362,mix:.931,rock:.523,torque:1.312,
+      teeth:[12,16,21,26,30,34],outlet:347,mount:118,
+      runner:[-.142,.176,.108,-.191],
+      ducts:[2.052,3.934,6.12],modes:[98,171,287,463,702,1160,2140],
+      chamber:168,throat:842,flap:3050},
+    // Volta: two motors. Nothing fires, current() below makes the sound; what stands here only feeds the voices of the traffic.
+    // ordini: which orders of the turning rotor one hears (poles, their double, the gear, its double, the wheel in mesh), pwm: Hz of the inverter, corda: the chord it
+    // hums below 30 km/h, forte: how much of all that comes through.
+    {name:'E',rpm:15000,scale:.022,lag:9,turbo:0,electric:true,ordini:[4,8,6.0625,12,22.625],pwm:1840,corda:[220,329.75,440.5],forte:1,
+      spacing:[1,1,1,1,1,1],gain:[1,1,1,1,1,1],
+      mountArm:[1,1,1,1,1,1],height:.4,mix:.9,rock:.1,torque:.3,
+      teeth:[31],outlet:300,mount:140,
+      runner:[0,0,0,0,0,0],
+      ducts:[1.8,3.3,5.3],modes:[110,190,310,510,760,1320,2350],
+      chamber:180,throat:700,flap:9000},
+    // Stallion 69: seven litres with a camshaft that hardly idles (lope), two pipes that never meet.
+    {name:'427',rpm:5400,scale:.985,lag:7.2,turbo:0,lope:.64,spit:1.3,
+      spacing:[.7,1.3,1.16,.84,.74,1.26,1.1,.9],gain:[1.241,.803,1.082,.904,1.198,.779,1.121,.863],
+      mountArm:[1.052,.471,-.903,-1.004,.268,1.097,.355,-.718],height:.302,mix:.341,rock:1.22,torque:1.9,
+      teeth:[13,17,22,28],outlet:214,mount:88,
+      runner:[-.182,.131,.204,-.148,-.075,.171,-.102,.064],
+      ducts:[2.462,4.421,7.55],modes:[64,110,188,297,486,804,1490],
+      chamber:118,throat:486,flap:1900},
+    // Plow and school bus: a diesel six. diesel: the hard knock of every firing; whistle: the turbine one hears over everything under load; air: the brakes.
+    {name:'D6',rpm:2350,scale:1.21,lag:2.3,turbo:1.35,flutter:.08,spit:0,diesel:1,whistle:.052,
+      spacing:[1,1,1,1,1,1],gain:[1.062,.951,1.023,.978,1.041,.945],
+      mountArm:[.904,.512,-.617,-.923,.408,.816],height:.91,mix:.972,rock:.41,torque:1.52,
+      teeth:[17,21,25,29,33,37],outlet:168,mount:74,
+      runner:[.052,-.081,.033,.064,-.072,.021],
+      ducts:[3.1,5.62,9.41],modes:[52,93,158,255,420,690,1260],
+      chamber:104,throat:420,flap:1500},
+    // The orchard truck of 1950: a long-stroke six that turns slowly, one thin pipe all the way to the tail. tick: tappets one hears through the bonnet.
+    {name:'L6',rpm:3650,scale:1.1,lag:4,turbo:0,lope:.16,spit:.42,tick:.2,
+      spacing:[1.03,.97,1.02,.98,1.03,.97],gain:[1.094,.918,1.041,.962,1.073,.912],
+      mountArm:[.873,.402,-.752,-.881,.317,.941],height:.36,mix:.953,rock:.38,torque:1.36,
+      teeth:[19,24,29,34],outlet:206,mount:86,
+      runner:[-.071,.093,.048,-.086,.062,-.046],
+      ducts:[2.83,5.07,8.52],modes:[69,121,203,322,517,866,1610],
+      chamber:126,throat:452,flap:1650},
+    // The pumper of the same works: nearly twice the size, slower still, a pipe as thick as an arm.
+    {name:'L6-380',rpm:3250,scale:1.19,lag:3.2,turbo:0,lope:.1,spit:.3,tick:.13,
+      spacing:[1.02,.98,1.01,.99,1.02,.98],gain:[1.081,.936,1.027,.971,1.058,.927],
+      mountArm:[.921,.471,-.688,-.934,.372,.862],height:.62,mix:.964,rock:.42,torque:1.61,
+      teeth:[16,20,25,30,36],outlet:171,mount:72,
+      runner:[.061,-.074,.039,.057,-.068,.028],
+      ducts:[3.26,5.94,9.98],modes:[50,89,151,243,401,668,1235],
+      chamber:101,throat:402,flap:1420},
+    // Goshawk: twelve cylinders, sixty degrees apart, each bank with a pipe of its own. Nothing comes between the pedal and the noise.
+    {name:'V12',rpm:9000,scale:.612,lag:18,turbo:0,spit:.85,
+      spacing:[1,1,1,1,1,1,1,1,1,1,1,1],
+      gain:[1.071,.934,1.043,.962,1.088,.917,1.029,.981,1.064,.926,1.037,.948],
+      mountArm:[.812,.517,-.594,-.873,.204,.846,.341,-.486,-.791,.112,.637,-.402],height:.72,mix:.612,rock:.21,torque:1.71,
+      teeth:[12,16,19,23,26,29,32],outlet:538,mount:172,
+      runner:[-.041,.027,.053,-.036,-.012,.044,-.062,.021,.014,-.018,.033,-.029],
+      ducts:[1.312,2.164,4.183],modes:[161,271,428,652,941,1806,3060],
+      chamber:238,throat:1184,flap:5250},
+    // Linnet: a straight six with one turbine, warm and even, and a crackle when the pedal comes up.
+    {name:'I6T',rpm:7300,scale:.983,lag:9.8,turbo:.92,flutter:.41,spit:1.45,
+      spacing:[1,1,1,1,1,1],gain:[1.079,.941,1.013,1.052,1.061,.938],
+      mountArm:[.846,.331,-.817,.879,.304,-.948],height:.33,mix:.874,rock:.141,torque:1.12,
+      teeth:[13,17,21,25,28,31],outlet:304,mount:119,
+      runner:[.084,-.109,.031,.097,-.081,-.043],
+      ducts:[1.914,3.553,5.741],modes:[103,178,293,476,727,1236,2232],
+      chamber:174,throat:688,flap:3240},
+    // The three electric ones of every day. Trillium: one small motor behind, hardly more than a breath of the gear.
+    {name:'E-T',rpm:17000,scale:.018,lag:9,turbo:0,electric:true,ordini:[3,6,9.0625,18,27.125],pwm:2080,corda:[261.625,392,523.25],forte:.74,
+      spacing:[1,1,1,1,1,1],gain:[1,1,1,1,1,1],mountArm:[1,1,1,1,1,1],height:.4,mix:.9,rock:.1,torque:.3,teeth:[31],outlet:300,mount:140,
+      runner:[0,0,0,0,0,0],ducts:[1.8,3.3,5.3],modes:[110,190,310,510,760,1320,2350],chamber:180,throat:700,flap:9000},
+    // Shale: big slow rotors that pull three tons, a gear one hears.
+    {name:'E-S',rpm:15000,scale:.026,lag:9,turbo:0,electric:true,ordini:[4,12,8.0625,16,19.375],pwm:1560,corda:[146.75,220,293.75],forte:1.05,
+      spacing:[1,1,1,1,1,1],gain:[1,1,1,1,1,1],mountArm:[1,1,1,1,1,1],height:.5,mix:.9,rock:.1,torque:.34,teeth:[29],outlet:270,mount:120,
+      runner:[0,0,0,0,0,0],ducts:[1.8,3.3,5.3],modes:[96,168,280,470,710,1240,2210],chamber:170,throat:660,flap:9000},
+    // Keuka: the sedan's motor and a second one in front.
+    {name:'E-K',rpm:17000,scale:.02,lag:9,turbo:0,electric:true,ordini:[3,6,9.0625,12,25.375],pwm:1980,corda:[233,349.25,466.25],forte:.82,
+      spacing:[1,1,1,1,1,1],gain:[1,1,1,1,1,1],mountArm:[1,1,1,1,1,1],height:.45,mix:.9,rock:.1,torque:.3,teeth:[30],outlet:290,mount:134,
+      runner:[0,0,0,0,0,0],ducts:[1.8,3.3,5.3],modes:[106,184,302,498,744,1290,2300],chamber:176,throat:690,flap:9000},
+    // Trailside: two and a half litres, four in a row, evenly spaced; an engine that nobody listens to, one box and one pipe behind it.
+    {name:'I4-25',rpm:6600,scale:.86,lag:6.4,turbo:0,spit:.12,tick:.05,
+      spacing:[1,1,1,1],gain:[1.052,.957,1.024,.967],
+      mountArm:[.862,-.671,.788,-.947],height:.4,mix:.952,rock:.42,torque:1.06,
+      teeth:[14,18,22,26,30,33],outlet:258,mount:104,
+      runner:[.061,-.084,.052,-.058],
+      ducts:[2.24,4.16,6.61],modes:[92,160,268,431,662,1090,2010],
+      chamber:146,throat:668,flap:2540},
+    // 250 Crew: six litres and a half, pushrods, a cross-plane crank, one pipe as thick as an arm that ends before the rear wheel.
+    {name:'V8-66',rpm:5600,scale:.95,lag:5.4,turbo:0,lope:.08,spit:.34,
+      spacing:[.83,1.17,1.07,.93,.87,1.13,1.04,.96],gain:[1.131,.902,1.028,.947,1.107,.881,1.056,.941],
+      mountArm:[.961,.443,-.822,-.912,.254,.995,.327,-.654],height:.44,mix:.81,rock:.86,torque:1.82,
+      teeth:[14,18,22,26,30,34],outlet:216,mount:92,
+      runner:[-.101,.074,.121,-.082,-.041,.101,-.058,.036],
+      ducts:[2.31,4.19,7.08],modes:[69,118,200,316,510,842,1552],
+      chamber:127,throat:506,flap:2060},
+    // Highpeaks: a turbo flat four whose pipes are not of one length, so its beat limps.
+    {name:'F4T',rpm:6100,scale:.98,lag:5.9,turbo:.84,flutter:.26,spit:.42,
+      spacing:[.81,1.19,.84,1.16],gain:[1.138,.876,1.082,.904],
+      mountArm:[.702,-.904,.951,-.762],height:.3,mix:.914,rock:.64,torque:1.21,
+      teeth:[13,17,21,26,30,34],outlet:249,mount:98,
+      runner:[-.164,.196,.124,-.207],
+      ducts:[2.31,4.27,6.93],modes:[84,147,249,401,622,1030,1890],
+      chamber:142,throat:634,flap:2620},
+    // Otsego: the same family of fours, behind more felt.
+    {name:'I4-S',rpm:6600,scale:.79,lag:6.9,turbo:0,spit:.08,tick:.04,
+      spacing:[1,1,1,1],gain:[1.044,.964,1.017,.975],
+      mountArm:[.842,-.651,.771,-.921],height:.36,mix:.96,rock:.36,torque:.98,
+      teeth:[14,18,23,27,31,34],outlet:243,mount:101,
+      runner:[.052,-.071,.047,-.049],
+      ducts:[2.33,4.31,6.88],modes:[95,165,276,444,684,1124,2070],
+      chamber:141,throat:690,flap:2660},
+    // Breakneck: the Linnet's six with a second turbine and four pipes: harder, drier, and it spits when the pedal comes up.
+    {name:'I6TT',rpm:7200,scale:.945,lag:9.1,turbo:1.12,flutter:.37,spit:1.55,
+      spacing:[1,1,1,1,1,1],gain:[1.091,.928,1.024,1.041,1.068,.927],
+      mountArm:[.861,.352,-.802,.891,.287,-.932],height:.34,mix:.842,rock:.156,torque:1.27,
+      teeth:[13,16,20,25,29,32],outlet:322,mount:121,
+      runner:[.071,-.096,.028,.083,-.074,-.038],
+      ducts:[1.842,3.421,5.527],modes:[106,184,302,491,752,1283,2316],
+      chamber:179,throat:724,flap:3310}
   ]
   function tune(y,energy){
     let dc=0
@@ -163,6 +283,8 @@ export class PowerUnit{
     this.loud=[1,.7,1.13,1.27];this.crackle=[.5,.05,1,1.55];this.deep=[1,.86,1.12,1.24]
     this.load=0;this.force=0;this.rise=0
     this.idle=0;this.knock=0
+    // Lope of the big camshaft, whistle of a truck's turbine, air in its brakes; phases of the electric motors.
+    this.beat=0;this.whistle=0;this.air=0;this.hiss=0;this.turn=0;this.carrier=0;this.chord=0;this.which=0
     this.level=Math.sqrt(rate/48000)
     const pole=hz=>1-Math.exp(-2*Math.PI*hz/rate)
     this.pAir=pole(3627);this.pEdge=pole(5925)
@@ -196,7 +318,8 @@ export class PowerUnit{
     this.cloud=this.gust=this.core=this.plume=this.mix=this.surge=this.column=0
     this.heat=this.releaseLoad=0
     this.spark=this.howl=this.howlBody=0
-    this.select(this.carId)
+    this.air=this.hiss=0
+    this.select(this.which)
   }
   // Fuel that did not burn in the cylinders lights in the hot pipe: one dry
   // clap through the same pipes as every other firing.
@@ -212,6 +335,7 @@ export class PowerUnit{
   }
   select(id){
     const car=this.car=this.cars[id]||this.cars[0]
+    this.which=id
     this.carId=car.id
     this.cyl=0
     this.next=this.cycle*car.spacing.length
@@ -264,12 +388,43 @@ export class PowerUnit{
     this.flex+=torque*(engine.torque*engine.mountArm[k]+.567*uneven)
     // A damaged valve train grows more audible on the same pair of
     // cylinders, with occasional weaker combustion under acceleration.
-    if(wear>.09&&(k===0||k===3))this.knock=wear*(.69+.3*uneven)
+    if(engine.diesel)this.knock=engine.diesel*(1.18-.42*load)*(.82+.31*uneven)
+    else if(engine.tick)this.knock=engine.tick*(1+.4*uneven)
+    else if(wear>.09&&(k===0||k===3))this.knock=wear*(.69+.3*uneven)
     this.crank+=.017*(low+.43)*(uneven-this.crank)
     this.next+=engine.spacing[k]
     this.cyl=(k+1)%engine.spacing.length
   }
+  // Two motors and their inverters. The orders of the machine rise with the speed, clean and quiet, stronger under load and when the car brakes with
+  // them; the switching of the inverter hangs over it at low speed. Below 30 km/h the law wants a car like this to be heard: a soft chord that rises
+  // a little as it moves, and beats when it backs up.
+  current(L,R,x,dx){
+    const n=L.length,dt=this.dt,w=this.sine,m=this.car,brake=x[85],[o0,o1,o2,o3,o4]=m.ordini,[c0,c1,c2]=m.corda,{pwm:hiss,forte}=m
+    let rpm=x[0],gas=x[1],torque=x[2],speed=x[3],live=x[10],hear=x[19],cab=x[14],reverse=x[13]
+    for(let i=0;i<n;i++){
+      rpm+=dx[0];gas+=dx[1];torque+=dx[2];speed+=dx[3];live+=dx[10];hear+=dx[19];cab+=dx[14];reverse+=dx[13]
+      const a=this.random()*this.level
+      this.jet+=this.pAir*(a-this.jet);this.low+=this.pFlutter*(a-this.low);this.rough+=this.pBody*(a-this.rough)
+      const rev=Math.min(1.1,rpm/m.rpm),wind=Math.min(1,speed*6)
+      const pull=Math.max(torque,(1-gas)*wind*(.34+.4*brake))
+      this.load+=(pull-this.load)*(pull>this.load?this.pIn:this.pServo)
+      const load=this.load
+      this.turn+=rpm/60*dt*(1+.004*this.low);if(this.turn>=64)this.turn-=64
+      this.carrier+=dt*(hiss+260*this.rough);if(this.carrier>=1)this.carrier--
+      const t=this.turn*4096,s=k=>w[(t*k)&4095]
+      const low=1-Math.min(1,rev*5.2),rise=Math.min(1,rev*7)
+      const tone=rise*((.31+.69*load)*(.42*s(o0)+.27*s(o1)+.12*s(o2)+.07*s(o3))+(.09+.2*load)*(1-.55*rev)*s(o4))
+      const pwm=(.05+.2*load)*low*wind*w[((this.carrier+.32*s(o0)*.16)*4096)&4095]*(.6+.4*s(o1))
+      const calm=Math.min(1,Math.max(0,(.135-speed)*28))*(.4+.6*Math.min(1,speed*30))*(1-.5*cab)
+      this.chord+=dt*(1+.9*speed*7);if(this.chord>=256)this.chord-=256
+      const c=this.chord*4096,beat=reverse>.5?.5+.5*w[(this.chord*1.6*4096)&4095]:.86+.14*w[(c*.35)&4095]
+      const warn=calm*beat*(.055*w[(c*c0)&4095]+.045*w[(c*c1)&4095]+.022*w[(c*c2)&4095]+.03*this.rough)
+      const y=live*hear*(forte*((.118+.06*cab)*tone+.05*pwm)+warn+.016*load*this.jet)
+      L[i]=y*(1+.05*this.low);R[i]=y*(1-.05*this.low)
+    }
+  }
   process(L,R,x,dx){
+    if(this.car.electric){this.current(L,R,x,dx);return}
     const n=L.length,dt=this.dt,w=this.sine,m=this.car,id=this.carId
     const count=m.spacing.length
     let rpm=x[0],gas=x[1],torque=x[2],speed=x[3],cut=x[9],wear=x[102]
@@ -278,12 +433,14 @@ export class PowerUnit{
     const left=this.left,right=this.right,air=this.inlet,mask=this.mask
     const wallL=this.returnL,wallR=this.returnR
     const down=x[84],brake=x[85],gear=Math.round(x[82])
-    const push=x[111],voice=Math.min(3,Math.max(0,Math.round(x[114]))),spit=this.crackle[voice]*(id===2?1.15:id===0?.9:1)
+    const push=x[111],voice=Math.min(3,Math.max(0,Math.round(x[114]))),spit=this.crackle[voice]*(m.spit??(id===2?1.15:id===0?.9:1)),stutter=m.flutter??(id===2?.463:.176)
     // A full-throttle upshift lets one go as well.
     if(x[9]>.35&&!this.cutting&&!down&&gas>.75&&rpm>m.rpm*.55){this.cutting=true;if(spit>.2)this.clap((j+Math.round(this.rate*.012))&mask,.34*spit+.1)}
     else if(x[9]<.08)this.cutting=false
     const howl=2*Math.PI*dt*(1180+1750*rpm/m.rpm)
     const closing=x[83]*(1-down)
+    // Whoever lets go of an air brake lets the air out.
+    if(m.diesel){if(brake>.2)this.air=Math.min(1,this.air+n*dt*1.4);else if(this.air>.05&&brake<.06){this.hiss=this.air;this.air=0}}
     const flowHz=2*Math.PI*m.throat*dt*(.74+.317*rpm/m.rpm+.229*torque)
     const runner=2*Math.PI*dt*(id===2?785:id===0?1026:1477)*(.857+.178*torque+.061*rpm/m.rpm)
     const rotorHz=2*Math.PI*dt*(869+2151*this.charge+106*this.flutter)
@@ -339,7 +496,9 @@ export class PowerUnit{
       // throttle closes and when the driver loads the clutch from rest.
       const shake=(.616-.228*rev+.231*wear)*this.low+.094*this.mix
       const stroke=w[(phase*count*4096)&4095]
-      const variation=shake+(.033-.029*rev)*(stroke+this.crank)
+      let lope=0
+      if(m.lope){this.beat+=dt*rpm*.0052*(1+.5*this.low);if(this.beat>=1)this.beat--;lope=m.lope*Math.max(0,1-3.1*(rev-.12))*w[(this.beat*4096)&4095]}
+      const variation=shake+(.033-.029*rev)*(stroke+this.crank)+.085*lope
       phase+=rpm*dt*(1+variation)/120
       if(phase>=1){phase-=1;this.next-=count}
       if(phase*count>=this.next){
@@ -349,7 +508,7 @@ export class PowerUnit{
         this.limiter+=Math.min(.93,.735*hard+.211*tc+.52*cut*(1-down))
         let loss=0
         if(this.limiter>=1){loss=1;this.limiter--}
-        const power=(.191+.059*rev+.148*demand+.122*this.rise+.094*this.releaseLoad)*(1-.401*cut*(1-down))
+        const power=(1+.55*lope)*(.191+.059*rev+.148*demand+.122*this.rise+.094*this.releaseLoad)*(1-.401*cut*(1-down))
         const rasp=(.217+.436*demand+.368*this.flap+.111*this.rise)*(id===1?1.21:id===2?.964:1.01)
         const past=(phase*count-this.next)*120*this.rate/(rpm*count)
         this.fire(j,rpm,power, demand,rasp,loss,wear,this.idle,past)
@@ -368,7 +527,7 @@ export class PowerUnit{
       this.manifold+=flowHz*(this.jet-this.airbox-.61*this.manifold)
       const inletNoise=(.037+.414*demand+.139*this.rise+.156*rev)*(1+1.25*push)*
         (.746*this.manifold+.159*this.jet)*(.347+.93*Math.abs(breath)+.38*this.valve)
-      const lash=(this.mechanical-this.rough)*(((id===2?.09:.069)+.105*wear+.046*rev)*(.25+this.valve)+.221*this.knock)
+      const lash=(this.mechanical-this.rough)*(((id===2?.09:.069)+.105*wear+.046*rev)*(.25+this.valve)+(m.diesel?.87:.221)*this.knock)
       // A sharp pressure gradient excites the short runner. The pressure
       // loss grows with flow speed and keeps the response broadband.
       this.column+=runner*this.surge
@@ -412,10 +571,12 @@ export class PowerUnit{
         if(this.flutter>=1)this.flutter--
         // The bypass valve responds to a closed throttle. A full-pedal
         // upshift can reduce RPM without dumping the entire manifold.
-        const release=this.gate*(1-.86*gas)*(.93+(id===2?.463:.176)*w[(this.flutter*4096)&4095])
+        const release=this.gate*(1-.86*gas)*(.93+stutter*w[(this.flutter*4096)&4095])
         turbine=m.turbo*((.038*this.charge+.147*release)*this.turbine+
           .257*release*(this.jet-this.manifold*.63))
+        if(m.whistle){this.whistle+=dt*(1350+2900*this.charge+60*this.low);if(this.whistle>=1)this.whistle--;turbine+=m.whistle*this.charge*this.charge*w[(this.whistle*4096)&4095]}
       }
+      if(this.hiss>.001){this.hiss*=1-7.5*dt;turbine+=.21*this.hiss*(b-this.mechanical)}
       // A loaded helical gear has a weak, noisy tooth mesh. Reverse
       // whine is more exposed and rises with wheel speed.
       this.mesh+=dt*this.gearHz*(1+.009*stroke+.044*this.rough)

@@ -71,12 +71,18 @@ export function conifer(slot){
       line.forEach((p,i)=>{
         const t=norm(sub(line[min(line.length-1,i+1)],line[max(0,i-1)])),L=light(p),r=mix(r0,r1,i/(line.length-1));if(i)arc+=hypot(...sub(p,line[i-1]))
         nm=nm?norm(add(nm,t,-(nm[0]*t[0]+nm[1]*t[1]+nm[2]*t[2]))):norm(cross(t,Math.abs(t[1])<.9?UP:[1,0,0]));const bi=cross(t,nm)
-        for(let j=0;j<=sides;j++){const a=j/sides*2*PI,q=add(nm.map(x=>x*cos(a)),bi,sin(a)),pp=add(p,q,r);out.v(pp,q,j/sides*.25,arc*1.2,[code,clamp(.2+1.1*L.a)*dim,b.sh,.12+.5*i/line.length],sub(pp,b.q[0]),null,[along+arc,0,b.id+.35,num])}
+        for(let j=0;j<=sides;j++){const a=j/sides*2*PI,q=add(nm.map(x=>x*cos(a)),bi,sin(a)),pp=add(p,q,r);out.v(pp,q,j/sides*.25,arc*1.2,[code,clamp(.4+.8*L.a)*dim,b.sh,.12+.5*i/line.length],sub(pp,b.q[0]),null,[along+arc,0,b.id+.35,num])}
       })
       for(let i=1;i<line.length;i++)for(let j=0;j<sides;j++){const a=st+(i-1)*(sides+1)+j,c=st+i*(sides+1)+j;out.idx.push(a,c,a+1,a+1,c,c+1)}
     }
     // The same bough near by (rich): its side branches one by one, each with the picture of a whole bough at a third of its size. A spray is built like the
     // bough it hangs on, so the picture is right, three times as fine, and each has its own slope and its own light; one ribbon of 4 m was a sheet of paper.
+    // A dead bough: no needles pull it, but the snow of many winters did. It hangs more toward its end, bent this way and that, and most have lost their tip.
+    const secco=(b,cuore)=>{
+      const n=b.L>1.6?7:6,q=sorte(b.id*2.3,72),fin=b.L*(sorte(b.id*1.9,71)<.72?.34+.56*q:1),cala=(.05+.17*sorte(b.id*2.9,75))*b.L,line=[cuore]
+      for(let i=1;i<n;i++){const t=i/(n-1),f=quadro(b,fin*t),a=.025+.03*b.L*t;line.push(add(add(add(f.p,f.N,a*(sorte(b.id*1.3+i,73)-.5)),f.B,a*(sorte(b.id*1.7+i,74)-.5)),UP,-cala*(fin*t/b.L)**2))}
+      return {line,fin,cala}
+    }
     const fronda=b=>{
       const foot=(h,d,n,l,j,m,i,s0,side,wide)=>{
         const q=clamp(l/(.85*Lb),.16,.5),st=mid.pos.length/3,g=[],rows=l>.62?[0,.55,1]:[0,1]
@@ -96,13 +102,20 @@ export function conifer(slot){
     }
     for(const b of boughs){
       const r0=pine?.012+.0105*b.L:hem?.009+.0085*b.L:.007+.0085*b.L
-      limb(hero,b.moncone?[b.q[0],b.q[5]]:b.L>2.4?b.q:b.L>1?[b.q[0],b.q[2],b.q[4],b.q[5]]:[b.q[0],b.q[3],b.q[5]],b.moncone?.016+.03*b.L:r0,b.moncone?.009:.0028,b.L>2.8?4:3,b,0)
+      // It begins near the axis: many stems are thinner than this one, and the sawn end of the branch stood beside them. A dead one below the crown is bare: it bends
+      // this way and that, its end has broken off, and two straight pieces with an elbow were wire.
+      const nudo=!b.moncone&&b.y<low,cuore=[b.q[0][0]*.3,b.q[0][1],b.q[0][2]*.3]
+      if(nudo){
+        const {line,fin}=secco(b,cuore)
+        limb(hero,line,r0*1.15,fin<.98*b.L?r0*.42:.0035,b.L>1.6?5:4,b,0,1.35)
+      }else limb(hero,b.moncone?[cuore,b.q[5]]:b.L>2.4?[cuore,...b.q.slice(1)]:b.L>1?[cuore,b.q[1],b.q[2],b.q[4],b.q[5]]:[cuore,b.q[2],b.q[3],b.q[5]],b.moncone?.016+.03*b.L:r0,b.moncone?.009:.0028,b.L>2.8?4:3,b,0)
       if(b.moncone)continue
       for(const [i,w] of pat[b.j].legni.entries()){
         const s0=b.L+w.a[0];if(s0<.1*b.L||pine&&w.ra<.0062)continue
-        const f=quadro(b,s0),at=q=>add(add(add(f.p,f.T,q[0]-w.a[0]),f.N,q[1]),f.B,q[2]*b.m),A=at(w.a),B=at(w.b),D=sub(B,A),len=hypot(...D),z=k=>len*(sorte(b.id*1.7+i*3.1,k)-.5)
+        const f=quadro(b,s0),S=nudo&&secco(b,cuore);if(S){if(s0>.97*S.fin)continue;f.p=add(f.p,UP,-S.cala*(s0/b.L)**2)} // (on the wood that is left, and as low)
+        const at=q=>add(add(add(f.p,f.T,q[0]-w.a[0]),f.N,q[1]),f.B,q[2]*b.m),A=at(w.a),B=at(w.b),D=sub(B,A),len=hypot(...D),z=k=>len*(sorte(b.id*1.7+i*3.1,k)-.5)
         // (none of them straight, no two parallel: bare on a dead bough they were a rake)
-        const E=add(add(B,UP,.22*z(50)),f.T,.2*z(51));limb(hero,pine&&b.y<low?[A,add(add(lerp(A,E,.5),UP,.16*z(52)),f.T,.12*z(53)),E]:[A,E],w.ra,w.rb,3,b,s0,1,i+1)
+        const E=add(add(B,UP,.22*z(50)),f.T,.2*z(51));limb(hero,b.y<low?[A,add(add(lerp(A,E,.4),UP,.2*z(52)),f.T,.2*z(53)),E]:[A,E],w.ra,w.rb,3,b,s0,b.y<low?1.35:1,i+1)
       }
       // the whole bough as one ribbon with its picture
       const rows=b.L>1.7?[0,.34,.67,1]:[0,.5,1],st=mid.pos.length/3,g=[]
@@ -117,19 +130,19 @@ export function conifer(slot){
       if(b.y<low){
         // (farther off a line each: their twigs alone would be crumbs in the air)
         // (a flat strip, tilted: at 30 m a round one is as thin and costs three times as much)
-        {const st=mid.pos.length/3,line=[b.q[0],b.q[2],b.q[4],b.q[5]];let arc=0
-        line.forEach((p,i)=>{const t=norm(sub(line[min(3,i+1)],line[max(0,i-1)])),w=norm(add(cross(cross(t,UP),t),norm(cross(t,UP)),i&1?.8:-.5)),r=mix(r0*1.3,.005,i/3),L=light(p);if(i)arc+=hypot(...sub(p,line[i-1]));for(const sg of [1,-1]){const q=add(p,w,sg*r);mid.v(q,L.b,sg*.06+.06,arc*1.2,[code,clamp(.2+1.1*L.a)*.85,b.sh,.12+.12*i],sub(q,b.q[0]),null,[arc,0,b.id+.35,0])}})
+        {const st=mid.pos.length/3,S=secco(b,b.q[0]).line,line=[S[0],S[2],S[S.length-3],S[S.length-1]];let arc=0
+        line.forEach((p,i)=>{const t=norm(sub(line[min(3,i+1)],line[max(0,i-1)])),w=norm(add(cross(cross(t,UP),t),norm(cross(t,UP)),i&1?.8:-.5)),r=mix(r0*1.1,.0095,i/3),L=light(p);if(i)arc+=hypot(...sub(p,line[i-1]));for(const sg of [1,-1]){const q=add(p,w,sg*r);mid.v(q,norm(add(L.b.map(x=>x*.5),UP,.8)),sg*.06+.06,arc*1.2,[code,clamp(.4+.8*L.a)*1.3,b.sh,.12+.12*i],sub(q,b.q[0]),null,[arc,0,b.id+.35,0])}})
         for(let i=0;i<3;i++){const a=st+i*2;mid.idx.push(a,a+1,a+2,a+2,a+1,a+3)}}
         // two in three still carry side twigs: a thin blade each
         if(R()<.67)for(let i=0,n=b.L>1?4:2;i<n;i++){
-          const s0=b.L*(.2+.7*(i+R()*.8)/n),f=quadro(b,s0),sd=i&1?1:-1,d=norm(add(add(f.T,f.B,sd*(.5+.7*R())),UP,(R()-.7)*.8)),l=(.12+.2*R())*(pine?1.8:1)*min(1.4,.6+.4*b.L),L=light(f.p),w=norm(add(UP,f.B,R()-.5)),k0=mid.pos.length/3
-          for(const [q,o] of [[add(f.p,w,.007),.4],[add(f.p,w,-.007),.4],[add(f.p,d,l),.7]])mid.v(q,L.b,0,s0*1.2,[code,clamp(.2+1.1*L.a)*.85,b.sh,o],sub(q,b.q[0]),null,[s0,0,b.id+.35,0])
+          const s0=b.L*(.2+.7*(i+R()*.8)/n),f=quadro(b,s0),sd=i&1?1:-1,d=norm(add(add(f.T,f.B,sd*(.5+.7*R())),UP,(R()-.7)*.8)),l=(.12+.2*R())*(pine?1.8:1)*min(1.4,.6+.4*b.L),L=light(f.p),w=norm(add(UP,f.B,R()-.5)),k0=mid.pos.length/3,S=secco(b,b.q[0]);if(s0>.95*S.fin)continue;f.p=add(f.p,UP,-S.cala*(s0/b.L)**2)
+          for(const [q,o] of [[add(f.p,w,.009),.4],[add(f.p,w,-.009),.4],[add(f.p,d,l),.7]])mid.v(q,L.b,0,s0*1.2,[code,clamp(.4+.8*L.a)*.92,b.sh,o],sub(q,b.q[0]),null,[s0,0,b.id+.35,0])
           mid.idx.push(k0,k0+1,k0+2)
         }
         for(let i=0,n=pine?3:b.L>1?5:3;i<n;i++){
           const s0=b.L*(.14+.82*(i+R()*.8)/n),f=quadro(b,s0),sd=i&1?1:-1,l=.5*Ls*(pine?1.2:1),d=norm(add(add(f.T,f.B,sd*(.5+.6*R())),UP,(R()-.62)*.7)),o={h:f.p,d,n:f.N,l,w:pine?.09:Ws*.48,col:s.col+(kk===2?0:1),u0:.01,u1:.49,vc:.875,dv:.121,tipo:1,id:b.id,sh:b.sh,s:s0,num:i,f:sd,sag:.12}
-          spray(hero,folto,o,[0,1])
-          if(!pine&&R()<.6)spray(hero,folto,{...o,h:add(f.p,d,l*.5*R()),d:[0,-1,0],l:Ls*.24,w:Ls*.12,u0:.755,u1:.995,sag:0,num:i+4},[0,1])
+          const S=secco(b,b.q[0]),via=s0<.97*S.fin;f.p=o.h=add(f.p,UP,-S.cala*(s0/b.L)**2);if(via)spray(hero,folto,o,[0,1])
+          if(!pine&&R()<.6){const q=R();if(via)spray(hero,folto,{...o,h:add(f.p,d,l*.5*q),d:[0,-1,0],l:Ls*.24,w:Ls*.12,u0:.755,u1:.995,sag:0,num:i+4},[0,1])}
         }
       }
     }
@@ -160,8 +173,8 @@ export function conifer(slot){
     for(const [down,up,l,n] of rings)for(let i=0,t0=R()*6;i<n;i++)top(H-down,t0+i/n*6.283+(R()-.5)*.4,up*(.85+.3*R()),l*(.85+.3*R()))
   }
   const avg=p=>{const L=lights.map(l=>l(p));return {a:L.reduce((s,l)=>s+l.a,0)/L.length}}
-  tube(hero,{pts,rad,flex:pts.map(()=>0),order:0},14,code,k,avg,1)
-  tube(mid,{pts,rad,flex:pts.map(()=>0),order:0},7,code,k,avg,1,2)
+  tube(hero,{pts,rad,flex:pts.map(()=>0),order:0,verso:rich},14,code,k,avg,1)
+  tube(mid,{pts,rad,flex:pts.map(()=>0),order:0,piede:rich},7,code,k,avg,1,2)
   // Shoots in a random order after the wood: a preset that draws fewer takes the first.
   const deal=(l,out)=>{for(let i=l.length-1;i>0;i--){const j=floor(R()*(i+1));[l[i],l[j]]=[l[j],l[i]]}out.legno=out.idx.length;for(const g of l)for(const i of g)out.idx.push(i)}
   deal(folto,hero);deal(raro,mid);if(fini.length)mid.fronde=[...mid.idx,...fini] // (a list of its own: shadows, mirrors and dense woods do without)

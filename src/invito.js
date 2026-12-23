@@ -21,12 +21,16 @@ const skies=['journey','afternoon','sunset'],words=['','After rain','Rain','','S
 // d: where the drive begins. shot: where its picture was taken, a little farther along. pace: m/s under cruise control, 45 to 50 mph.
 // sky, weather, car: as in the settings (itinerary.js, climate.js, motor.js); order: the ready-made car of the garage (officina.js).
 export const drives=[
-  {id:'neve',name:'Snow',road:'whiteface',title:'Whiteface Memorial Highway',place:'Whiteface Mountain',d:5300,shot:7050,pace:20,sky:1,weather:4,car:5,model:'Summit GTS',order:'First Chair'},
-  {id:'pioggia',name:'Rain',road:'ny73',title:'Cascade Lakes',place:'Upper Cascade Lake',d:4400,shot:5100,pace:22.5,sky:1,weather:2,car:0,model:'Corsa 6S',order:'Clove Runner'},
-  {id:'oro',name:'First light',road:'ny218',title:'Storm King Highway',place:'Pitching Point',d:4480,shot:4520,pace:22,sky:2,weather:3,car:2,model:'Strale 82',order:'Special Stage 82'},
-  {id:'dopo',name:'After the rain',road:'ny23a',title:'Kaaterskill Clove',place:'Bastion Falls',d:5560,shot:6010,pace:21,sky:1,weather:1,car:3,model:'Stallion GT',order:'Concord'}
+  {id:'neve',name:'Snow',road:'whiteface',title:'Whiteface Memorial Highway',place:'Whiteface Mountain',d:5300,shot:7085,pace:20,sky:1,weather:4,car:10,model:'Ridgeback',order:'Fire Tower'},
+  {id:'pioggia',name:'Rain',road:'ny73',title:'Cascade Lakes',place:'Lower Cascade Lake',d:4400,shot:5100,pace:22.5,sky:1,weather:2,car:6,model:'State Trooper',lamps:1},
+  {id:'oro',name:'First light',road:'ny218',title:'Storm King Highway',place:'Pitching Point',d:4480,shot:4520,pace:22,sky:2,weather:3,car:9,model:'Stallion 69',order:'Drive-In'},
+  {id:'dopo',name:'After the rain',road:'ny23a',title:'Kaaterskill Clove',place:'Bastion Falls',d:5560,shot:6018,pace:21,sky:1,weather:1,car:8,model:'Volta E',order:'Quiet Hours'}
 ]
 export const driveOf=id=>drives.find(v=>v.id===id)??null
+// The opening film (prologo.js) lies in public/intro/: then the title page offers it once more. (tests/invito.test.js looks whether this is true)
+export const film=true
+// Who made it: at the foot of the title page, first line of the credits (licenze.js), and in the film.
+export const makers='A game by Mehmet Kerem Turkcan and Katherine Rodriguez'
 export const shieldOf=v=>'NY '+roadCards.find(c=>c.id===v.road).shield
 // "Snow, afternoon 3:41 PM"; the name of a dry one says the light already.
 export const hourOf=v=>skyLabel(v.road,skies[v.sky]).replace(/^.*?(?=\d)/,'')
@@ -77,6 +81,14 @@ const page=globalThis.document,params=new URLSearchParams(globalThis.location?.s
 const load=page?.getElementById?.('load')??null,own=load?.querySelector('.iv')??null
 const list=()=>own?[...own.querySelectorAll('.iv-card')]:[]
 const WIDE=620 // ms the card takes to become the screen (index.html, .iv-win)
+// Does the mouse only rest where a page has opened under it? The browser says "over" for the card there as if somebody had pointed at it. The answer is
+// yes until it has moved from the place where it was first seen (seen: where the hand clicked last, if somebody knows).
+export function riposo(){
+  let x=null,y=0,awake=false
+  const f=e=>{if(awake)return false;if(x===null){x=e.clientX;y=e.clientY;return true}if(Math.abs(e.clientX-x)+Math.abs(e.clientY-y)<3)return true;awake=true;return false}
+  f.again=()=>{x=null;awake=false}
+  return f
+}
 export const invito={
   // The drive the world is made for: the one in the address, or on the first visit the first card, before anybody has picked it.
   via:null,
@@ -89,15 +101,15 @@ export const invito={
   // The card of a drive over the whole screen. fade: from a page that shows no cards.
   open(v,{fade=false,here=false}={}){
     if(!own)return
-    const cardOf=e=>e.dataset.drive===v.id
+    const cardOf=e=>e.dataset.drive===v.id,fresh=load.hidden // (from the title page of the game: the words of the last start still stand there)
     load.hidden=false
     own.style.cssText=phase()
-    load.className='front'+(fade||still()?' still':'')+(fade?' rise':'')+(here?' here':'')
+    load.className='front'+(fade||still()?' still':'')+(fade?' rise':'')+(here?' here':'')+(load.classList.contains('sipario')?' sipario':'')
     for(const e of list())e.classList.toggle('on',cardOf(e))
     const card=list().find(cardOf),big=card?.querySelector('.iv-l')
     if(big&&!big.getAttribute('src'))big.src=best[v.id]??pictureOf(v)
     const put=(s,t)=>{const e=load.querySelector(s);if(e)e.textContent=t}
-    if(here||fade){put('#loadMessage',here?'':'Opening the road');put('.loadNumber','');put('#loadBytes','')}
+    if(here||fade||fresh){put('#loadMessage',here?'':'Opening the road');put('.loadNumber','');put('#loadBytes','')}
     put('.av-no',shieldOf(v));put('.routeName',v.name);put('.av-way',v.title+' · '+hourOf(v)+' · '+v.model)
     void own.offsetWidth // (the cards stand where they stood on the title page; from here they move)
     load.classList.add('open')
@@ -110,11 +122,20 @@ export const invito={
     this.index=drives.indexOf(v)
     this.open(v)
     if(v.road===params.get('route')){this.chosen=v;return}
-    this.leaving=v
+    this.leaving=v;this.farewell()
     setTimeout(()=>this.leave(v),still()?0:WIDE-90)
+  },
+  // From this click on the old page begins no work that the new one would have to wait for (anticipo.js hears it).
+  // The line at the bottom sets out already; the new page takes it up at three hundredths.
+  farewell(){
+    globalThis.dispatchEvent?.(new Event('partenza'))
+    const line=load?.hidden===false||!load?.querySelector?null:load.querySelector('#bar i')
+    if(line)load.style.setProperty('--loaded','.03')
+    if(line?.animate){for(const a of line.getAnimations?.()??[])a.cancel();line.animate([{transform:'scaleX(0)'},{transform:'scaleX(.03)'}],{duration:12e3,easing:'cubic-bezier(.1,.7,.4,1)',fill:'forwards'})}
   },
   // The road of another card is another page; everything else in the address stays.
   leave(v){
+    this.farewell()
     const q=new URLSearchParams(location.search)
     q.set('route',v.road);q.set('drive',v.id);q.delete('play')
     location.search=q.toString()
@@ -124,11 +145,47 @@ export const invito={
     this.chosen=null
     try{const u=new URL(location.href);if(u.searchParams.has('drive')){u.searchParams.delete('drive');history.replaceState(null,'',u)}}catch{}
   },
+  // The opening film (prologo.js) ends on the picture of the first card. Under the film that card stands open over the whole screen, quite still, and the page
+  // sleeps: no key, no click, and a world that is ready meanwhile waits behind it (wakes, main.js). The answer is the picture, ready to be looked at.
+  sleeps:false,wakes:null,
+  async preludio(){
+    if(this.sleeps||!this.front||this.chosen||this.leaving||load.classList.contains('open')||load.classList.contains('done'))return null
+    const card=list()[0],picture=card.querySelector('.iv-l')
+    this.sleeps=true;this.wakes=new Promise(r=>this.rouse=r);this.alarm=setTimeout(()=>this.sipario(),12e4) // (a film that never ends)
+    load.classList.add('still','quiet','open');card.classList.add('on')
+    try{await picture.decode()}catch{}
+    return picture
+  },
+  // The curtain: the card goes back into its window, the words and the others come, and everything answers again.
+  // now: somebody had enough of the film. The page stands there finished with the next picture, and only after that does a world that is ready go on.
+  async sipario(now=false){
+    if(!this.sleeps)return
+    this.sleeps=false;clearTimeout(this.alarm)
+    const card=list()[0],move=card.querySelector('.iv-move')
+    card.style.setProperty('--phase','-'+Date.now()%52e3+'ms')
+    if(now){
+      load.classList.add('sipario');load.classList.remove('quiet','open');card.classList.remove('on');this.desta?.()
+      let first=true;const on=()=>{if(first){first=false;load.classList.remove('still');this.rouse()}}
+      requestAnimationFrame(()=>requestAnimationFrame(on));setTimeout(on,400);return
+    }
+    load.classList.add('sipario');load.classList.remove('still','quiet')
+    void own.offsetWidth // (from here on things move, and from where they stand)
+    load.classList.remove('open')
+    if(!still()){
+      // From the still picture to where the clock on the wall has the slow drift.
+      const to=getComputedStyle(move).transform
+      if(to&&to!=='none')move.animate?.([{transform:'scale(1.002)'},{transform:to}],{duration:WIDE,easing:'cubic-bezier(.3,.7,.1,1)'})
+      for(const e of load.querySelectorAll('.av-foot,.iv-rest'))e.animate?.([{opacity:0},{opacity:1}],{duration:320,delay:300,fill:'backwards'})
+      await new Promise(r=>setTimeout(r,WIDE))
+    }
+    if(!load.classList.contains('open'))card.classList.remove('on') // (somebody may have picked it on the way)
+    this.desta?.();this.rouse()
+  },
   // The picture goes: the road is there.
   lift(){
     if(!load)return
     load.classList.add('done')
-    setTimeout(()=>{if(load.classList.contains('done')){load.hidden=true;load.classList.remove('front','open','still','rise','here')}},480)
+    setTimeout(()=>{if(load.classList.contains('done')){load.hidden=true;load.classList.remove('front','open','still','rise','here','sipario')}},480)
   }
 }
 if(load?.classList.contains('front'))try{localStorage.setItem('empire-autumn-road',params.get('route'))}catch{}
@@ -152,16 +209,23 @@ if(invito.front&&!invito.chosen){
   // Who comes back finds the last one marked and the next one chosen.
   const was=driven().at(-1)
   if(was){mark(drives.indexOf(nextDrive(was)));list()[drives.findIndex(v=>v.id===was)]?.classList.add('iv-last')}
-  load.addEventListener('pointerover',e=>{const b=e.target.closest?.('.iv-card,.iv-rest button');if(b&&up()&&e.pointerType!=='touch')mark(all.indexOf(b))})
+  // (a page that opens under a resting mouse says "over" too: only a hand that moves chooses)
+  const ruhe=riposo()
+  const over=e=>{const b=e.target.closest?.('.iv-card,.iv-rest button');if(b&&up()&&e.pointerType!=='touch'&&!ruhe(e))mark(all.indexOf(b))}
+  load.addEventListener('pointerover',over);load.addEventListener('pointermove',over,{passive:true})
   load.addEventListener('focusin',e=>{const b=e.target.closest?.('.iv-card,.iv-rest button');if(b&&up())mark(all.indexOf(b))})
   load.addEventListener('pointerdown',e=>{const b=e.target.closest?.('.iv-card,.iv-rest button');if(b&&up())mark(all.indexOf(b))})
-  load.addEventListener('click',e=>{const b=e.target.closest?.('.iv-card,.iv-rest button');if(b&&up()){mark(all.indexOf(b));choose()}})
+  // (the second click of two belongs to the first, which may have ended the opening film)
+  load.addEventListener('click',e=>{const b=e.target.closest?.('.iv-card,.iv-rest button');if(b&&up()&&!(e.detail>1)){mark(all.indexOf(b));choose()}})
   addEventListener('keydown',e=>{
     if(!up()||e.ctrlKey||e.altKey||e.metaKey)return
     const way={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down'}[e.code]
     if(way){e.preventDefault();go(way)}
     else if((e.code==='Enter'||e.code==='NumpadEnter'||e.code==='Space')&&!e.repeat){e.preventDefault();choose()}
   })
+  // A click that came before this file was here: index.html has kept it.
+  const early=globalThis.__scelta;globalThis.__scelta=0
+  if(early&&up()){mark(all.indexOf(early));choose()}
   // The game reads the pad itself as soon as it runs (input.js).
   let held='x'
   const pad=()=>{
@@ -174,6 +238,8 @@ if(invito.front&&!invito.chosen){
     setTimeout(pad,p?16:400)
   }
   pad()
+  // (after the opening film: a button that is down already belongs to the film, and a mouse that only rests chooses nothing)
+  invito.desta=()=>{held='x';ruhe.again();pad()}
   // The large pictures of the small cards, once the two big ones are there: they open sharp.
   const wide=Math.max(innerWidth,1.6*innerHeight)*(devicePixelRatio||1)>2150
   const sharp=async()=>{

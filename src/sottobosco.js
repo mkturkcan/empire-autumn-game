@@ -97,6 +97,7 @@ export async function loadSottobosco(u){
   function update(nature,all=false,force=false,camera=null){
     const player=u.playerPos?.value
     const clip=!!camera&&!all
+    floor.vedi(camera) // (lettiera.js: only the litter in sight)
     if(clip)view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     if(!force&&nature.last===at&&all===omni&&nature.density===density&&
       (!player||player.distanceToSquared(eye)<=8.41)&&clip===clipped&&(!clip||insideMargin()))return

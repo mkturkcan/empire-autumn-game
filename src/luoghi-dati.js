@@ -29,7 +29,7 @@ const table={
     {k:'bottega',at:[808,16],t:'Circle W',s:'General Store',c:[T.rosso,T.bianco,T.bosco],roof:'gable',porch:1},
     {k:'officina',at:[1002,23],t:'Pederson Automotive',c:[T.crema,T.bianco,T.blu]},
     {k:'posta',at:[1028,26],t:'Palenville NY 12463'},
-    {k:'pensilina',at:[1052,15],t:'Mobil',c:[T.bianco,T.blu]},
+    {k:'pensilina',at:[1052,15],t:'Mobil',c:[T.crema,T.bosco]},
     {k:'bottega',at:[1068,25],t:'Palenville Market',s:'Convenience Store',c:[T.grigio,T.bianco,T.blu],mat:'clap'},
     {k:'locanda',at:[7880,-28],t:'The Twilight Lodge',c:[T.noce,T.crema,T.bosco],lodge:1},
     {k:'stazione',at:[8090,38],t:'Mountain Top Historical Society',c:[T.crema,T.vinaccia,T.bosco]},
@@ -37,7 +37,7 @@ const table={
     {k:'posta',at:[8322,-16],t:'Haines Falls NY 12436'},
     {k:'pompieri',at:[9236,-20],t:'Haines Falls Fire Department'},
     {k:'stewart',at:[9480,54]},
-    {k:'pensilina',at:[9498,33],t:"Stewart's",c:[T.crema,T.vinaccia]},
+    {k:'pensilina',at:[9498,33],t:"Stewart's",c:[T.crema,T.bosco]},
     {k:'officina',at:[10092,68],t:"Thorpe's GMC",c:[T.grigio,T.bianco,T.rosso],dealer:1},
     {k:'diner',at:[10346,-20],t:"Selena's Diner",c:[T.bianco,T.rosso]},
     {k:'bottega',at:[10520,-18],t:'Marshall & Sterling',s:'Insurance',c:[T.ardesia,T.bianco,T.nero],roof:'gable'},
@@ -87,7 +87,7 @@ const table={
     {k:'marina',at:[4768,105],t:'Bolton Landing Marina',riva:1,c:[T.grigio,T.blu]},
     {k:'chiesa',at:[4796,-77],t:'Blessed Sacrament Catholic Church',s:'7 Goodman Street',segno:4816,c:[T.crema,T.bianco,T.noce],mat:'stone'},
     {k:'bottega',at:[4810,-17],t:'Gifts & Souvenirs',c:[T.bianco,T.blu,T.rosso]},
-    {k:'banca',at:[4838,-22],t:'TD Bank',c:[T.crema,T.verde]},
+    {k:'banca',at:[4838,-22],t:'Bank',c:[T.crema,T.verde]},
     {k:'municipio',at:[4884,-51],t:'Bolton Town Hall',c:[T.bianco,T.bianco,T.bosco]},
     {k:'bottega',at:[4916,-26],t:'Gifts & Books',c:[T.bosco,T.crema,T.rosso]},
     {k:'biblioteca',at:[4926,20],t:'Bolton Free Library',c:[T.bianco,T.bianco,T.verde],mat:'stone'},
@@ -95,12 +95,12 @@ const table={
     {k:'bottega',at:[4956,-15],t:'Outfitters',c:[T.ardesia,T.bianco,T.ocra]},
     {k:'bottega',at:[4972,-22],t:'Bolton Beans',s:'Cafe',c:[T.burro,T.bianco,T.vinaccia]},
     {k:'chiesa',at:[5006,-58],c:[T.bianco,T.bianco,T.rosso]},
-    {k:'mercato',at:[5040,73],t:'Tops',s:'Supermarket',c:[T.crema,T.rosso]},
+    {k:'mercato',at:[5040,73],t:'Tops',s:'Supermarket',c:[T.crema,T.bosco]},
     {k:'posta',at:[5236,51],t:'Bolton Landing NY 12814'},
     {k:'pompieri',at:[5258,-24],t:'Bolton Volunteer Fire Company',s:'Station 1'},
     {k:'stewart',at:[5268,34]},
     // the map has the shop and the loop of the drive, not the pumps inside it
-    {k:'pensilina',at:[5264,11.2],box:[11,5.6],t:"Stewart's",c:[T.crema,T.vinaccia]},
+    {k:'pensilina',at:[5264,11.2],box:[11,5.6],t:"Stewart's",c:[T.crema,T.bosco]},
     {k:'marina',at:[5318,128],n:'Sawmill Bay Marina',t:'Sawmill Bay Marina',riva:1,c:[T.ardesia,T.blu]}
   ],
   ny86:[
@@ -109,14 +109,14 @@ const table={
     {k:'posta',at:[352,-36],t:'Wilmington NY 12997'},
     {k:'motel',at:[416,-59],t:'Mountain Brook Lodge',c:[T.noce,T.crema,T.bosco]},
     {k:'motel',at:[486,-23],t:'Birch Tree Lodge',c:[T.crema,T.bosco,T.bosco]},
-    {k:'bottega',at:[514,-17],t:'Ausable River Two Fly Shop',c:[T.noce,T.crema,T.rosso],roof:'gable',porch:1},
+    {k:'bottega',at:[514,-17],t:'Fly Shop',c:[T.noce,T.crema,T.rosso],roof:'gable',porch:1},
     {k:'bottega',at:[610,-48],t:'Adirondack Chocolates',via:[604,-39],c:[T.marrone,T.crema,T.rosa],roof:'gable'},
     {k:'locanda',at:[578,88],n:"Pourman's Tap House",t:"Pourman's Tap House",c:[T.noce,T.crema,T.rosso],lodge:1},
     {k:'motel',at:[668,48],t:'Adirondack Spruce Lodge',c:[T.noce,T.crema,T.bosco]},
     {k:'gelati',at:[794,-24],t:'Whitebrook Dairy Bar',c:[T.bianco,T.rosso]},
     {k:'motel',at:[892,53],t:'Alpine Country Inn',s:'& Suites',c:[T.crema,T.noce,T.rosso],alpine:1},
     {k:'locanda',at:[916,-60],t:'North Pole Inn',c:[T.bianco,T.rosso,T.verde]},
-    {k:'gelati',at:[1021,17.5],box:[13,8],t:'A&W',s:'Restaurant',c:[T.crema,T.arancio]},
+    {k:'gelati',at:[1021,17.5],box:[13,8],t:'A&W',s:'Restaurant',c:[T.crema,T.bosco]},
     {k:'locanda',at:[2153,24],box:[21,11],t:'Wilderness Inn',s:'Restaurant & Bar',via:[2170,33],c:[T.noce,T.crema,T.rosso],lodge:1},
     {k:'locanda',at:[3820,41],t:'The Hungry Trout',s:'Restaurant & Motor Inn',c:[T.marrone,T.crema,T.bosco],lodge:1},
     {k:'banco',at:[4333,12.4],box:[19,6],t:'Farm stand'},
@@ -174,6 +174,8 @@ export const muro=(d,s)=>!!real&&railKind(d,s)===1&&(!!real.walls||real.id==='ny
 export const luoghi=[]
 // where the village walks want a street lamp: [d,side,x,y,z], filled by real-yard.js
 export const lampioni=[]
+// benches and planters on the walk: [d,side,x,z,height,which model,0..1], filled by real-yard.js, set by paese.js
+export const sedili=[]
 // where cars turn in over the kerb: [d0,d1,side], filled by real-yard.js and
 // real-luoghi.js, read by cordoli.js
 export const varchi=[]

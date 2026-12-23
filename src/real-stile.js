@@ -10,10 +10,11 @@ import {vero,setKit,tetto,padiglione,mansarda,spiovente,abbaino,torre,bovindo,ca
 
 let K=null
 import {limite,avanti,ritira} from './real-viali.js'
-import {scivolo} from './real-fianchi.js'
+import {scivolo,dentro} from './real-fianchi.js'
 import {TIPI,negozi,scegliNegozio,adatta} from './real-negozi.js'
 import {posa} from './lastrico.js'
 import {ingombra} from './ingombri.js'
+import {civico} from './cartelli-ny.js'
 const n1=x=>Math.floor(x+.01)
 const OFF=[.78,.77,.73],PIETRA=[.72,.79,.88]
 
@@ -101,7 +102,7 @@ function finish(Q){
   const {H,sc,far}=Q,m=Q.m,e=m.top,g=Q.g0
   Q.accent=sc[2]
   Q.W=sty(Q.wall.code,Q.wall.col,{paint:Q.wall.paint,g,e,seed:H(22)*255})
-  Q.T=sty(C.TRIM,sc[1],{seed:1})
+  Q.T=sty(C.TRIM,sc[1],{seed:Math.min(245,H(22)*255)}) // (painted when its walls were: usura in real-casa.js)
   // a foundation that stands a metre and more out of the slope is seen from the road: rubble stone, or block in a darker grey, never a smooth pale box
   const alto=Q.floor-Q.gmin>1.1&&/house|inn/.test(Q.type)&&Q.kind!=='mobile';if(alto&&!Q.found[1]&&Q.found[0]===L.CONCRETE)Q.found=[H(31)<.72?L.FIELD:L.BLOCK]
   const poured=!Q.found[1]&&(Q.found[0]===L.CONCRETE||Q.found[0]===L.BLOCK)
@@ -112,6 +113,7 @@ function finish(Q){
   if(Q.porchRoof)Q.Rp=sty(Q.porchRoof.code,Q.porchRoof.col,{paint:Q.porchRoof.paint?1:0,seed:9})
   Q.logS=sty(C.LOGWALL,Q.logCol||[.2,.13,.075],{seed:200})
   Q.sash??=H(24)<.68?OFF:H(24)<.8?[.05,.05,.05]:sc[1]
+  Q.torniti=Q.kind==='queen'||Q.kind==='ital'&&Q.H(231)<.6 // (turned balusters: only the richest porches)
   Q.ctx={far,lod:Q.lod,trim:sc[1],sash:Q.sash,door:sc[3],X:Q.X,seed:Q.seed,wall:Q.W,roof:Q.R_,gutter:Q.G_.col,base:Q.base}
   Q.st_=1
 }
@@ -303,7 +305,8 @@ function abbaini(Q,b,n,w,kind,o={}){
 function fumaiolo(Q,x,z,o={}){
   const m=o.b||Q.m;Q.after.push(()=>{
     const c=K.at(Q.HF,x,-z,0),F=K.frame(c[0],c[2],Q.HF.tx,Q.HF.tz,Q.HF.nx,Q.HF.nz),yr=o.y??(o.dy!=null?m.top+o.dy:yMain(Q,m,x,z)),top=Math.max((m.yr??yr)+.55+.5*Q.H(54),yr+.9)
-    camino(Q,F,yr-1.2,yr,top,{mat:o.mat,a:o.a,b:o.b_,cap:o.cap,col:o.col})})
+    let falda=null;if(o.y==null&&o.dy==null&&m.roof==='gable'){const h=o.b_??.48,y=(i,j)=>yMain(Q,m,x+i*h,z+j*h),y0=y(0,0);for(const [k,p,q] of [['n',y(0,1),y(0,-1)],['t',y(-1,0),y(1,0)]])if(Math.abs(p-y0)>.1&&Math.abs(p-y0+q-y0)<.01)falda=[k,(p-q)/(2*h)]}
+    camino(Q,F,yr-1.2,yr,top,{mat:o.mat,a:o.a,b:o.b_,cap:o.cap,col:o.col,falda})})
 }
 function camineFuori(Q,side,at,o={}){
   const m=o.b||Q.m;(m.keep??=[]).push({side,a:at-1,b:at+1})
@@ -330,7 +333,7 @@ function portico(Q,o){
 function pianerottolo(Q,b,side,at,o={}){
   Q.after.push(()=>{const w=lato(Q,b,side),c=(at-w.c0)*w.dir,{M,X,T}=Q,F=w.F,fl=b.floor-.04,wood=o.wood??Q.H(74)<.6,ld=1.15,lw=1.5,g=Q.gy(K.at(F,c,1.2,0),Q.g0)
     if(fl-g<.12){void 0}else if(!Q.far){
-      const S=wood?sty(L.LUMBER,[.6,.56,.52],{seed:5}):sty(L.CONCRETE,[1,1,1])
+      const S=wood?K.tavolato(Q.H(75)*.66,{seed:5}):sty(L.CONCRETE,[1,1,1])
       if(wood){K.box(M,F,c-lw/2,c+lw/2,0,ld,fl-.18,fl,S,'flrtd');for(const e of [-1,1])K.box(M,F,c+e*(lw/2-.08)-.05,c+e*(lw/2-.08)+.05,ld-.12,ld-.02,g-.2,fl+(fl-g>.5?.95:0),S,'fblrt')}
       else K.box(M,F,c-lw/2,c+lw/2,0,ld,g-.4,fl,S,'flrt')
       K.steps(M,F,c,1.15,ld,fl,g,S,fl-g>.5?(wood?S:sty(C.DARK,[.05,.05,.05])):null,{X,room:o.room??(Q.lim?avanti(F,c-.8,c+.8,Q.lim,5):9),wlen:w.len,lw})
@@ -395,8 +398,8 @@ function retro(Q,b,side,at,o={}){(b.doors??=[]).push({side,at,style:1,...o});pia
 function terrazza(Q){
   const b=Q.blocks.find(b=>b.back)||Q.m,W=b.x1-b.x0;if(W<4||Q.H(85)>.42||Q.lim&&avanti(lato(Q,b,'b').F,0,W,Q.lim,7)<5.4)return
   const w=Math.min(W-.4,3.2+2*Q.H(86)),x0=b.x0+.2+(W-.4-w)*Q.H(87),dep=2.8+1.2*Q.H(88)
-  ;(b.doors??=[]).push({side:'b',at:x0+w*.3,style:1,w:1.5});const S=sty(L.LUMBER,pick([[.62,.55,.47],[.45,.42,.39],[.5,.33,.2]],Q.H(89)),{seed:6})
-  Q.after.push(()=>loggia(Q,[{a:[x0+w,b.z1],b:[x0,b.z1],n:[0,1]}],{dep,floor:b.floor-.04,ground:Q.g0,base:Q.base,noroof:1,railposts:1,rail:'always',posts:'square',skirt:'open',deckS:S,railS:S,steps:[{seg:0,at:w*.5,w:1.2}]}))
+  ;(b.doors??=[]).push({side:'b',at:x0+w*.3,style:1,w:1.5});const S=K.tavolato(Q.H(89)*.66,{seed:6})
+  Q.after.push(()=>loggia(Q,[{a:[x0+w,b.z1],b:[x0,b.z1],n:[0,1]}],{dep,floor:b.floor-.04,ground:Q.g0,base:Q.base,noroof:1,railposts:1,rail:'always',posts:'square',skirt:'open',deckS:S,steps:[{seg:0,at:w*.5,w:1.2}]}))
 }
 // flat or raised beds of windows changed into one wide opening
 const panorama=(m,at,w=2.6,h=1.5,sill=.75)=>(m.doors??=[]).push({side:'f',at,w,h,kind:'win',style:4,yo:sill})
@@ -430,7 +433,7 @@ const STILI={
     if(H(91)<.65)ell(Q,3+1.4*H(94),{a:.12,b:.88,st:1,roof:H(95)<.5?'gable':'lean',pitch:H(95)<.5?.7:.34})
     const x=lerp(m.x0,m.x1,side?.26:.74);porta(Q,m,x,{style:1,trans:H(99)<.5})
     if(p){const o={dep:p,posts:H(103)<.5?'turn':H(103)<.75?'square':'round',vic:H(103)<.5,spindle:H(103)<.25,hip:1,rise:two?.35:.55+.2*H(105)}
-      if(two){portico(Q,{...o,noroof:1,h:m.h-.32,railposts:0});(Q.falde??=[]).push({segs:[{a:[m.x0,m.z0],b:[m.x1,m.z0],n:[0,-1]}],dep,r:o.rise,y:m.floor+m.h-.04+2.35+.2+o.rise});const lx=x-m.x0;(m.doors??=[]).push({side:'f',at:x,k:1,style:1})
+      if(two){portico(Q,{...o,noroof:1,coperta:1,h:m.h-.32,railposts:0});(Q.falde??=[]).push({segs:[{a:[m.x0,m.z0],b:[m.x1,m.z0],n:[0,-1]}],dep,r:o.rise,y:m.floor+m.h-.04+2.35+.2+o.rise});const lx=x-m.x0;(m.doors??=[]).push({side:'f',at:x,k:1,style:1})
         Q.after.push(()=>loggia(Q,[{a:[m.x0,m.z0],b:[m.x1,m.z0],n:[0,-1]}],{...o,up:1,floor:m.floor+m.h-.04,ground:Q.g0,base:Q.base,h:2.35,steps:[],rail:'bal'}))
         Q.after.push(()=>pali(Q,m,p,m.floor-.04,m.floor+m.h-.44));void lx}
       else portico(Q,{...o,wrapR:H(106)<.18&&Q.rest.length===0?Math.min(m.z1-m.z0-.4,4.5):0})}
@@ -449,8 +452,8 @@ const STILI={
     const x=lerp(m.x0,m.x1,m.ridge==='x'?.5:H(98)<.5?.24:.76);porta(Q,m,x,{lights:1,trans:1,w:1})
     if(full){// the full temple: two-storey columns under the gable
       const z0=m.z0-2.4;m.rb={x0:m.x0,x1:m.x1,z0,z1:m.z1};m.ro={}
-      Q.after.push(()=>{const {M,T,HF}=Q,nc=Math.max(4,Math.round(w/2.3)),fl=m.floor-.04,F=lato(Q,m,'f').F
-        K.box(M,F,0,w,0,2.4,Q.g0-.4,fl,Q.B,'flr');K.box(M,F,-.05,w+.05,0,2.45,fl-.08,fl,sty(L.LUMBER,[.55,.55,.54]),'fblrt')
+      Q.after.push(()=>{const {M,T,HF}=Q,nc=Math.max(4,Math.round(w/2.3)),fl=m.floor-.04,F=lato(Q,m,'f').F;for(const W of [M,Q.X])W?.tetto(F,0,w,2.4,fl,m.top-.5) // (without the shade behind them the tall white columns were loose planks before a wall as white)
+        K.box(M,F,0,w,0,2.4,Q.g0-.4,fl,Q.B,'flr');K.box(M,F,-.05,w+.05,0,2.45,fl-.08,fl,K.tavolato(Q.H(89)*.5),'fblrt')
         for(let i=0;i<nc;i++){const u=.25+(w-.5)*i/(nc-1),p=K.at(F,u,2.15,0);if(H(83)<.6){K.box(M,F,u-.22,u+.22,1.93,2.37,fl,m.top-.5,T,'fblr');if(!Q.far){K.box(M,F,u-.28,u+.28,1.87,2.43,fl,fl+.16,T,'fblrt');K.box(M,F,u-.28,u+.28,1.87,2.43,m.top-.66,m.top-.5,T,'fblrd')}}else{shaft(M,p[0],p[2],fl+.12,m.top-.62,.24,.19,T,Q.far?6:12);if(!Q.far){K.box(M,F,u-.3,u+.3,1.85,2.45,fl,fl+.12,T,'fblrt');K.box(M,F,u-.27,u+.27,1.88,2.42,m.top-.62,m.top-.5,T,'fblrd')}}}
         K.box(M,F,0,w,1.95,2.4,m.top-.5,m.top,T,'fblrd');for(const u of [0,w])K.box(M,F,u-(u?.22:0),u+(u?0:.22),0,2.4,m.top-.5,m.top,T,'lrd');M.face([K.at(F,0,0,m.top-.5),K.at(F,w,0,m.top-.5),K.at(F,w,2.4,m.top-.5),K.at(F,0,2.4,m.top-.5)],[0,0,w,0,w,2.4,0,2.4],T,[0,-1,0])
         if(!Q.far)K.steps(M,F,x-m.x0,1.8,2.45,fl,Q.g0,sty(L.BLUESTONE,[1,1,1]),null,{X:Q.X,room:Q.room+2.4});void HF})
@@ -559,12 +562,12 @@ const STILI={
     if(front){m.ridge='z';m.top=m.floor+m.h+.3;const p=strip(Q,dep,5)
       if(p){Q.sp.roofO.attic.no=[-1] // the porch roof stands in front of it
         Q.after.push(()=>{const b={x0:m.x0+W*.06,x1:m.x1-W*.06,z0:m.z0-p,z1:m.z0+.3,ridge:'z'};tetto(Q,parte(Q,b),m.floor+2.55,m.pitch*.92,{...Q.sp.roofO,noend:[1],norake:[1],attic:null,gable:Q.Gw||Q.W,truss:null});mensole(Q,parte(Q,b),m.floor+2.55,m.pitch*.92,-1)})
-        portico(Q,{dep:p,x0:m.x0+W*.06,x1:m.x1-W*.06,noroof:1,h:2.55,posts:'taper',rail:'always',skirt:'stone',railposts:1,pitch:4,beam:1})
+        portico(Q,{dep:p,x0:m.x0+W*.06,x1:m.x1-W*.06,noroof:1,coperta:1,h:2.55,posts:'taper',rail:'always',skirt:'stone',railposts:1,pitch:4,beam:1})
         Q.after.push(()=>pali(Q,{...m,x0:m.x0+W*.06,x1:m.x1-W*.06},p,m.floor-.04,m.floor+2.45,'taper',2))}
       else Q.after.push(()=>gradini(Q,m,x))
       Q.after.push(()=>{mensole(Q,m.R,m.top,m.pitch,-1,p?u=>m.floor+2.6+(W*.44-Math.abs(u))*m.pitch*.92:null);if(H(114)<.6)for(const s of [-1,1])abbaino(Q,m.R,m.top,m.pitch,s,lerp(-m.R.hu,m.R.hu,.55),2.6,'shed',{set:1.1,h:1.25,wh:.85})})
     }else{m.ridge='x';m.top=m.floor+m.h+.15;const p=m.z1-dep>5?dep:0
-      if(p){m.rb={x0:m.x0,x1:m.x1,z0:m.z0,z1:m.z1};m.z0+=p;portico(Q,{dep:p,noroof:1,h:m.h-.05,posts:'taper',rail:'always',skirt:'stone',pitch:4.2,railposts:1})
+      if(p){m.rb={x0:m.x0,x1:m.x1,z0:m.z0,z1:m.z1};m.z0+=p;portico(Q,{dep:p,noroof:1,coperta:1,h:m.h-.05,posts:'taper',rail:'always',skirt:'stone',pitch:4.2,railposts:1})
         Q.after.push(()=>{const {M,T}=Q,F=lato(Q,m,'f').F,y=m.top,W_=m.x1-m.x0;K.box(M,F,0,W_,p-.28,p-.02,y-.3,y,T,'fbd');for(const u of [0,W_])K.box(M,F,u?u-.22:0,u?u:.22,0,p,y-.3,y,T,'lrd');M.face([K.at(F,0,0,y-.02),K.at(F,W_,0,y-.02),K.at(F,W_,p,y-.02),K.at(F,0,p,y-.02)],[0,0,W_,0,W_,p,0,p],T,[0,-1,0])})
         Q.after.push(()=>pali(Q,m,p,m.floor-.04,m.top-.28,'taper',4.2))}
       else Q.after.push(()=>gradini(Q,m,x))
@@ -676,7 +679,7 @@ const STILI={
     if(H(91)<.45)ell(Q,2.6,{a:H(92)<.5?0:.35,b:H(92)<.5?.65:1,st:1,roof:'lean',pitch:.3,top:2.45})
     if(p){const scr=H(104)<.45,twig=!scr&&H(105)<.6
       if(m.ridge==='z'&&H(87)<.45){// the main gable runs out over the porch on posts
-        m.rb={x0:m.x0,x1:m.x1,z0:m.z0-p,z1:m.z1};portico(Q,{dep:p,noroof:1,h:m.h-.05,posts:'log',rail:twig?'twig':'bal',screen:scr,railposts:1,skirt:H(73)<.5?'stone':'open'})
+        m.rb={x0:m.x0,x1:m.x1,z0:m.z0-p,z1:m.z1};portico(Q,{dep:p,noroof:1,coperta:1,h:m.h-.05,posts:'log',rail:twig?'twig':'bal',screen:scr,railposts:1,skirt:H(73)<.5?'stone':'open'})
         Q.after.push(()=>{const {M}=Q,F=lato(Q,m,'f').F,y=m.floor+m.h-.02,w=m.x1-m.x0,s=Q.logS;K.beam(M,K.at(F,0,p-.12,y),K.at(F,w,p-.12,y),.24,s);if(m.top>y+.5)for(const u of [.12,w/2,w-.12])K.beam(M,K.at(F,u,p-.12,y),K.at(F,u,p-.12,m.top),.16,s);for(const u of [.12,w-.12])K.beam(M,K.at(F,u,0,m.top-.08),K.at(F,u,p-.12,m.top-.08),.2,s)});Q.after.push(()=>pali(Q,m,p,m.floor-.04,m.floor+m.h-.1,'log',2.8))}
       else portico(Q,{dep:p,posts:'log',rail:twig?'twig':'bal',screen:scr,skirt:H(73)<.5?'stone':'open',rise:.55,wrapR:H(106)<.2?Math.min(m.z1-m.z0-.3,4):0,hip:0})}
     else Q.after.push(()=>gradini(Q,m,x))
@@ -709,7 +712,7 @@ const STILI={
         for(const h of hs)K.opening(M,G,{...h,depth:.04},Q.W,Q.ctx)
         for(const e of [-1,1]){const a=K.at(F,hv+e*(hv-.1),.03,y0-.12),c=K.at(F,hv,.03,y0+rise-.3);K.beam(M,a,c,.18,T,.05)}}
       if(!Q.far){const F=lato(Q,m,'f').F;const e=(m.floor+2.62-m.top)/m.pitch+.12;K.box(M,F,e,W-e,0,.05,m.floor+2.42,m.floor+2.62,T,'ftd')}})
-    const z=m.z0,room=Q.room,dd=Math.min(dep,z>.5?dep:Math.max(1.6,room-1));if(Q.lim&&z<.5&&room<3)Q.after.push(()=>gradini(Q,m,Q.dx));else Q.after.push(()=>{const S=sty(L.LUMBER,[.55,.45,.35],{seed:6});loggia(Q,[{a:[m.x0+.3,z],b:[m.x1-.3,z],n:[0,-1]}],{dep:dd,floor:m.floor-.04,ground:Q.g0,base:Q.base,noroof:1,railposts:1,rail:'always',posts:'square',skirt:'open',deckS:S,railS:S,steps:[{seg:0,at:(m.x1-m.x0)*.5-.3,w:1.4,room:Q.lim?(z>.5?room:room-dd):9}]})})
+    const z=m.z0,room=Q.room,dd=Math.min(dep,z>.5?dep:Math.max(1.6,room-1));if(Q.lim&&z<.5&&room<3)Q.after.push(()=>gradini(Q,m,Q.dx));else Q.after.push(()=>{const S=K.tavolato(Q.H(89)*.66,{seed:6});loggia(Q,[{a:[m.x0+.3,z],b:[m.x1-.3,z],n:[0,-1]}],{dep:dd,floor:m.floor-.04,ground:Q.g0,base:Q.base,noroof:1,railposts:1,rail:'always',posts:'square',skirt:'open',deckS:S,steps:[{seg:0,at:(m.x1-m.x0)*.5-.3,w:1.4,room:Q.lim?(z>.5?room:room-dd):9}]})})
     Q.dx=(m.x0+m.x1)/2;stufa(Q,m)
   },
   // ---- Adirondack lodge: stone below, logs and shingles above, gable after gable
@@ -755,8 +758,8 @@ const STILI={
     const c=pick([[[.72,.71,.67],[.2,.28,.36]],[[.66,.6,.46],[.3,.2,.12]],[[.6,.63,.62],[.1,.2,.14]],[[.72,.71,.67],[.3,.05,.04]]],H(2));Q.sc=[c[0],OFF,c[1],c[1]];Q.wall={code:L.CLAP,col:c[0],paint:1};Q.found=[C.LATTICE===36&&H(11)<.3?L.BLOCK:L.METAL,[.55,.55,.53]]
     Q.sp={win:{w:.85,h:.95,sill:1.05,pitch:2.7,style:0,side:3.4},corner:.07,frieze:.1,roofO:{eave:.18,rake:.12,vent:false,th:.12}}
     m.band=0;const x=lerp(m.x0,m.x1,W>=D?.36:.5);porta(Q,m,x,{style:1,w:.86,h:1.95})
-    const S=sty(L.LUMBER,[.58,.5,.42],{seed:4}),w=2.6+1.4*H(84),dep=1.8,s0=Math.max(m.x0,x-w/2),s1=Math.min(m.x1,s0+w)
-    if(Q.room>(Q.lim?3:2.4))Q.after.push(()=>loggia(Q,[{a:[s0,m.z0],b:[s1,m.z0],n:[0,-1]}],{dep,floor:m.floor-.04,ground:Q.g0,base:Q.base,noroof:H(85)<.45,railposts:1,rail:'always',posts:'square',skirt:'open',h:2.1,rise:.2,eave:.15,deckS:S,railS:S,steps:[{seg:0,at:(s1-s0)*.7,w:1.1,room:Q.lim?Q.room-dep:9}]}))
+    const S=K.tavolato(Q.H(89)*.66,{seed:4}),w=2.6+1.4*H(84),dep=1.8,s0=Math.max(m.x0,x-w/2),s1=Math.min(m.x1,s0+w)
+    if(Q.room>(Q.lim?3:2.4))Q.after.push(()=>loggia(Q,[{a:[s0,m.z0],b:[s1,m.z0],n:[0,-1]}],{dep,floor:m.floor-.04,ground:Q.g0,base:Q.base,noroof:H(85)<.45,railposts:1,rail:'always',posts:'square',skirt:'open',h:2.1,rise:.2,eave:.15,deckS:S,steps:[{seg:0,at:(s1-s0)*.7,w:1.1,room:Q.lim?Q.room-dep:9}]}))
     else Q.after.push(()=>gradini(Q,m,x));ali(Q)
   },
   // ---- barns
@@ -780,6 +783,7 @@ const STILI={
         // hay hood: the ridge carried out in a small prow
         const RS={...Q.R_,g:-1e4,e:1e4},rk=.36,p=gam?.55:m.pitch;for(const s of [-1,1])M.face([K.at(F,s*1.15,rk,m.yr-1.15*p),K.at(F,0,1.35,m.yr-.02),K.at(F,0,rk,m.yr)],[0,0,1,1,0,1.2],RS,[F.tx*s,1,F.tz*s])}
       if(H(89)<.55&&A>70)lanternino(Q,R,m.yr,old?tr:T)
+      scala(Q)
       if(!Q.far&&X)for(const t of [-.8,0,.8])if(H(90)<.5){const c=[R.x+R.tx*R.hu*t,R.z+R.tz*R.hu*t],y=m.yr+(sag?-sag*(1-t*t):0);shaft(X,c[0],c[1],y,y+1.1,.012,.006,sty(C.DARK,[.2,.2,.2]),4);shaft(X,c[0],c[1],y+.5,y+.62,.05,.05,sty(C.TRIM,[.2,.35,.45]),6,true)}
       if(!pole&&A>120&&H(91)<(Q.town?.25:.6))silo(Q,m)
     })
@@ -795,7 +799,7 @@ const STILI={
     if(D>4){const s=H(85)<.5?'l':'r',at=lerp(m.z0,m.z1,.3),w=lato(Q,m,s);if(Q.gy(K.at(w.F,(at-w.c0)*w.dir,.9,0),m.floor)<m.floor+.12)retro(Q,m,s,at,{w:.86,h:2})}
     ali(Q,{each:b=>{b.floor=m.floor;b.st=1;b.top=m.top-.35;b.pitch=Math.min(b.pitch,.45)}})
     Q.after.push(()=>{const {M,X}=Q,F=lato(Q,m,'f').F;if(!Q.far)K.box(M,F,-.05,W+.05,0,.9,Q.g0-.2,m.floor-.03,sty(L.CONCRETE,[1,1,1]),'flrt')
-      if(X)for(const u of n>1?[W/2]:[.3,W-.3]){lampada(Q,F,u,m.floor+2.3)};if(loft&&!Q.far&&m.ridge==='z'&&H(86)<.5)K.beam(M,K.at(F,W/2,-.1,m.yr-.35),K.at(F,W/2,.9,m.yr-.35),.13,Q.T)})
+      if(X&&m.ridge==='z'&&m.roof==='gable'&&H(261)<.4){K.fa.faretti(K.strati(null,X,F,W/2,.1),K,F,W/2,0,m.top+.32,{seed:Math.floor(H(262)*229)});Q.lamps.push(K.at(F,W/2,.2,m.top+.28))}else if(X)for(const u of n>1?[W/2]:[.3,W-.3]){lampada(Q,F,u,m.floor+2.3)};scala(Q);if(loft&&!Q.far&&m.ridge==='z'&&H(86)<.5)K.beam(M,K.at(F,W/2,-.1,m.yr-.35),K.at(F,W/2,.9,m.yr-.35),.13,Q.T)})
     if(H(87)<.3)Q.after.push(()=>lanternino(Q,m.R,m.yr,Q.T,.45))
   },
   shed(Q){
@@ -806,7 +810,7 @@ const STILI={
     Q.sp={win:{w:.55,h:.6,sill:1.05,pitch:3,style:3,side:2.8,edge:.4},corner:r<.5?0:.1,frieze:0,roofO:{eave:.2,rake:.2,vent:false,attic:null}};m.frieze=0
     const s=W>1.6?'f':'l',at=s==='f'?(m.x0+m.x1)/2:(m.z0+m.z1)/2;m.doors=[{side:s,at,w:Math.min(1.5,(s==='f'?W:D)-.5),h:Math.min(1.9,m.top-m.floor-.12),kind:'barn',style:3,col:Q.wall.paint?Q.wall.col:[.4,.36,.31],trim:Q.sc[1]}];Q.dx=at;ali(Q)
     if(Q.type==='shed')Q.after.push(()=>{if(Q.far)return
-      const w=lato(Q,m,s),c=(at-w.c0)*w.dir,l=m.doors[0].w+.15,g=Q.gy(K.at(w.F,c,1,0),Q.g0),S=sty(L.LUMBER,[.5,.46,.4],{seed:6})
+      const w=lato(Q,m,s),c=(at-w.c0)*w.dir,l=m.doors[0].w+.15,g=Q.gy(K.at(w.F,c,1,0),Q.g0),S=K.tavolato(.2,{seed:6})
       if(m.floor-g>.55)K.steps(Q.M,w.F,c,l,0,m.floor-.03,g,S,null,{X:Q.X,room:Q.lim?avanti(w.F,c-.7,c+.7,Q.lim,5):9});else if(m.floor-g>.1){const q=scivolo(K,Q.M,w.F,c,l,m.floor-.02,S);if(q)posa(q)}})
   }
 }
@@ -860,7 +864,8 @@ function belvedere(Q,x,z,y,w,small){
 }
 // a louvred cupola with a weathervane astride a ridge
 function lanternino(Q,R,yr,T,s=.62){
-  const {M,X}=Q,F=K.frame(R.x,R.z,R.tx,R.tz,R.nx,R.nz),y1=yr+1.05*s/.62;K.box(M,F,-s,s,-s,s,yr-s*1.1,y1,T,'fblr');if(!Q.far)for(const G of [F,K.frame(R.x,R.z,-R.tx,-R.tz,-R.nx,-R.nz),K.frame(R.x,R.z,R.nx,R.nz,R.tx,R.tz),K.frame(R.x,R.z,-R.nx,-R.nz,-R.tx,-R.tz)])M.face([K.at(G,-s*.7,s+.01,yr+.18),K.at(G,s*.7,s+.01,yr+.18),K.at(G,s*.7,s+.01,y1-.12),K.at(G,-s*.7,s+.01,y1-.12)],[0,0,s*1.4,0,s*1.4,y1-yr-.3,0,y1-yr-.3],sty(C.SHUTTER,T.col.map(v=>v*.55)),[G.nx,0,G.nz],s*14,(y1-yr-.3)*10)
+  const {M,X}=Q,F=K.frame(R.x,R.z,R.tx,R.tz,R.nx,R.nz),y1=yr+1.05*s/.62;if(X&&!Q.far){K.fa.cupola(K.strati(M,X,F,0,0,1),K,F,0,0,yr,{w:2*s,h:1.05*s/.62,pend:Q.m.roof==='gambrel'?.6:Math.min(1.1,Q.m.pitch),trim:T.col,tetto:{...Q.R_,g:-1e4,e:1e4},seed:Math.floor(Q.H(79)*229)});return}
+  K.box(M,F,-s,s,-s,s,yr-s*1.1,y1,T,'fblr');if(!Q.far)for(const G of [F,K.frame(R.x,R.z,-R.tx,-R.tz,-R.nx,-R.nz),K.frame(R.x,R.z,R.nx,R.nz,R.tx,R.tz),K.frame(R.x,R.z,-R.nx,-R.nz,-R.tx,-R.tz)])M.face([K.at(G,-s*.7,s+.01,yr+.18),K.at(G,s*.7,s+.01,yr+.18),K.at(G,s*.7,s+.01,y1-.12),K.at(G,-s*.7,s+.01,y1-.12)],[0,0,s*1.4,0,s*1.4,y1-yr-.3,0,y1-yr-.3],sty(C.SHUTTER,T.col.map(v=>v*.55)),[G.nx,0,G.nz],s*14,(y1-yr-.3)*10)
   K.box(M,F,-s-.12,s+.12,-s-.12,s+.12,y1,y1+.1,T,'fblrtd');const k=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>K.at(F,a*(s+.1),b*(s+.1),y1+.1)),t=[R.x,y1+.1+s*1.25,R.z];for(let i=0;i<4;i++){const a=k[i],b=k[(i+1)%4];M.face([a,b,t],[0,0,2*s,0,s,s*1.6],{...Q.R_,g:-1e4,e:1e4},[(a[0]+b[0])/2-R.x,1,(a[2]+b[2])/2-R.z])}
   if(X){const d=sty(C.DARK,[.05,.05,.05]),y=t[1]-.08;shaft(X,R.x,R.z,y,y+.95,.016,.012,d,4);const a=Q.H(79)*TAU,G=K.frame(R.x,R.z,Math.cos(a),Math.sin(a));plate(X,G,[[-.42,y+.62],[-.2,y+.72],[.05,y+.68],[.3,y+.86],[.4,y+.8],[.3,y+.62],[-.1,y+.56]],0,d,.008);K.beam(X,K.at(G,-.5,0,y+.55),K.at(G,.5,0,y+.55),.02,d)}
 }
@@ -882,12 +887,19 @@ function rimessa(Q,b){
   Q.after.push(()=>{if(Q.far)return;const F=lato(Q,b,'f').F;K.box(Q.M,F,.12,w-.12,0,.95,b.floor-.5,b.floor-.03,sty(L.CONCRETE,[1,1,1]),'flrt');posa([[.12,0],[w-.12,0],[w-.12,.95],[.12,.95]].map(([u,o])=>{const p=K.at(F,u,o,0);return [p[0],p[2]]}))})
   for(let i=0;i<n;i++)b.doors.push({side:'f',at:lerp(b.x0,b.x1,(i+.5)/n),w:Math.min(2.55,w/n-.4),h:2.12,kind:'garage',style:2,col:Q.H(68)<.7?OFF:Q.sc[1],trim:Q.sc[1]})
   if(b.top<b.floor+2.5)b.top=b.floor+2.55
-  Q.after.push(()=>{if(Q.X){const F=lato(Q,b,'f').F;for(const u of n>1?[.25,w/2,w-.25]:[.25,w-.25])lampada(Q,F,u,b.floor+1.95)}})
+  Q.after.push(()=>{if(Q.X){const F=lato(Q,b,'f').F;for(const u of n>1?[.25,w/2,w-.25]:[.25,w-.25])lampada(Q,F,u,b.floor+1.95,Q.H(236)<.5?'barattolo':'lanterna')}})
   Q.garage=b
 }
-function lampada(Q,F,u,y){const {X}=Q,d=sty(C.DARK,[.035,.035,.035]);K.box(X,F,u-.07,u+.07,0,.03,y-.05,y+.22,d,'flrtd');K.box(X,F,u-.075,u+.075,.05,.2,y+.18,y+.24,d,'fblrtd');K.box(X,F,u-.055,u+.055,.065,.18,y,y+.18,sty(C.LAMP,[1,1,1]),'fblrd');Q.lamps.push(K.at(F,u,.14,y+.05))}
+function lampada(Q,F,u,y,tipo=Q.H(233)<.62?'lanterna':Q.H(233)<.86?'barattolo':'globo'){const {X}=Q,o=K.fa.lampada.luce({tipo});K.fa.lampada(K.strati(null,X,F,u,.1),K,F,u,0,y+.1,{tipo,col:tipo==='lanterna'?pick([[.03,.031,.033],[.03,.031,.033],[.09,.06,.03],[.2,.14,.05]],Q.H(234)):undefined,seed:Math.floor(Q.H(235)*200)});Q.lamps.push(K.at(F,u,o[0],y+.1+o[1]))}
 
+// a ladder left leaning on the long side of a barn or a garage
+function scala(Q){const {X,H,m}=Q;if(!X||Q.far||H(256)>.4)return;for(const e of H(257)<.5?['l','r']:['r','l']){const w=lato(Q,m,e),s=tratti(Q.blocks,m,w).find(s=>s.state==='open'&&s.u1-s.u0>2.6);if(!s)continue
+  const u=H(258)<.5?s.u0+.75:s.u1-.75,c=K.at(w.F,u,.8,0),y=Q.gy(c,Q.g0);if(dentro(c[0],c[2],Q.f.p)||m.top-y<2.95)continue;K.fa.scalaPioli(K.strati(X,X,w.F,u,.4),K,w.F,u,0,y,{h:Math.min(3.4,m.top-y-.95),tipo:H(259)<.55?'legno':'alluminio',seed:Math.floor(H(260)*229)});return}}
 // ---- services and life on the walls ------------------------------------
+// a mat at the sill and what leans beside it, where there is a porch or a stoop to stand on
+function usci(Q,vuoto){const {X,H,m}=Q,{F,c,floor,h}=Q.door,w=(h.u1-h.u0)/2,P=Q.porchAt,y=floor-.04;if(!P&&m.floor-Q.g0<.2)return
+  if(H(240)<.8)K.fa.zerbino(K.strati(null,X,F,c,.3),K,F,c,.02,y,{w:Math.min(.8,2*w-.1),seed:Math.floor(H(241)*229)})
+  if(P&&H(242)<.42){const u=[1,-1].map(e=>c+e*(w+.62)).find(u=>u+m.x0>P.x0+.3&&u+m.x0<P.x1-.3&&vuoto(u-.2,u+.2,.1,1.45));if(u!=null)K.fa.attrezzi(K.strati(null,X,F,u,.2),K,F,u,0,y,{tipo:H(243)<.7?'scopa':'pala',seed:Math.floor(H(244)*229)})}}
 function servizi(Q){
   const {M,X,H,m,T,type}=Q;if(!X||type==='shed'||type==='barn')return
   // the lamp by the door; a wreath, a storm door in front of the old one
@@ -903,36 +915,38 @@ function servizi(Q){
     // screen door
     if(type!=='shop'&&H(122)<.4&&w<.6&&!Q.brick){const s=sty(C.TRIM,Q.sc[1]),y=floor;for(const e of [-1,1])K.box(X,F,c+e*w-(e>0?.1:0),c+e*w+(e>0?0:.1),-.02,.02,y+.02,y+2.02,s,'flr');for(const [a,b] of [[.02,.2],[.92,1.04],[1.92,2.03]])K.box(X,F,c-w,c+w,-.02,.02,y+a,y+b,s,'ftd');for(const [a,b] of [[.2,.92],[1.04,1.92]])X.face([K.at(F,c-w+.1,0,y+a),K.at(F,c+w-.1,0,y+a),K.at(F,c+w-.1,0,y+b),K.at(F,c-w+.1,0,y+b)],[0,0,1,0,1,1,0,1],sty(C.SCREEN,[.05,.055,.05]),[F.nx,0,F.nz])}
     // the mailbox by the door in the village, house number plate
-    if(type!=='shop'&&(Q.town||Q.region==='suburb')&&vuoto(c-w-.55,c-w-.27,1.2,1.6))K.box(X,F,c-w-.55,c-w-.27,0,.12,floor+1.25,floor+1.55,sty(C.DARK,pick([[.03,.03,.03],[.35,.36,.37],[.05,.12,.07]],H(123))),'flrtd');if(type!=='shop'&&vuoto(c+w+.22,c+w+.42,1.4,1.5))K.box(X,F,c+w+.22,c+w+.42,0,.02,floor+1.4,floor+1.5,sty(C.DARK,[.03,.03,.03]),'ftd')
+    if(type!=='shop'&&(Q.town||Q.region==='suburb')&&vuoto(c-w-.55,c-w-.27,1.2,1.6))K.fa.cassetta(K.strati(null,X,F,c-w-.41,0),K,F,c-w-.41,0,floor+1.25,{seed:Math.floor(H(123)*229)});usci(Q,vuoto);if(type!=='shop'&&vuoto(c+w+.22,c+w+.42,1.4,1.5)){const p=K.at(F,c,0,0),q=K.nearestD(p[0],p[2]),n=q&&civico(q.d,q.l>0?1:-1);if(n)K.fa.numero(K.strati(null,X,F,c,0),K,F,c+w+.34,0,floor+1.42,{n,h:.1,seed:Math.floor(H(237)*200)})}
   }
   // meter, conduit up to the weatherhead, cable and a downlead
   const side=Q.garage?(Q.garage.right?'l':'r'):H(61)<.5?'l':'r',w=lato(Q,m,side),segs=tratti(Q.blocks,m,w).filter(s=>s.state==='open'),s=segs.find(s=>s.u1-s.u0>2)
   if(s){const F=w.F,u=w.dir>0?s.u0+.7:s.u1-.7,y=m.floor,g=sty(C.TRIM,[.48,.49,.48])
-    if(!Q.prese?.length){K.box(X,F,u-.15,u+.15,0,.12,y+.8,y+1.25,g,'fblrtd');{const c=K.at(F,u,.17,0);shaft(X,c[0],c[2],y+.98,y+1.16,.085,.085,sty(C.DARK,[.3,.32,.33]),7,true)};K.box(X,F,u-.022,u+.022,0,.05,y+1.25,m.top-.1,g,'flr');K.box(X,F,u+.3,u+.62,0,.1,y+.9,y+1.3,sty(C.TRIM,[.36,.37,.36]),'flrtd')}
+    if(!Q.prese?.length){const y0=Q.gy(K.at(F,u,.15,0),Q.g0),a=Math.max(1.35,Math.min(2,y+.95-y0));K.fa.contatore(K.strati(null,X,F,u,.05),K,F,u,0,y0,{h:m.top-.42-y0,m:a,quadroElettrico:H(238)<.6,muro:Q.W,seed:Math.floor(H(239)*200)})}
     // heat pump or condenser on its pad; the hose on its reel
     const q=K.at(F,(s.u0+s.u1)/2+1,.8,0);ingombra(q[0],q[2],.7);const gy=Q.gy(q,Q.g0),uc=(s.u0+s.u1)/2+1
     if(H(63)<(Q.region==='suburb'?.75:.35)&&uc<s.u1-.5){K.box(X,F,uc-.45,uc+.45,.3,1.2,gy-.1,gy+.05,sty(L.CONCRETE,[.9,.88,.85]),'fblrt');K.box(X,F,uc-.38,uc+.38,.38,1.12,gy+.05,gy+.85,sty(C.TRIM,[.5,.51,.49]),'fblrt');K.box(X,F,uc-.36,uc+.36,.37,1.13,gy+.12,gy+.76,sty(C.LATTICE,[.26,.26,.26],{seed:1}),'fblr')}
     if(H(124)<.4){ // the garden hose in two rounds on its bracket, the end hanging down to the grass
       const h=u-(w.dir>0?-1.1:1.1),S=sty(C.DARK,[.035,.085,.045]),I=sty(C.DARK,[.11,.11,.11]),A=(t,r,o)=>K.at(F,h+Math.cos(t)*r,o,y+.45+Math.sin(t)*r),g=Q.gy(K.at(F,h,.2,0),Q.g0)+.02
+      if(y+.45-g>.7&&y+.45-g<1.7)K.fa.gomma(K.strati(null,X,F,h,.1),K,F,h,0,y+.45,{terra:y+.45-g,muro:Q.W,seed:Math.floor(H(245)*229)});else{
       K.box(X,F,h-.1,h+.1,0,.02,y+.35,y+.56,I,'flrtd');K.box(X,F,h-.07,h+.07,.02,.17,y+.4,y+.54,I,'flrtd')
       for(const [r,o] of [[.165,.06],[.185,.11]])for(let i=0;i<9;i++)K.beam(X,A(TAU*i/9,r,o),A(TAU*(i+1)/9,r,o),.045,S)
-      if(y-g<1.4){const c=[[.185,.11,y+.45],[.2,.12,(y+g)/2+.12],[.16,.2,g],[-.12,.36,g]].map(q=>K.at(F,h+q[0],q[1],q[2]));for(let i=1;i<4;i++)K.beam(X,c[i-1],c[i],.03,S)}}
+      if(y-g<1.4){const c=[[.185,.11,y+.45],[.2,.12,(y+g)/2+.12],[.16,.2,g],[-.12,.36,g]].map(q=>K.at(F,h+q[0],q[1],q[2]));for(let i=1;i<4;i++)K.beam(X,c[i-1],c[i],.03,S)}}}
   }
   // the dish under the eave
-  if(s&&H(232)<.3){const F=w.F,u=w.dir>0?s.u1-.6:s.u0+.6,y=m.top-.75,g=sty(C.TRIM,[.55,.55,.53]),c=K.at(F,u,.42,y),ax=[F.nx*.6-.35,.65,F.nz*.6+.3],l=Math.hypot(...ax),a=ax.map(v=>v/l),e1=[a[2],0,-a[0]],el=Math.hypot(e1[0],e1[2]);e1[0]/=el;e1[2]/=el;const e2=[a[1]*e1[2],a[2]*e1[0]-a[0]*e1[2],-a[1]*e1[0]],p=(t,r,d)=>[0,1,2].map(i=>c[i]+(e1[i]*Math.cos(t)+e2[i]*Math.sin(t))*r+a[i]*d)
-    K.beam(X,K.at(F,u,0,y),c,.045,g);K.beam(X,c,p(-Math.PI/2,.12,.36),.02,g);for(let i=0;i<9;i++){const q=TAU*i/9,r=TAU*(i+1)/9;for(const z of [1,-1])X.face([c,p(q,.3,.07),p(r,.3,.07)],[0,0,1,0,.5,1],g,a.map(v=>v*z))}}
+  if(s&&H(232)<.3){const F=w.F,u=w.dir>0?s.u1-.6:s.u0+.6,y=m.top-.75,g=sty(C.TRIM,[.55,.55,.53]);if(!K.fa.parabola(K.strati(null,X,F,u,.3),K,F,u,0,y-.25,{muro:Q.W,seed:Math.floor(H(246)*229)})){const c=K.at(F,u,.42,y),ax=[F.nx*.6-.35,.65,F.nz*.6+.3],l=Math.hypot(...ax),a=ax.map(v=>v/l),e1=[a[2],0,-a[0]],el=Math.hypot(e1[0],e1[2]);e1[0]/=el;e1[2]/=el;const e2=[a[1]*e1[2],a[2]*e1[0]-a[0]*e1[2],-a[1]*e1[0]],p=(t,r,d)=>[0,1,2].map(i=>c[i]+(e1[i]*Math.cos(t)+e2[i]*Math.sin(t))*r+a[i]*d)
+    K.beam(X,K.at(F,u,0,y),c,.045,g);K.beam(X,c,p(-Math.PI/2,.12,.36),.02,g);for(let i=0;i<9;i++){const q=TAU*i/9,r=TAU*(i+1)/9;for(const z of [1,-1])X.face([c,p(q,.3,.07),p(r,.3,.07)],[0,0,1,0,.5,1],g,a.map(v=>v*z))}}}
   // roof furniture: vent stacks, box vents, a dish, now and then panels
   const R=m.R;if(R&&m.roof==='gable'&&type!=='garage'){const s_=R.sf||1,yA=v=>m.top+(R.hv-Math.abs(v))*m.pitch,at=(u,v)=>[R.x+R.tx*u+R.nx*v,R.z+R.tz*u+R.nz*v],d=sty(C.DARK,[.13,.13,.13])
-    {const b=-s_*R.hv*.4,c=at((H(57)-.5)*R.hu,b);shaft(X,c[0],c[1],yA(b)-.2,yA(b)+.5,.05,.05,d,6,true)}
-    for(let k=0;k<(H(58)<.5?2:1);k++){const b=-s_*R.hv*.16,c=at(-R.hu*.5+R.hu*k*.6,b),F=K.frame(c[0],c[1],R.tx,R.tz,R.nx,R.nz);K.box(X,F,-.2,.2,-.2,.2,yA(b)-.25,yA(b)+.16,d,'fblrt')}
+    const falda=(u,v)=>{const c=at(u,v),e=Math.sign(v)||1;return K.frame(c[0],c[1],R.tx,R.tz,R.nx*e,R.nz*e)}
+    {const b=-s_*R.hv*.4,G=falda((H(57)-.5)*R.hu,b);K.fa.sfiato(K.strati(null,X,G,0,0),K,G,0,0,yA(b),{pend:m.pitch,h:.36+.2*H(247),seed:Math.floor(H(57)*229)})}
+    for(let k=0;k<(H(58)<.5?2:1);k++){const b=-s_*R.hv*.2,G=falda(-R.hu*.5+R.hu*k*.6,b);K.fa.torretta(K.strati(null,X,G,0,0),K,G,0,0,yA(b),{pend:m.pitch,tipo:H(248)<.22?'girante':'quadra',seed:Math.floor(H(249)*229)})}
     if(H(125)<(Q.region==='suburb'?.12:.05)&&R.hv>3){// solar panels on the slope that sees the south
       const s=R.nz>0?1:-1,n=Math.max(2,Math.floor(R.hu*1.3/1.04)),nl=Math.hypot(1,m.pitch),S=sty(C.SOLAR,[.012,.018,.04],{seed:0}),al=sty(C.TRIM,[.35,.36,.37])
       for(let r=0;r<Math.min(2,Math.floor(R.hv*.75*nl/1.7));r++)for(let i=0;i<n;i++){const u=-n*.52+i*1.04,v0=R.hv-.55-r*1.74/nl,v1=v0-1.68/nl,P=(uu,v,l=.09)=>{const c=at(uu,s*v);return [c[0]+R.nx*s*l*m.pitch/nl,yA(v)+l/nl,c[1]+R.nz*s*l*m.pitch/nl]}
         X.face([P(u,v0),P(u+1.0,v0),P(u+1.0,v1),P(u,v1)],[0,0,1,0,1,1.68,0,1.68],S,[R.nx*s*m.pitch,1,R.nz*s*m.pitch]);X.face([P(u,v0,0),P(u+1.0,v0,0),P(u+1.0,v0),P(u,v0)],[0,0,1,0,1,.1,0,.1],al,[R.nx*s,0,R.nz*s])}}
   }
   // a cellar bulkhead by the back door of the old ones
-  if(Q.region!=='suburb'&&/farm|gabled|greek|gothic|salt|four|queen/.test(Q.kind)&&H(66)<.5){const b=Q.blocks.find(b=>b.back)||m,w=lato(Q,b,'b'),u=w.len*(.2+.2*H(65)),F=w.F,y=Q.gy(K.at(F,u,1.5,0),Q.g0),yt=b.floor-.05
-    if(yt-y>.2&&yt-y<1.5&&w.len>3){const d=sty(C.DOOR,pick([[.2,.26,.19],[.28,.06,.045],[.26,.26,.26]],H(67)),{seed:3}),ck=sty(L.CONCRETE,[.85,.83,.8]);for(const [a,c] of [[u-.75,u],[u,u+.75]])X.face([K.at(F,a,0,yt),K.at(F,c,0,yt),K.at(F,c,1.5,y+.2),K.at(F,a,1.5,y+.2)],[0,0,.75,0,.75,1.6,0,1.6],d,[F.nx,1.2,F.nz],7.5,16)
+  if(Q.region!=='suburb'&&/farm|gabled|greek|gothic|salt|four|queen/.test(Q.kind)&&H(66)<.5){const b=Q.blocks.find(b=>b.back)||m,w=lato(Q,b,'b'),libero=u=>u>.9&&u<w.len-.9&&!Q.buche?.some(([k,p,q])=>k===b.id+'b'&&p<u+1.02&&q>u-1.02)&&Math.abs(u-w.len*.3)>1.9&&Math.abs(u-w.len*.7)>1.9,u=[.5,.44+.12*H(65),.12,.88].map(k=>w.len*k).find(libero)??-1,F=w.F,y=Q.gy(K.at(F,u,1.5,0),Q.g0),yt=b.floor-.05
+    if(u<0);else if(yt-y>.42&&yt-y<1.5&&w.len>3)K.fa.cantina(K.strati(X,X,F,u,.8),K,F,u,0,y,{w:1.44,d:1.5,h:yt-y,h0:.2,muro:Q.B,seed:Math.floor(H(67)*229)});else if(yt-y>.2&&yt-y<1.5&&w.len>3){const d=sty(C.DOOR,pick([[.2,.26,.19],[.28,.06,.045],[.26,.26,.26]],H(67)),{seed:3}),ck=sty(L.CONCRETE,[.85,.83,.8]);for(const [a,c] of [[u-.75,u],[u,u+.75]])X.face([K.at(F,a,0,yt),K.at(F,c,0,yt),K.at(F,c,1.5,y+.2),K.at(F,a,1.5,y+.2)],[0,0,.75,0,.75,1.6,0,1.6],d,[F.nx,1.2,F.nz],7.5,16)
       for(const e of [-1,1])X.face([K.at(F,u+e*.78,0,yt+.02),K.at(F,u+e*.78,1.52,y+.22),K.at(F,u+e*.78,1.52,y-.1),K.at(F,u+e*.78,0,y-.1)],[0,0,1.5,0,1.5,.4,0,.4],ck,[F.tx*e,0,F.tz*e])}}
   void M;void T
 }

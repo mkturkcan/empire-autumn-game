@@ -1,4 +1,5 @@
-import {groups,touchLabels,adjustVolume,lockReason} from './settings.js'
+import {groups,helpOf,touchLabels,adjustVolume,lockReason} from './settings.js'
+import * as rete from './staffetta.js'
 import {qualityNames} from './fidelity.js'
 import {difficultyNames} from './race.js'
 import {raceTable,raceResult} from './classification.js'
@@ -19,8 +20,9 @@ import {drawRelief,lightRoad} from './mappa.js'
 import {standsAt} from './sigla.js'
 import {conta} from './conta.js'
 import * as pages from './pagine.js'
-import {vicino,driveOf,drives} from './invito.js'
-import {invita,congeda,ends,proprie} from './ospite.js'
+import {anima} from './tastiera.js'
+import {vicino,driveOf,drives,driven,nextDrive,riposo} from './invito.js'
+import {invita,congeda,ends,proprie,prepara} from './ospite.js'
 import {openingAt} from './sigla.js'
 const $=id=>document.getElementById(id)
 const {plain,go}=pages
@@ -30,7 +32,7 @@ const labels={
   quality:qualityNames,frameLimit:['60 FPS','30 FPS','Display'],
   sky:skyNames,weather:weatherNames,
   camera:['Chase','Wide','Hood','Bumper','Cockpit'],
-  track:tracks,mapNorth:['Heading up','North up'],start:['Standing','Rolling'],assist:['Tour','Sport'],gearbox:['Automatic','Paddles'],rival:real?['Best run','Best run','Off']:['Auto','Pace car','Off']
+  track:tracks,mapNorth:['Heading up','North up'],start:['Standing','Rolling'],assist:['Tour','Sport'],handling:['Realistic','Classic'],gearbox:['Automatic','Paddles'],rival:real?['Best run','Best run','Off']:['Auto','Pace car','Off']
 }
 function drawRoute(s,imperial,bookmark){
   const c=$('routeMap').getContext('2d')
@@ -104,10 +106,15 @@ export class Menu {
       const row=e.target.closest('.row,.iv-card')
       if(row&&this.items?.includes(row))this.highlight(this.items.indexOf(row),false)
     })
-    this.root.addEventListener('pointerover',e=>{
-      const b=e.target.closest('.row,.iv-card')
-      if(b&&e.pointerType!=='touch'&&this.items.includes(b))this.highlight(this.items.indexOf(b),false,false)
-    })
+    // A page opens, or a list scrolls by the keys, under a mouse that only rests: the browser says "over" for the row that comes to lie there, and Enter would
+    // then open that one (seen: Esc and Enter opened the photo mode instead of going on). A row is chosen by the mouse only when the hand moves.
+    this.resting=riposo()
+    const over=e=>{
+      if(e.pointerType==='touch'||this.resting(e))return
+      const b=e.target.closest('.row,.iv-card'),i=b?this.items?.indexOf(b)??-1:-1
+      if(i>=0&&i!==this.index)this.highlight(i,false,false)
+    }
+    this.root.addEventListener('pointerover',over);this.root.addEventListener('pointermove',over,{passive:true})
     this.root.addEventListener('click',e=>{
       const button=e.target.closest('button[data-action]')
       if(button&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'){
@@ -155,19 +162,20 @@ export class Menu {
     this.app.clearInput()
     this.app.audio.paused(true)
     this.gesture.clear()
+    if(this.app.taglio?.kind==='recover')this.app.taglio.end() // (a page never opens behind the pieces of a recovery)
     if(this.workbench&&page!=='garage'){this.workbench.close(true);this.workbench=null}
-    if(page==='title'||page==='pause')globalThis.requestIdleCallback?.(()=>{this.fetchBench();this.app.wire?.()},{timeout:4000})
+    if(['title','pause','finish'].includes(page))globalThis.requestIdleCallback?.(()=>{this.fetchBench();this.app.wire?.()},{timeout:4000})
     if(['title','course','events','finish'].includes(page))globalThis.requestIdleCallback?.(()=>this.app.taglio?.ready?.(),{timeout:3000})
     if(['course','race','events'].includes(page))setTimeout(()=>{if(this.page===page)this.app.rivals?.()},900) // (after the page has come to rest)
     this.page=page;this.since=performance.now()
-    this.index=select
+    this.index=select;this.resting.again()
     this.root.hidden=false
     $('hud').hidden=true
     this.root.className=page+' enter'
     this.root.style.setProperty('--way',this.way);this.way=1
     if(page==='photo'){
       this.photoIndex=this.app.prefs.camera===4?interiorFirst:0
-      this.orbit=photoView(this.photoIndex,this.app.state.carId)
+      this.orbit=photoView(this.photoIndex,this.app.state.carId,null,this.app.state.l)
     }else if(page==='garage'&&this.Bench&&real){
       this.workbench=this.bench??=new this.Bench(this.app)
       this.orbit=this.workbench.orbit
@@ -178,12 +186,17 @@ export class Menu {
       this.orbit=real?{azimuth:.4,pitch:.13,radius:11.4,height:.95,fov:40,shift:.02,rise:.02,finish:true}:{azimuth:-.412,pitch:.176,radius:5.72,height:1.04,fov:46,shift:.186,finish:true}
     }else if(real&&standsAt(page)!=null)this.orbit={azimuth:.34,pitch:.135,radius:11.4,height:.95,fov:40,shift:standsAt(page),rise:.02} // beside the blades of the page
     else this.orbit={azimuth:.137,pitch:.246,radius:5.89,height:.966,fov:43,shift:.194}
-    // The race the big button starts: its scenery is made first (leads).
-    if(page==='title')this.nextAt=this.startOf(this.app.next?.())
+    // The race the big button starts: its scenery is made first (leads). On the road of a featured drive that one, as long as it has not been driven, and the
+    // race after it (seen without: five seconds behind closed blades).
+    if(page==='title'){
+      const one=drives.find(v=>v.road===routeName)
+      this.nextAt=this.startOf(this.app.next?.());this.first=[this.nextAt||sprints[0]?.start]
+      if(one)this.first[driven().includes(one.id)?'push':'unshift'](one.d)
+    }
     if(page==='events')this.starts=this.app.events?.().map(e=>this.startOf(e))
     if(page==='finish')this.nextAt=this.startOf(this.app.result?.next)
     this.build()
-    this.chartAhead()
+    this.chartAhead();if(page==='title')prepara(this.app)
     this.app.invalidate()
   }
   // The workshop of officina-pagina.js is fetched while the title stands; until
@@ -193,9 +206,10 @@ export class Menu {
   leads(){
     const {page}=this,s=this.app.state,start=i=>sprints[i]?.start,pick=this.items?.[this.index]?.dataset?.action??''
     if(this.heading!=null)return [this.heading]
-    if(page==='finish'||page==='replay')return [this.nextAt,s.start,start(s.course+1)].filter(Number.isFinite)
-    return ({title:[drives.find(v=>v.road===routeName)?.d??(this.nextAt||start(0)),this.Bench?.place,0],events:[this.starts?.[+pick.slice(6)]],garage:[s.d],routes:[start(pick.startsWith('course-')?+pick.slice(7):0)],course:[start(this.course??0)],race:[0],trial:[0],
-      viewpoint:[lookouts[this.site]?.d],travel:[this.choice*STAGE],pause:[s.start,this.Bench?.place]}[page]??[]).filter(Number.isFinite)
+    if(page==='finish'||page==='replay')return [this.nextAt,this.Bench?.place,s.start,start(s.course+1)].filter(Number.isFinite)
+    // (title: nothing is drawn behind its cards, but behind the page one opens from there the film runs, at s.d)
+    return ({title:[...this.first??[],s.d,this.Bench?.place,0],events:[this.starts?.[+pick.slice(6)]],garage:[s.d],routes:[start(pick.startsWith('course-')?+pick.slice(7):0)],course:[start(this.course??0)],race:[0],trial:[0],
+      viewpoint:[lookouts[this.site]?.d],travel:[this.choice*STAGE],pause:[this.app.ospite?.drive.d??s.start,this.Bench?.place]}[page]??[]).filter(Number.isFinite)
   }
   // The small map of the HUD at those places, one tile to an idle moment.
   chartAhead(){
@@ -225,8 +239,9 @@ export class Menu {
     if(this.page==='lobby')this.app.duo.closeWaiting()
     if(this.page==='duoFinish'){this.app.duo.disconnect();return}
     if(this.history.length){
-      const [p,i]=this.history.pop()
-      this.way=-1;this.show(p,i)
+      // (out of the garage one wants to drive what one has chosen: the first row there, not the one that led in)
+      const [p,i]=this.history.pop(),chosen=this.page==='garage'&&(p==='finish'||p==='course')
+      this.way=-1;this.show(p,chosen?0:i)
     }else if(this.page==='finish'&&real)this.go('routes')
     else if(this.page==='finish')this.app.restart()
     else this.close()
@@ -297,7 +312,7 @@ export class Menu {
         restart:['Back to the start',app.ospite?'Back to where this drive began.':'This will restart the entire route.','Restart','restartNow'],
         trial:[real?'The whole road':'One road. Six regions.','Drive all '+full+' to '+(real?roadEnds.to:finishName)+' against the clock. Traffic and cruise are off. Impacts and recoveries add time. The clock starts when the lights go green.','Start time trial','trialNow'],
         endRace:['Switch to free drive','End this race and continue from here in a repaired car.','Leave race','endRaceNow'],
-        endTrial:['Switch to free drive','End this attempt and continue driving from here.','Leave time trial','endTrialNow'],
+        endTrial:['Switch to free drive','End this attempt and continue driving from here.',s.sfida?'Leave event':'Leave time trial','endTrialNow'],
         bookmark:[clean(sections[Math.floor(mark/STAGE)]?.name),'Pick up at '+km(mark/1000)+' in the '+car.name+'. You’ll start parked with a repaired car.','Continue drive','bookmarkNow'],
         travel:[clean(section.name),(real?roadTitle+', '+(section.start?km(section.start/1000)+' from the start':'where the road begins'):section.label)+'. Start a new drive here with your current car and paint.','Start drive','travelNow']
       }[page]
@@ -310,6 +325,7 @@ export class Menu {
     this.root.innerHTML=html
     if(page==='finish'&&real)conta(this.root,app)
     if(page==='lobby')app.duo.bind()
+    if(page==='controls')anima(this.root,app)
     if(page==='route')drawRoute(s,p.imperial,mark)
     this.root.querySelectorAll('.in').forEach((e,i)=>e.style.setProperty('--i',i))
     this.items=Array.from(this.root.querySelectorAll('.row,.iv-card'))
@@ -380,13 +396,13 @@ export class Menu {
     const len=this.items.length
     i=(i+len)%len
     if(i!==this.index&&notify)this.app.audio.cue('tap')
+    if(notify)this.resting.again()
     this.index=i
     this.items.forEach((b,k)=>b.classList.toggle('selected',k===i))
     this.follow(this.items[i])
     if(this.page==='settings'){
-      const [, ,help]=groups[this.group][1][i]
       const text=this.root.querySelector('.optionHelp')
-      if(text)text.textContent=help
+      if(text)text.textContent=helpOf(this.group,this.items[i].dataset.action)
     }
     if(scroll&&this.page!=='splits'&&this.page!=='roads')this.items[i].scrollIntoView({block:'nearest',inline:'nearest'})
   }
@@ -444,22 +460,25 @@ export class Menu {
     if(!l?.worker||!l.around||!Number.isFinite(d))return null
     const jobs=l.around(Math.floor(d/CHUNK)),there=()=>jobs.every(j=>l[j.kind].has(j.index))
     this.heading=d
-    return there()?null:new Promise(done=>{const t=performance.now(),look=()=>there()||!l.worker||performance.now()-t>9000?done():setTimeout(look,30);look()})
+    // (as long as packets come it is worth waiting: this thread would need just as long for the rest, and stand still meanwhile)
+    return there()?null:new Promise(done=>{const t=performance.now(),look=()=>{const now=performance.now();there()||!l.worker||now-Math.max(t,l.news)>5000||now-t>20000?done():setTimeout(look,30)};look()})
   }
   // Which cut belongs to an action, and what stands on it.
   cutFor(name){
     const {app}=this,s=app.state,t=app.taglio,n=sprints.length,mode=s.competing?'race':'trial'
     const start=(course,mode)=>{const c=sprints[course];return {kind:'start',at:c?c.start:0,title:t.startTitle(course,mode),map:{from:c?c.start/LENGTH:0,to:c?c.finish/LENGTH:1}}}
-    const free=()=>({kind:'start',title:'<b>'+pages.roadName+'</b><small>Free drive</small>',map:{from:0,to:0}})
+    const free=at=>({kind:'start',at,title:'<b>'+pages.roadName+'</b><small>Free drive</small>',map:{from:0,to:0}})
     if(!real)return null
     if(name==='courseRace'||name==='courseTrial')return start(this.course??0,name==='courseRace'?'race':'trial')
     if(name==='retryCourse')return {...start(s.course,mode),again:true}
     if(name==='nextCourse')return start((s.course+1)%n,mode)
     if(name==='raceNow'||name==='trialNow')return start(-1,name==='raceNow'?'race':'trial')
     if(name==='restartNow'&&(s.competing||s.racing))return {...start(s.course,mode),again:true}
-    if(['driveNow','travelNow','siteNow','bookmarkNow','freeNow','restartNow'].includes(name))return free()
+    // (at: where act() below will put the car. The blades stay closed until the workers have made the scenery there)
+    const to={driveNow:0,travelNow:this.choice*STAGE,siteNow:lookouts[this.site]?.d,bookmarkNow:app.journey.option(s),freeNow:s.course>=0?Math.floor(s.d):0,restartNow:0}
+    if(name in to)return free(to[name])
     const next=name==='quick'?app.next?.():name==='nextThing'?app.result?.next:name.startsWith('event-')?app.events?.()[Number(name.slice(6))]:null
-    if(next&&app.play&&!next.locked){const c=sprints[next.course];return {kind:'start',at:this.startOf(next),title:'<b>'+next.title+'</b><small>'+(next.line||'')+'</small>',map:{from:c?c.start/LENGTH:0,to:c?c.finish/LENGTH:1},again:s.finished&&next.course===s.course&&(!next.road||next.road===routeName)}}
+    if(next&&app.play&&!next.locked){const c=sprints[next.course];return {kind:'start',at:this.startOf(next),title:next.title==='Drive'?'<b>First race</b><small>About a minute</small>':'<b>'+next.title+'</b><small>'+(next.line||'')+'</small>',map:{from:c?c.start/LENGTH:0,to:c?c.finish/LENGTH:1},again:s.finished&&next.course===s.course&&(!next.road||next.road===routeName)}}
     if(name==='garage'&&this.page!=='workshop')return {kind:'garage',at:this.Bench?.place}
     if(name.startsWith('car-')&&Number(name.slice(4))!==s.carId)return {kind:'car'}
     return null
@@ -469,7 +488,7 @@ export class Menu {
   openRoad(id,leave){
     const lane=this.root.querySelector('.lane[data-road="'+id+'"]'),img=lane?.querySelector('img'),lanes=this.root.querySelector('.lanes')
     if(!this.app.taglio?.able||!img?.getBoundingClientRect||this.leaving){if(!this.leaving)leave();return}
-    this.leaving=true
+    this.leaving=true;globalThis.dispatchEvent?.(new Event('partenza')) // (anticipo.js: nothing new for the driver from here on)
     const W=innerWidth,H=innerHeight,r=img.getBoundingClientRect(),i=this.items.indexOf(lane),big=document.createElement('img')
     big.className='roadOpen';big.alt='';big.src=img.src
     const k=Math.max(r.width/W,r.height/H)
@@ -501,7 +520,7 @@ export class Menu {
     if(name==='restartNow'&&app.ospite&&!event){invita(app,app.ospite.drive);return}
     if(name==='title'){
       if(s.pair)return
-      app.journey.checkpoint(s,true);app.restart(openingAt(),'drive');app.sigla.begin();this.show('title')
+      app.journey.checkpoint(s,true);app.restart(openingAt(),'drive');app.sigla.begin();this.show('title',driven().length?Math.max(0,drives.indexOf(nextDrive(driven().at(-1)))):0)
       return
     }
     if(name.startsWith('duo-')){
@@ -522,7 +541,7 @@ export class Menu {
       }else if(this.page==='photo'){
         this.orbit.azimuth+=right?.139:-.139;limitView(this.orbit);app.invalidate()
       }else if(this.page==='lobby'&&['duo-car','duo-sector'].includes(this.items[this.index]?.dataset.action))this.act('select',right?1:-1)
-      else if(this.page==='settings'||this.page==='workshop'&&this.items[this.index]?.dataset.action!=='factory')this.act('select',right?1:-1)
+      else if(this.page==='settings'&&this.items[this.index]?.dataset.action!=='riprova'||this.page==='workshop'&&this.items[this.index]?.dataset.action!=='factory')this.act('select',right?1:-1)
       else if(this.page==='trial')this.act('set-rival',right?1:-1)
       else if(this.page==='race')this.act('set-difficulty',right?1:-1)
       else if(this.page==='course'&&this.items[this.index]?.dataset.action?.startsWith('set-'))this.act('select',right?1:-1)
@@ -549,7 +568,7 @@ export class Menu {
       if(this.page==='photo'){
         if(app.saving)return
         this.photoIndex=(this.photoIndex+1)%photoCount
-        this.orbit=photoView(this.photoIndex,s.carId,this.orbit)
+        this.orbit=photoView(this.photoIndex,s.carId,this.orbit,s.l)
         this.build()
       }else this.orbit.azimuth=Math.cos(this.orbit.azimuth)>0?2.385:.759
       app.invalidate();return
@@ -577,6 +596,7 @@ export class Menu {
       app.applyPrefs()
       this.build();app.audio.cue('tap');return
     }
+    if(name==='riprova'){if(!event&&!s.pair&&rete.riprova){rete.riprova();app.again()}return} // (the shorter programs, settings.js)
     if(!this.swapping&&!this.heard)app.audio.cue('confirm')
     // A finished sprint no longer locks the car or the start (Back to routes
     // -> Change car / Grand Tour / travel must work from the results).
@@ -612,6 +632,17 @@ export class Menu {
     if(name==='quick'){if(app.play)app.play('quick');else this.go('routes');return}
     if(name==='nextThing'){const n=app.result?.next;if(n&&app.play)app.play(n.id,n);return}
     if(name.startsWith('event-')){const e=app.events?.()[Number(name.slice(6))];if(e&&!e.locked)app.play(e.id,e);else app.audio.cue('lock');return}
+    // The opening film once more (prologo.js). Meanwhile nothing is drawn, heard or steered behind it, and the button that ends it does nothing else here.
+    if(name==='prologo'){
+      const film=await import('./prologo.js').then(m=>m.mostra()).catch(()=>null)
+      if(!film)return
+      app.prologo=true;app.audio.sleep?.(true)
+      try{await film.end}finally{
+        app.prologo=false;app.audio.sleep?.(document.hidden);app.clearInput?.();if(app.input)app.input.pressed=Array(17).fill(true)
+        app.invalidate()
+      }
+      return
+    }
     if(name==='credits')import('./licenze.js').then(m=>{this.licences=m.licences();if(this.page==='credits')this.build()}).catch(()=>{})
     if(name==='raceNow'){app.startCourse(-1,'race');return}
     if(name==='driveNow'){app.restart(0,'drive');return}
@@ -669,7 +700,7 @@ export class Menu {
     }
     if(name==='trialNow'){app.startCourse(-1,'trial');return}
     if(name==='freeNow'){app.restart(s.course>=0?Math.floor(s.d):0,'drive');return}
-    if(name==='endTrialNow'){s.mode='drive';app.trial.start(s);s.valid=false;s.penalty=0;app.applyPrefs();this.close();return}
+    if(name==='endTrialNow'){s.mode='drive';s.sfida=null;if(s.brio)s.brio.target=null;app.trial.start(s);s.valid=false;s.penalty=0;app.applyPrefs();this.close();return}
     if(name==='restartNow'){
       if(event)app.startCourse(s.course,s.mode,s.sfida)
       else app.restart()

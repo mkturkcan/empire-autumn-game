@@ -5,7 +5,7 @@ import * as T from 'three'
 import {binary} from './asset.js'
 import {sidePoint,LENGTH,clamp,real,realHeight,terrainHeight,otherRoad,PAVE,realCover,conifer} from './route.js'
 import {common} from './light.js'
-import {alpineSurface} from './alpine.js'
+import {alpineFar} from './alpine.js'
 import {fallMosaicGLSL} from './bosco.js'
 
 export const pitch=10
@@ -136,6 +136,7 @@ export const highland=fallCanopyGLSL+realCanopyGLSL+/*glsl*/`
 uniform sampler2D groves;
 uniform vec2 terrainReach;
 uniform float odometer;
+float gRiva=0.; // how near open water the caller's point lies (lontanoLieve), 1 at the shore
 vec3 highlandColour(vec3 p,vec3 n){
   vec2 slope=${real?"p.xz*.0019":"vec2(-p.z+p.x*.362,p.y-p.x*.797)*.00186"};
   vec3 stand=texture2D(groves,slope,-.39).rgb;
@@ -155,7 +156,7 @@ vec3 highlandColour(vec3 p,vec3 n){
   // Real routes: mapped land cover (light.js coverAt). Lawns, fields and
   // shores open to cured grass, bare rock and alpine slabs to stone.
   vec4 cv=coverAt(p.xz);
-  float openLand=smoothstep(.5,.95,1.-${real?"woodCover(cv,p.y)":"cv.r"})*(1.-cv.a);
+  float openLand=smoothstep(.5,.95,1.-${real?"max(woodCover(cv,p.y),gRiva*(1.-min(1.,cv.g+cv.b+cv.a)))":"cv.r"})*(1.-cv.a); // (a cell half lake, half wood passed for open land: cured grass, a pale beach round every mountain lake)
   meadow=max(meadow,openLand);
   // (the map says water, yet here is land: the bank of a lake. Earth and needles; as cured grass a pale beach shone round every mountain lake)
   float secca=1.-smoothstep(.03,.22,cv.r+cv.g+cv.b+cv.a);
@@ -220,7 +221,8 @@ vec3 highlandColour(vec3 p,vec3 n){
     vec4 drift=textureLod(fields,p.xz*.0011+vec2(clock*.00021,0.),3.5),torn=textureLod(fields,p.xz*.0034+vec2(clock*.0005,.31),3.);
     float base=150.+130.*drift.g;
     float band=exp(-sq((p.y-base)/(44.+34.*drift.b)))*smoothstep(.25,.8,drift.r*.75+.32*torn.g);
-    lit=mix(lit,mist*.9,rainCloud*.7*band);`:`// Rain: torn stratus hangs on the wooded slopes in drifting bands.
+    // (only where the crowns are lost in the slope: nearer the trees stand clear before it, and the far bank of Chapel Pond lay under them like snow)
+    lit=mix(lit,mist*.9,rainCloud*.7*band*smoothstep(900.,2200.,length(p-cameraPosition)));`:`// Rain: torn stratus hangs on the wooded slopes in drifting bands.
     vec4 drift=texture2D(fields,p.xz*.0011+vec2(clock*.00021,0.));
     float base=150.+130.*drift.g;
     float band=exp(-sq((p.y-base)/(38.+30.*drift.b)))*smoothstep(.35,.7,drift.r+.25*field.a);
@@ -248,7 +250,7 @@ const vertex=/*glsl*/`
     gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(p-cameraPosition),1.);
   }
 `
-const fragment=common+alpineSurface+/*glsl*/`
+const fragment=common+alpineFar+/*glsl*/`
   uniform sampler2D schist;
   varying vec3 P,N;
   varying float station;

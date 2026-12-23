@@ -2,7 +2,8 @@
 // road. officina.js says what there is, allestimento.js puts it on the car, the
 // parts of the page come from pezzi.js. Here is what happens between them: try,
 // see, undo, compare, buy, share, and a camera that walks to what changes.
-import {lineup} from './motor.js'
+import {lineup,rimessa,inFila} from './motor.js'
+import {parata,posa,scheda,css as parataCss} from './parata.js'
 import {tabs,adjust,slider,swatches,tile,meter,hints,topBar,row} from './pezzi.js'
 import {icon} from './icons.js'
 import {OrbitGesture} from './orbit.js'
@@ -16,8 +17,11 @@ import {chart,allPaints,paintName,finishes,splits,designs,numberStyles,wheels,ri
 import {consegna,archivio,misure} from './allestimento.js'
 import {ruota,pannello} from './officina-figure.js'
 import {fianco} from './fianco.js'
+import {riposo} from './invito.js'
 
 const {sin,cos,tan,atan,exp,max,min,abs,hypot,round,PI}=Math
+// More cars than the first six stand in a line-up below the picture (parata.js).
+const parade=()=>rimessa.length>6
 const clamp=(v,a,b)=>min(b,max(a,v)),now=()=>performance.now()/1e3
 const sections=['Cars','Paint','Design','Wheels','Body','Cabin','Setup','Orders']
 // Where the camera stands for a part: azimuth (0 behind the car, PI ahead of it),
@@ -33,6 +37,9 @@ const stands={
   glass:[1.98,.16,5.4,m=>[-m.w*.8,m.w*.8,m.y-.12,m.h,-1.3,1.35]],seat:[1.62,.20,3.6,m=>[-m.w,.2,m.y-.3,m.h,-.85,.85]],
   plate:[.24,.10,3.6,m=>[-.62,.62,.18,m.y+.06,m.t-.3,m.t]],
 }
+// Longer than the road is wide (bus, plow truck): seen along the road, from well ahead of the nose or behind the tail.
+// (far enough to the side that the truck is not hidden behind its own blade)
+const lunghi={whole:[2.76,.12],rear:[.28,.15],side:[2.7,.05],roof:[2.84,.34],glass:[2.72,.1],nose:[2.72,.08],tail:[.36,.15]}
 const eyes={paint:'whole',fin:'whole',flake:'glass',pearl:'whole',flip:'whole',second:'roof',split:'roof',design:'side',a:'side',b:'side',num:'side',numStyle:'side',plate:'plate',
   wheel:'wheel',rim:'wheel',lip:'wheel',rimSheen:'wheel',caliper:'wheel',tyre:'wheel',wing:'tail',front:'nose',skirt:'sill',kit:'nose',ride:'side',tint:'glass',lamp:'nose',trim:'seat',voice:'tail',dirt:'side',parts:'roof'}
 const wire={wheel:'wheels',wing:'tail',front:'nose'}
@@ -113,12 +120,14 @@ export class OfficinaPagina{
   }
   get book(){return archivio(this.app)}
   get car(){return this.app.state.carId}
+  // The car that was chosen, also while it is still on its way.
+  get chosen(){return this.under??this.car}
   get level(){return this.app.progress?.level??1}
   get credits(){return this.app.progress?.credits??0}
 
   open(root,{back,tab=this.tab}={}){
     this.close(true)
-    if(!document.getElementById('officinaStyle')){const e=document.createElement('style');e.id='officinaStyle';e.textContent=css;document.head.append(e)}
+    if(!document.getElementById('officinaStyle')){const e=document.createElement('style');e.id='officinaStyle';e.textContent=css+parataCss;document.head.append(e)}
     this.back=back;this.root=root;this.tab=tab
     const el=this.el=document.createElement('div');el.className='officina'
     root.append(el)
@@ -132,15 +141,19 @@ export class OfficinaPagina{
       e.stopPropagation()
       if(e.key==='Enter'||e.key==='Escape'){if(e.target.dataset.action==='code'&&e.key==='Enter')this.load(e.target.value);e.target.blur();e.preventDefault()}
     })
-    on('pointerdown',e=>{if(e.target.closest('button,input,label,.offPanel,.hints,.offBill'))return;this.touch();if(!this.gesture.start(e.pointerId,e.clientX,e.clientY))return;el.setPointerCapture(e.pointerId);el.classList.add('dragging');this.goal=null})
+    on('pointerdown',e=>{if(e.target.closest('button,input,label,.offPanel,.hints,.offBill,.parata'))return;this.touch();if(!this.gesture.start(e.pointerId,e.clientX,e.clientY))return;el.setPointerCapture(e.pointerId);el.classList.add('dragging');this.goal=null})
     on('pointermove',e=>{if(!this.gesture.points.has(e.pointerId))return;const o=this.orbit,p=o.pitch;if(this.gesture.move(o,e.pointerId,e.clientX,e.clientY)){if(o.seat)limitView(o);else o.pitch=clamp(o.pitch,.02,1.2);this.touch();this.app.invalidate()}})
     for(const t of ['pointerup','pointercancel','lostpointercapture'])on(t,e=>{if(this.gesture.end(e.pointerId))el.classList.remove('dragging')})
-    on('wheel',e=>{if(e.target.closest('.offPanel'))return;e.preventDefault();e.stopPropagation();this.touch();this.goal=null;const o=this.orbit;if(o.seat)o.fov=clamp(o.fov*exp(e.deltaY*.0006),30,66);else o.radius=clamp(o.radius*exp(e.deltaY*.0011),2.2,11);this.app.invalidate()},{passive:false})
+    // (a mouse that rests points at nothing: after every change of the page the car under it counts only when the hand moves)
+    this.resting=riposo();const point=e=>{if(e.pointerType!=='mouse'||this.gesture.points.size||this.resting(e))return;const b=e.target.closest?.('.parCar');this.tell(b?+b.dataset.action.slice(4):this.chosen)}
+    on('pointerover',point);on('pointermove',point)
+    on('wheel',e=>{const row=e.target.closest('.parata.runs');if(row&&!e.deltaX){row.scrollLeft+=e.deltaY;e.preventDefault();e.stopPropagation();return} // (cars that do not fit side by side: a wheel moves them along)
+      if(e.target.closest('.offPanel,.parata'))return;e.preventDefault();e.stopPropagation();this.touch();this.goal=null;const o=this.orbit;if(o.seat)o.fov=clamp(o.fov*exp(e.deltaY*.0006),30,66);else o.radius=clamp(o.radius*exp(e.deltaY*.0011),2.2,11);this.app.invalidate()},{passive:false})
     this.hear=e=>{
       if(e.metaKey||e.ctrlKey||e.altKey||e.target?.closest?.('input[type=text],textarea'))return
       if(this.key(e.code,e.repeat)){e.preventDefault();e.stopImmediatePropagation()}
     }
-    addEventListener('keydown',this.hear,true)
+    addEventListener('keydown',this.hear,true);addEventListener('resize',this.sized=()=>this.line())
     this.stage()
     this.touch()
     this.wear(this.order)
@@ -149,7 +162,7 @@ export class OfficinaPagina{
   }
   close(quiet=false){
     if(!this.el)return
-    removeEventListener('keydown',this.hear,true)
+    removeEventListener('keydown',this.hear,true);removeEventListener('resize',this.sized)
     this.el.remove();this.el=null
     if(this.compare||!sameOrder(this.order,this.paid()))this.wear(this.paid())
     if(this.scene){this.scene=null;this.app.applyPrefs();this.app.game.force=true}
@@ -179,7 +192,8 @@ export class OfficinaPagina{
     this.stand=stand
     if(stand==='seat')return this.sit()
     if(this.rise())at_once=true
-    const g={azimuth:s[0]*side,pitch:s[1],radius:s[2]*(this.car===4?1.2:this.car===5?1.06:1),fov:34,box:s[3](this.measures)}
+    const m=this.measures,L=m.t-m.n,way=L>6.5&&lunghi[stand],near=stand==='nose'||stand==='tail'
+    const g={azimuth:(way||s)[0]*side,pitch:(way||s)[1],radius:way?(near?2:L/2)+7.5:s[2]*(this.car===4?1.2:this.car===5?1.06:this.car>5?clamp(L/4.6,1,1.3):1),fov:34,box:s[3](m)}
     if(side<0)g.box=[-g.box[1],-g.box[0],...g.box.slice(2)]
     this.fit(g)
     // The short way round.
@@ -205,8 +219,8 @@ export class OfficinaPagina{
   get measures(){const q=misure[this.car]??misure[0],c=this.app.game.car.data;return {n:q[0],t:q[1],y:q[2],w:q[4],h:q[5]+max(0,this.app.game.car.lift||0),f:c.front,r:c.rear}}
   // The part of the screen that is free, in shares of it: beside the panel, or above it in a tall window.
   room(){
-    const r=this.el?.querySelector('.offPanel')?.getBoundingClientRect(),W=innerWidth,H=innerHeight
-    if(r?.width)this.free=r.right<W*.72?{x0:r.right/W+.012,x1:.978,y0:.13,y1:.86}:{x0:.03,x1:.97,y0:.1,y1:max(.3,r.top/H-.02)}
+    const r=this.el?.querySelector('.offPanel')?.getBoundingClientRect(),W=innerWidth,H=innerHeight,p=this.el?.querySelector('.parata')?.getBoundingClientRect()
+    if(r?.width)this.free=r.right<W*.72?{x0:r.right/W+.012,x1:.978,y0:p?.height?.09:.13,y1:p?.height?max(.4,p.top/H+.01):.86}:{x0:.03,x1:.97,y0:.1,y1:max(.3,r.top/H-.02)}
     return this.free
   }
   // Eye, target and the edges of the box as tangents, all in the car's own frame. The
@@ -255,7 +269,7 @@ export class OfficinaPagina{
   lens(cam,s,p){
     const o=this.orbit,q=this.app.game.car.quaternion,aspect=cam.aspect
     if(!this.moving)o.film=false
-    if(aspect!==this.aspect&&this.el){this.room();this.go(this.stand,true)}
+    if(aspect!==this.aspect&&this.el){this.line();this.room();this.go(this.stand,true)}
     const {eye,to,r,e}=this.view(o,this.box,s.l),F=this.free,t=min(.9,tan(o.fov*PI/360)*o.radius/r)
     cam.position.set(...eye).applyQuaternion(q).add(p)
     cam.up.set(0,1,0);cam.lookAt((this.at??=cam.position.clone()).set(...to).applyQuaternion(q).add(p))
@@ -294,9 +308,16 @@ export class OfficinaPagina{
   }
   async swap(car,order,quiet=false){
     if(!quiet)this.past.push({car:this.car,order:{...this.order}}),this.next=[]
+    for(const b of this.el?.querySelectorAll('.parCar.coming')??[])b.classList.remove('coming')
+    if(car===this.car)this.app.wunsch=car // (another one that is still on its way is not wanted any more)
+    const point=i=>{if(/^car-/.test(this.held??''))this.held='car-'+i}
+    point(car);this.under=null
     if(car!==this.car){
-      this.keep();await this.app.select(car)
-      if(this.car!==car)return // not in the middle of an event
+      this.el?.querySelector('.parCar[data-action=car-'+car+']')?.classList.add('coming')
+      this.under=car;this.resting?.again();this.tell(car)
+      this.keep();await this.app.select(car).catch(e=>console.warn('car',car,e))
+      if(this.under===car)this.under=null
+      if(this.car!==car){if(this.under==null){point(this.car);this.build()}return} // not in the middle of an event, not without its file; or another one was chosen since
       this.scene?.select(car)
       this.first={...this.book.orders[car]}
     }
@@ -324,7 +345,12 @@ export class OfficinaPagina{
     const o=this.order,[,name,num]=id.match(/^([a-zA-Z]+)(?:-(.+))?$/)??[],i=+num,cue=()=>this.app.audio.cue('tap')
     const turn=(list,k,start=0)=>{let v=o[k];const n=list.length;v=start+(v-start+way+n-start)%(n-start);if(this.set({[k]:v}))cue();this.build()}
     const pick=(k,v)=>{if(this.set({[k]:v}))cue();this.build()}
-    if(name==='tab'){this.tab=i;cue();this.go(['whole','whole','side','wheel','whole','seat','side','whole'][i]);return this.build(true)}
+    if(name==='tab'){
+      const stand=['whole','whole','side','wheel','whole','seat','side','whole'][i];this.tab=i;cue()
+      // (the line-up of the cars takes room below: first the page, then the way of the camera)
+      if(parade()){this.build(true);this.room();return this.go(stand)}
+      this.go(stand);return this.build(true)
+    }
     if(name==='back')return this.leave()
     if(name==='undo')return this.undo()
     if(name==='redo')return this.undo(this.next,this.past)
@@ -335,7 +361,7 @@ export class OfficinaPagina{
     if(name==='buy')return this.buy()
     if(name==='car'){this.app.audio.cue('confirm');return this.swap(i,null)}
     if(name==='build'){this.app.audio.cue('confirm');return this.swap(builds[i].car,{...stock(builds[i].car),...builds[i].o})}
-    if(name==='saved'){this.app.audio.cue('confirm');const s=this.book.saved[i];return s&&this.swap(s.car,s.order)}
+    if(name==='saved'){this.app.audio.cue('confirm');const s=this.book.saved[i];return s&&rimessa.includes(s.car)&&this.swap(s.car,s.order)}
     if(name==='drop'){cue();this.book.saved.splice(i,1);this.book.save();return this.build()}
     if(name==='save'){this.app.audio.cue('confirm');this.book.saved.unshift({name:paintName(o.paint)+' '+lineup[this.car].name,car:this.car,order:{...o}});this.book.saved.length=min(24,this.book.saved.length);this.book.save();return this.build()}
     if(name==='copy'){const t=encodeOrder(o,this.car);navigator.clipboard?.writeText(t).then(()=>{this.said='Copied. Paste it to a friend.';this.build()},()=>{});return this.app.audio.cue('confirm')}
@@ -356,12 +382,17 @@ export class OfficinaPagina{
     if(lists[name])return turn(this.fits(name),name)
   }
   // Trucks and estates take no tall wing.
-  fits(k){return k==='wing'?this.car>3?wings.slice(0,3):wings:k==='front'?this.car>3?fronts.slice(0,2):fronts:k==='skirt'?this.car>3?skirts.slice(0,2):skirts:({fin:finishes,split:splits,kit:kitFinishes,tint:tints,lamp:lampTypes,voice:voices})[k]}
+  get truck(){return !!lineup[this.car].truck}
+  can(...keys){const no=lineup[this.car].not;return !no||keys.some(k=>!no.includes(k))}
+  // A page on which this car leaves nothing to choose is not there.
+  shut(tab){return tab===2?!this.can('design','num','split'):tab===3?!this.can('wheel','rim','lip','caliper'):false}
+  get pages(){return sections.map((label,i)=>({id:'tab-'+i,label,i})).filter(t=>!this.shut(t.i))}
+  fits(k){return k==='wing'?this.truck?wings.slice(0,3):wings:k==='front'?this.truck?fronts.slice(0,2):fronts:k==='skirt'?this.truck?skirts.slice(0,2):skirts:({fin:finishes.filter(f=>(f.only??this.car)===this.car),split:splits,kit:kitFinishes,tint:tints,lamp:lampTypes,voice:voices})[k]}
   slide(id,v,input){
     const o=this.order
     if(/^(hue|sat|lum)$/.test(id)){
       const c=this.mix??=hsl(o.paint);c[{hue:0,sat:1,lum:2}[id]]=id==='lum'?.02+v*.9:v
-      this.set({paint:unhsl(c)},false)
+      this.set({paint:unhsl(c),...o.fin===5?{fin:1}:{}},false) // (a colour on bare steel is paint)
     }else this.set({[id]:id==='ride'?abs(v*2-1)<.06?0:v*2-1:v},eyes[id]??false)
     const out=input.parentElement.querySelector('output');if(out)out.textContent=this.told(id)
     const line=this.el.querySelector('[data-effect="'+id+'"]');if(line)line.textContent=this.effect(id)
@@ -383,9 +414,9 @@ export class OfficinaPagina{
   }
   plateLine(t=this.order.plate){return this.refused?'Albany would send this one back.':t?t.trim().length+' of 8 characters':'Empty: the plate it came with'}
   load(text){
-    const r=decodeOrder(text)
-    this.said=r?'':'That code has a mistake in it.'
-    if(r)this.swap(r.car,r.order);else this.build()
+    const r=decodeOrder(text),here=!!r&&rimessa.includes(r.car)
+    this.said=here?'':r?'That car is not in this garage.':'That code has a mistake in it.'
+    if(here)this.swap(r.car,r.order);else this.build()
   }
 
   // --- the page ------------------------------------------------------------------------
@@ -395,11 +426,21 @@ export class OfficinaPagina{
     return l?{locked:true,price:l.level?'Level '+l.level:coins(l.cost)}:this.level>1&&itemOf(k,v)?.level===this.level?{badge:'New'}:{}
   }
   cars(){
+    // (above the line-up: what the chosen one is and can do, and how it can be had ready-made)
+    if(parade()){const made=builds.map((b,i)=>b.car===this.car?this.made(b,i):'').join('');return scheda(this.car,this.app.prefs.imperial,this.app.prefs.weather===4)+(made?'<div class="offMade">'+kick('Ready-made','Take one as it is, or start from it')+'<div class="offGrid two">'+made+'</div></div>':'')}
     return '<div class="offGrid two">'+lineup.slice(0,6).map((c,i)=>{const o=i===this.car?this.order:this.book.orders[i];return tile({id:'car-'+i,title:c.name,line:c.type,pic:fianco(i,o),on:i===this.car})}).join('')+'</div>'+
-      kick('Ready-made','Take one as it is, or start from it')+'<div class="offGrid two">'+builds.map((b,i)=>{
-        const o={...stock(b.car),...b.o},lack=this.lacking(o),level=max(0,...lack.map(l=>l.level)),cost=lack.reduce((s,l)=>s+l.cost,0)
-        return tile({id:'build-'+i,title:b.name,line:b.note,pic:fianco(b.car,o),on:b.car===this.car&&sameOrder(cleanOrder(o,b.car),this.order),...(lack.length?{locked:true,price:level?'Level '+level:coins(cost)}:{})})
-      }).join('')+'</div>'
+      kick('Ready-made','Take one as it is, or start from it')+'<div class="offGrid two">'+builds.map((b,i)=>rimessa.includes(b.car)?this.made(b,i):'').join('')+'</div>'
+  }
+  made(b,i){
+    const o={...stock(b.car),...b.o},lack=this.lacking(o),level=max(0,...lack.map(l=>l.level)),cost=lack.reduce((s,l)=>s+l.cost,0)
+    return tile({id:'build-'+i,title:b.name,line:b.note,pic:fianco(b.car,o),on:b.car===this.car&&sameOrder(cleanOrder(o,b.car),this.order),...(lack.length?{locked:true,price:level?'Level '+level:coins(cost)}:{})})
+  }
+  // The car under the pointer or the mark in words, before it is fetched: name, year, type, power, weight, speed.
+  tell(i){
+    const n=this.el?.querySelector('.offName'),f=this.el?.querySelector('.parFacts');if(!n||!f||this.spoken===i)return
+    this.spoken=i;n.innerHTML=this.title(i);f.outerHTML=scheda(i,this.app.prefs.imperial,this.app.prefs.weather===4);n.parentElement.classList.toggle('other',i!==this.car)
+    // Who rests on a car will probably want it: its model is fetched now, not after the click.
+    clearTimeout(this.soon);if(i!==this.car)this.soon=setTimeout(()=>{const g=this.app.game;g.model?.(i)?.catch(()=>{});g.lieve?.(i)?.catch(()=>{})},140)
   }
   dye(list,value,prefix){return swatches(list,list.findIndex(([,h])=>h===value),prefix).replace(/style="--color:null"/g,'style="--color:#59625d"')}
   paint(){
@@ -415,28 +456,28 @@ export class OfficinaPagina{
   }
   design(){
     const o=this.order,d=designs.find(d=>d.id===o.design)
-    return '<div class="offGrid pics">'+designs.map(x=>tile({id:'design-'+x.id,title:x.name,pic:pannello(x.id,o.paint,o.a,o.b),on:x.id===o.design,...this.tag('design',x.id)})).join('')+'</div>'+
+    return (this.can('design')?'<div class="offGrid pics">'+designs.map(x=>tile({id:'design-'+x.id,title:x.name,pic:pannello(x.id,o.paint,o.a,o.b),on:x.id===o.design,...this.tag('design',x.id)})).join('')+'</div>':'')+
       (d.use?kick('First color')+this.dye(palette,o.a,'a-'):'')+(d.use>1?kick('Second color')+this.dye(palette,o.b,'b-'):'')+
-      '<div class="rows">'+adjust('split','Two-tone',splits[o.split].name)+'</div>'+(o.split?this.dye(palette,o.second,'second-'):'')+
-      '<div class="rows">'+adjust('numStyle','Start number',numberStyles[o.numStyle].name)+(o.numStyle?adjust('num','Number',o.num<0?23:o.num):'')+'</div>'
+      (this.can('split')?'<div class="rows">'+adjust('split','Two-tone',splits[o.split].name)+'</div>':'')+(o.split&&this.can('split')?this.dye(palette,o.second,'second-'):'')+
+      (this.can('num')?'<div class="rows">'+adjust('numStyle','Start number',numberStyles[o.numStyle].name)+(o.numStyle?adjust('num','Number',o.num<0?23:o.num):'')+'</div>':'')
   }
   wheels(){
     const o=this.order
-    return '<div class="offGrid pics">'+wheels.map(w=>tile({id:'wheel-'+w.id,title:w.name,line:w.note??'As it left the factory',pic:ruota(w.id,o.rim,o.lip,o.caliper??undefined),on:w.id===o.wheel,...this.tag('wheel',w.id)})).join('')+'</div>'+
-      kick('Rim')+this.dye(rimColours,o.rim,'rim-')+(o.wheel?kick('Lip')+this.dye(lips,o.lip,'lip-'):'')+
-      '<div class="rows">'+slider('rimSheen','Rim finish',o.rimSheen,this.told('rimSheen'))+'</div>'+kick('Brake calipers')+this.dye(caliperColours,o.caliper,'caliper-')
+    return (this.can('wheel')?'<div class="offGrid pics">'+wheels.map(w=>tile({id:'wheel-'+w.id,title:w.name,line:w.note??'As it left the factory',pic:ruota(w.id,o.rim,o.lip,o.caliper??undefined),on:w.id===o.wheel,...this.tag('wheel',w.id)})).join('')+'</div>':'')+
+      (this.can('rim')?kick('Rim')+this.dye(rimColours,o.rim,'rim-'):'')+(o.wheel&&this.can('lip')?kick('Lip')+this.dye(lips,o.lip,'lip-'):'')+
+      (this.can('rimSheen')?'<div class="rows">'+slider('rimSheen','Rim finish',o.rimSheen,this.told('rimSheen'))+'</div>':'')+(this.can('caliper')?kick('Brake calipers')+this.dye(caliperColours,o.caliper,'caliper-'):'')
   }
   body(){
-    const o=this.order,truck=this.car>3,fit=Object.entries(partsFor(this.app.game.car.data.model??this.car)).filter(e=>e[1]).map(e=>e[0])
-    return '<div class="rows">'+adjust('front','Front',fronts[o.front].name)+adjust('skirt',truck?'Running boards':'Side skirts',skirts[o.skirt].name)+adjust('wing',truck?'Roof spoiler':'Wing',wings[o.wing].name)+
-      (o.front||o.skirt||o.wing?adjust('kit','Parts in',kitFinishes[o.kit].name):'')+slider('ride','Ride height',(o.ride+1)/2,this.told('ride'))+
-      adjust('tint','Glass',tints[o.tint].name)+adjust('lamp','Headlights',lampTypes[o.lamp].name)+'</div>'+
+    const o=this.order,truck=this.truck,can=k=>this.can(k),fit=Object.entries(partsFor(this.app.game.car.data.model??this.car)).filter(e=>e[1]).map(e=>e[0])
+    return '<div class="rows">'+(can('front')?adjust('front','Front',fronts[o.front].name):'')+(can('skirt')?adjust('skirt',truck?'Running boards':'Side skirts',skirts[o.skirt].name):'')+(can('wing')?adjust('wing',truck?'Roof spoiler':'Wing',wings[o.wing].name):'')+
+      ((o.front||o.skirt||o.wing)&&can('kit')?adjust('kit','Parts in',kitFinishes[o.kit].name):'')+(can('ride')?slider('ride','Ride height',(o.ride+1)/2,this.told('ride')):'')+
+      adjust('tint','Glass',tints[o.tint].name)+(can('lamp')?adjust('lamp','Headlights',lampTypes[o.lamp].name):'')+'</div>'+
       kick('To carry')+'<div class="offGrid">'+extras.map((e,i)=>!fit||fit.includes(e.id)?tile({id:'part-'+i,title:e.name,on:!!(o.parts>>i&1),...(lockOf('part',e,this.app.progress,this.book.owned)?{locked:true,price:'Level '+e.level}:{})}):'').join('')+'</div>'+
       kick('License plate','New York allows eight characters')+'<div class="offText"><input type="text" data-action="plate" maxlength="8" spellcheck="false" autocomplete="off" aria-label="License plate" placeholder="EMPIRE" value="'+esc(o.plate)+'"><p class="offNote offPlateNote'+(this.refused?' bad':'')+'">'+this.plateLine()+'</p></div>'
   }
   cabin(){
     const o=this.order
-    return kick('Leather and stitching')+this.dye(trims,o.trim,'trim-')+'<p class="offNote">'+(trims.find(t=>t[1]===o.trim)?.[0]??'Factory')+'</p><div class="rows">'+adjust('voice','Exhaust',voices[o.voice].name)+'</div><p class="offNote">'+['As the factory tuned it.','Leaves the neighbors asleep.','Speaks up from four thousand.','Nobody on this road will miss you.'][o.voice]+'</p>'
+    return kick('Leather and stitching')+this.dye(trims,o.trim,'trim-')+'<p class="offNote">'+(trims.find(t=>t[1]===o.trim)?.[0]??'Factory')+'</p>'+(this.can('voice')?'<div class="rows">'+adjust('voice','Exhaust',voices[o.voice].name)+'</div><p class="offNote">'+['As the factory tuned it.','Leaves the neighbors asleep.','Speaks up from four thousand.','Nobody on this road will miss you.'][o.voice]+'</p>':'')
   }
   // One line a slider: what it does to the way the car drives (tuneOf, chassis.js).
   effect(id){
@@ -455,7 +496,7 @@ export class OfficinaPagina{
     return '<div class="rows">'+row('save','Keep this car','save')+row('random','Surprise me','slalom')+row('stock','Back to factory','restart')+'</div>'+
       kick('Share code','Everything on this car in one line')+'<input type="text" class="offCode" readonly value="'+code+'" aria-label="Share code" onfocus="this.select()"><div class="rows">'+row('copy','Copy the code','duoCopy')+'</div>'+
       kick('Have a code?')+'<input type="text" class="offCode" data-action="code" maxlength="120" spellcheck="false" autocomplete="off" placeholder="Paste it and press Enter" aria-label="Load a code">'+(this.said?'<p class="offNote">'+this.said+'</p>':'')+
-      (list.length?kick('Kept cars',list.length+' of 24')+'<div class="offGrid two">'+list.map((s,i)=>tile({id:'saved-'+i,title:esc(s.name),line:lineup[s.car]?.name,pic:fianco(s.car,s.order)})).join('')+'</div>':'')
+      (list.length?kick('Kept cars',list.length+' of 24')+'<div class="offGrid two">'+list.map((s,i)=>rimessa.includes(s.car)?tile({id:'saved-'+i,title:esc(s.name),line:lineup[s.car].name,pic:fianco(s.car,s.order)}):'').join('')+'</div>':'')
   }
   meters(){
     const line=o=>{const t=tuneOf(o,this.car);return [(t.power-.82)/.36,(t.grip*t.dry-.84)/.3,(t.grip*t.wet-.84)/.3,(t.grip*t.snow-.6)/.82]}
@@ -471,41 +512,49 @@ export class OfficinaPagina{
     return '<div class="offBill">'+(here.length?'<p>'+names(here)+'. Level '+level+': '+(level<3?'drive a sprint or two':level<6?'win races and medals':'win races, medals and the tour')+'.</p>':'')+
       (open.length?'<p>'+names(open)+'</p>'+(short>0?'<p>'+short.toLocaleString('en-US')+' credits short. Every sprint pays.</p>':'<button class="row go" data-action="buy"><span>Fit</span><span class="end">'+coins(cost)+'</span></button>'):'')+'</div>'
   }
-  title(){
-    const o=this.order,c=lineup[this.car],d=designs.find(d=>d.id===o.design)
-    return '<div class="kicker">'+(c.make??'Thorne')+' &nbsp;·&nbsp; '+c.year+'</div><h1>'+c.name+'</h1><p><i style="--color:'+o.paint+'"></i>'+paintName(o.paint)+' &nbsp;·&nbsp; '+finishes[o.fin].name+(d.id?' &nbsp;·&nbsp; '+d.name:'')+'</p>'
+  title(i=this.car){
+    const o=this.order,c=lineup[i],d=designs.find(d=>d.id===o.design),head='<div class="kicker">'+(c.make??'Thorne')+' &nbsp;·&nbsp; '+c.year+'</div><h1>'+c.name+'</h1>'
+    if(!this.tab&&parade())return head+'<p>'+c.type+'</p>'
+    return head+'<p><i style="--color:'+o.paint+'"></i>'+paintName(o.paint)+' &nbsp;·&nbsp; '+finishes[o.fin].name+(d.id?' &nbsp;·&nbsp; '+d.name:'')+'</p>'
   }
   label(){const n=this.el?.querySelector('.offName');if(n)n.innerHTML=this.title()}
   build(fresh=false){
     const el=this.el;if(!el)return
+    if(this.shut(this.tab))this.tab=0
+    const pages=this.pages,wide=!this.tab&&parade();this.spoken=this.car
+    this.resting?.again()
     const body=el.querySelector('.offBody'),top=fresh?0:body?.scrollTop??0,held=fresh?null:this.held
     const inside=[this.cars,this.paint,this.design,this.wheels,this.body,this.cabin,this.setup,this.orders][this.tab].call(this)
-    el.innerHTML='<div class="page">'+topBar(this.app)+'<div class="offMain"><section class="offPanel">'+tabs(sections.map((label,i)=>({id:'tab-'+i,label})),this.tab)+'<div class="offName">'+this.title()+'</div><div class="offBody">'+inside+'</div></section>'+
-      '<aside class="offSide">'+(this.tab===6?this.meters():'')+this.bill()+'</aside></div>'+(this.compare?'<div class="offBefore">Before</div>':'')+
+    el.innerHTML='<div class="page'+(wide?' cars':'')+'">'+topBar(this.app)+'<div class="offMain"><section class="offPanel">'+tabs(pages,pages.findIndex(t=>t.i===this.tab))+'<div class="offName">'+this.title()+'</div><div class="offBody">'+inside+'</div></section>'+
+      '<aside class="offSide">'+(this.tab===6?this.meters():'')+this.bill()+'</aside></div>'+(wide?parata(inFila,this.car,lineup.map((c,i)=>i===this.car?this.order:this.book.orders[i])):'')+(this.compare?'<div class="offBefore">Before</div>':'')+
       '<div class="foot">'+hints(['compare',this.compare?'Now':'Before','B'],['undo','Undo','Z'],['random','Surprise me','R'],['front','Walk round','C'],['back','Done','Esc'])+'</div></div>'
+    if(wide)this.line()
     if(!this.past.length)el.querySelector('[data-action=undo]')?.setAttribute('disabled','')
     el.querySelectorAll('.swatches').forEach(s=>{const f=s.firstElementChild;if(f&&/^(rim|lip|caliper|trim)-0$/.test(f.dataset.action))f.classList.add('none')})
     if(held)this.mark(held,true) // before anything is measured: no fading from white to dark
     const b=el.querySelector('.offBody');if(top)b.scrollTop=top
     this.said=''
   }
+  // The cars below in the size this window has room for; in a narrow one the row runs, and the chosen one stands in the middle.
+  line(){const n=this.el?.querySelector('.parata');if(!n)return;posa(n);if(n.classList.contains('runs')){const b=n.querySelector('.on');if(b)n.scrollLeft=b.offsetLeft+b.offsetWidth/2-n.clientWidth/2}}
   // --- keys and pad: the nearest button in the direction pressed ---------------------------
-  get spots(){return [...this.el.querySelectorAll('.offPanel .offBody [data-action],.offBill [data-action]')].filter(b=>b.tagName!=='INPUT'||b.type==='text')}
+  get spots(){return [...this.el.querySelectorAll('.offPanel .offBody [data-action],.parata [data-action],.offBill [data-action]')].filter(b=>b.tagName!=='INPUT'||b.type==='text')}
   mark(id,quiet=false){
     this.held=id
     for(const b of this.el.querySelectorAll('.selected'))b.classList.remove('selected')
     const b=this.spots.find(b=>b.dataset.action===id)
     if(!b)return
-    b.classList.add('selected');if(!quiet)b.scrollIntoView({block:'nearest'})
+    b.classList.add('selected');if(!quiet)b.scrollIntoView({block:'nearest',inline:'nearest'})
+    this.tell(b.classList.contains('parCar')?+id.slice(4):this.car)
     return b
   }
   key(code){
     if(!this.el)return false
     this.touch()
-    const letters={KeyB:'compare',KeyZ:'undo',KeyY:'redo',KeyR:'random',KeyX:'random',KeyC:'front',Escape:'back',Backspace:'back'}
+    const letters={KeyB:'compare',KeyP:'compare',KeyZ:'undo',KeyV:'undo',KeyY:'redo',KeyR:'random',KeyX:'random',KeyC:'front',Escape:'back',Backspace:'back'}
     if(letters[code]){this.act(letters[code]);return true}
-    if(code==='KeyQ'||code==='KeyE'||code==='PageUp'||code==='PageDown'||code==='Tab'){const n=sections.length;this.held=null;this.act('tab-'+(this.tab+(code==='KeyQ'||code==='PageUp'?n-1:1))%n);return true}
-    if(/^Digit[1-8]$/.test(code)){this.held=null;this.act('tab-'+(+code[5]-1));return true}
+    if(code==='KeyQ'||code==='KeyE'||code==='PageUp'||code==='PageDown'||code==='Tab'){const l=this.pages,n=l.length;this.held=null;this.act(l[(l.findIndex(t=>t.i===this.tab)+(code==='KeyQ'||code==='PageUp'?n-1:1))%n].id);return true}
+    if(/^Digit[1-8]$/.test(code)){const t=this.pages[+code[5]-1];if(t){this.held=null;this.act(t.id)}return true}
     const now_=this.spots.find(b=>b.dataset.action===this.held&&b.classList.contains('selected'))
     if(code==='Enter'||code==='Space'){if(now_){if(now_.type==='text')now_.focus();else this.act(now_.dataset.action)}else this.step1();return true}
     const [dx,dy]={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],KeyA:[-1,0],KeyD:[1,0],KeyW:[0,-1],KeyS:[0,1]}[code]??[0,0]
@@ -514,7 +563,8 @@ export class OfficinaPagina{
     if(dx&&now_.classList.contains('choice')){this.act(now_.dataset.action,dx);return true}
     if(dx&&now_.classList.contains('slide')){const r=now_.querySelector('input');r.value=clamp(+r.value+dx*5,0,100);this.slide(r.dataset.action,+r.value/100,r);return true}
     const box=now_.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;let best=null,low=1e9
-    for(const b of this.spots){
+    if(dx&&now_.classList.contains('parCar')){const l=[...this.el.querySelectorAll('.parCar')];best=l[l.indexOf(now_)+dx]} // along the whole line, from one row into the next
+    else for(const b of this.spots){
       if(b===now_)continue
       const q=b.getBoundingClientRect(),u=q.left+q.width/2-x,v=q.top+q.height/2-y,ahead=dx?dx*u:dy*v,off=dx?abs(v):max(0,abs(u)-(q.width+box.width)/2+4)
       if(ahead<4||dx&&off>q.height*.7)continue
@@ -523,5 +573,5 @@ export class OfficinaPagina{
     if(best){this.app.audio.cue('tap');this.mark(best.dataset.action);if(/swatch/.test(best.className))this.act(best.dataset.action)}
     return true
   }
-  step1(){const on=this.el.querySelector('.offBody .on')??this.spots[0];if(on)this.mark(on.dataset.action)}
+  step1(){const on=this.el.querySelector('.parata .on')??this.el.querySelector('.offBody .on')??this.spots[0];if(on)this.mark(on.dataset.action)}
 }

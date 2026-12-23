@@ -2,18 +2,21 @@ import * as T from 'three'
 import {measure} from './impronta.js'
 import {basse,coda} from './coda.js'
 import {liveryShader,officinaShader,emptyOrder,emptyPlate} from './livery.js'
+import {gommaGLSL} from './pneumatici.js'
 import {rollingFragment} from './rolling.js'
 import {glazing} from './glazing.js'
 import {lettering,letters} from './targhe.js'
 import {real} from './route.js'
-import {modelOf} from './fleet.js'
-import {fugheGLSL,fugheOf} from './fughe.js'
+import {modelOf,testa} from './fleet.js'
+import {fugheGLSL,confini,disegnate} from './fughe.js'
 import {abitacoloGLSL} from './abitacolo.js'
 import {vista,specchioGLSL} from './specchio.js'
 import {luceGLSL,autoGLSL} from './neve.js'
 import {personaGLSL} from './persona.js'
-import {lite} from './leggero.js'
+import {lite,rich} from './leggero.js'
+import {vestiti} from './veli.js'
 import {palpebre} from './palpebre.js'
+import {materiaGLSL,laccaGLSL,lampiGLSL} from './materia.js'
 
 // The cars of the real roads. The body is metallic lacquer: pigment and
 // aluminium flake under a clear coat that mirrors the actual surroundings,
@@ -70,15 +73,19 @@ const cambi=[
 const cabin=cambi.reduce((s,[a,b])=>s.replace(a,()=>b),glazing.replace(/\r/g,''))
 for(const [a] of cambi)if(!glazing.replace(/\r/g,'').includes(a))console.warn('vernice: glazing.js has changed',a.slice(0,50))
 export function dressLamps(data){
-  const g=data.body,{position,finish}=g.attributes
+  const g=data.body
   if(g.attributes.faro)return data
+  const primo=rich?targhette(g,data):0,{position,finish}=g.attributes // (it makes new lists: read them after it)
   if(modelOf(data.model??data.id).file==='2')data.palpebre=palpebre(g)
   if(modelOf(data.model??data.id).file==='0')togliFili(g)
-  if(/^(summit|crossover|trooper)$/.test(modelOf(data.model??data.id).file))tergi(g)
+  if(/^(crossover|trooper)$/.test(modelOf(data.model??data.id).file))tergi(g)
   const bassa=basse[modelOf(data.model??data.id).file];if(bassa)coda(g,data,bassa)
   const p=position.array,f=finish.array,n=position.count,idx=g.index.array
   const out=new Int8Array(4*n)
   for(let i=0;i<n;i++)out[4*i+3]=127
+  // The two spare bytes of every corner (motor.js): how old and how dirty it is, 0 to 127; inside a lamp (55 to 57) which way the clear cover over it looks.
+  const u=g.usura
+  if(u?.length===2*n)for(let i=0;i<n;i++)if(!LAMP.has(f[2*i])){out[4*i]=u[2*i];out[4*i+1]=u[2*i+1]}
   const parent=new Int32Array(n)
   for(let i=0;i<n;i++)parent[i]=i
   const find=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i}
@@ -137,12 +144,48 @@ export function dressLamps(data){
     }
   }
   g.setAttribute('faro',new T.BufferAttribute(out,4,true))
+  if(rich)segna(g,primo)
   data.faroBox=new T.Vector4(box[0],box[1],(box[2]+box[3])/2,(box[3]-box[2])/2)
-  data.specchi=mirrorGlass(g)
+  data.specchi=mirrorGlass(g,...data.mirrorsAt?[data.mirrorsAt[0]-.05,data.mirrorsAt[1]+.05]:[-1.4,.1]) // (mirrorsAt: bus and plow, fleet.js)
   data.lunotto=rearGlass(g)
   data.pianta=measure(g)
   data.assi=new T.Vector4(data.offset,-data.front,-data.rear,data.radius??0) // w: radius of the tyres (impronta.js)
   return data
+}
+// The plate was painted on whatever lies there, holder, bumper or tailgate, by a long piece of text in the paint of everything. A strong Mac (veli.js) has a small
+// sheet for it, a millimetre and a half before the old one, which all around it is black enamel. Before anything else that is measured here: others keep a
+// hold of these lists (palpebre.js). Returns the number of the first new corner.
+function targhette(g,data){
+  const M=g.attributes.finish.array,P=g.attributes.position.array,Q=g.attributes.normal,n=M.length/2,antica=/^[0-5]$/.test(modelOf(data.model??data.id).file)
+  const list=[data.plates?.rear,data.plates?.front].map((r,i)=>r?.z>.01?[r,i?-1:1]:null).filter(Boolean)
+  if(antica)for(let i=0;i<n;i++){
+    const m=M[2*i];if(m!==3&&m!==4&&m!==11&&m!==12&&m!==13)continue
+    for(const [r,s] of list){
+      const x=Math.abs(P[3*i]),y=Math.abs(P[3*i+1]-r.x),d=s*(r.y-P[3*i+2])
+      if(x<r.z+.006&&y<r.w+.006&&d<.03&&d>-.035){M[2*i]=51;M[2*i+1]=235;Q.setXYZ(i,0,.12,.99*s)} // (flat: the old letters on it would still show)
+    }
+  }
+  if(!list.length)return n
+  const X=[-.1545,-.075,0,.075,.1545],Y=[-.0785,0,.0785],more=X.length*Y.length*list.length,index=[]
+  for(const [k,a] of Object.entries(g.attributes)){
+    const w=a.itemSize,A=new a.array.constructor(w*(n+more)),unit=a.normalized?a.array instanceof Int8Array?127:32767:1;A.set(a.array)
+    let i=n;for(const [r,s] of list)for(const y of Y)for(const x of X){
+      const v=k==='position'?[x,r.x+y,r.y+.0015*s]:k==='normal'?[0,0,s*unit]:k==='finish'?[11,255]:null
+      if(v)for(let j=0;j<Math.min(w,v.length);j++)A[w*i+j]=v[j];i++
+    }
+    g.setAttribute(k,new T.BufferAttribute(A,w,a.normalized))
+  }
+  if(g.usura){const u=new g.usura.constructor(2*(n+more));u.set(g.usura);g.usura=u}
+  list.forEach(([,s],t)=>{const o=n+t*X.length*Y.length;for(let j=0;j<Y.length-1;j++)for(let i=0;i<X.length-1;i++){const a=o+j*X.length+i,b=a+1,c=a+X.length,d=c+1;s>0?index.push(a,b,d,a,d,c):index.push(a,d,b,a,c,d)}})
+  const I=g.index.array,K=n+more>65535?Uint32Array:I.constructor,J=new K(I.length+index.length);J.set(I);J.set(index,I.length);g.setIndex(new T.BufferAttribute(J,1))
+  return n
+}
+// Who draws what there: the third number of `faro` is negative on glass, on lamps and on plates, and above zero on all the rest of a body; meshes that know nothing
+// of this have a zero. The fourth is zero on the new plates only, first: number of their first corner.
+const VETRATA=new Set([1,7,8,9,10,12,13,45,52,55,56,57])
+function segna(g,first){
+  const F=g.attributes.faro.array,M=g.attributes.finish.array
+  for(let i=0;i<M.length/2;i++){F[4*i+2]=i>=first||VETRATA.has(M[2*i])?-Math.max(1,Math.abs(F[4*i+2])):1;if(i>=first)F[4*i+3]=0;else if(!F[4*i+3])F[4*i+3]=1}
 }
 // The heater of the Corsa's rear window lies on the glass as strips two millimetres wide: from the chase camera less than a pixel, and so a row
 // of dashes. They leave the mesh and come back in the glass, each by the share of the pixel it covers (serpentina, below).
@@ -185,11 +228,11 @@ function tergi({attributes:{position,finish,normal},index}){
 }
 // Where the glass of the right door mirror sits: centre x, y, half width, half
 // height. The old packets give it chrome, the coach-built bodies window glass.
-function mirrorGlass({attributes:{position,finish,normal}}){
+function mirrorGlass({attributes:{position,finish,normal}},from,to){
   const p=position.array,f=finish.array,b=[9,-9,9,-9]
   for(let i=0;i<position.count;i++){
     const m=f[2*i],x=p[3*i],y=p[3*i+1],z=p[3*i+2]
-    if(m!==1&&m!==5||x<.84||y<.8||z<-1.4||z>.1||Math.abs(normal.getZ(i))<.8)continue
+    if(m!==1&&m!==5||x<.84||y<.8||z<from||z>to||Math.abs(normal.getZ(i))<.8)continue
     b[0]=Math.min(b[0],x);b[1]=Math.max(b[1],x);b[2]=Math.min(b[2],y);b[3]=Math.max(b[3],y)
   }
   const w=(b[1]-b[0])/2,h=(b[3]-b[2])/2
@@ -220,34 +263,65 @@ function rearGlass({attributes:{position,finish,normal}}){
 export const livree={bare:false,ready:true,list:new Set(),wait:new Set(), // (list: who wears one. wait: who will, as soon as its program is there, poi.js)
   open(){this.ready=true;const cars=[...this.wait];this.wait.clear();for(const c of cars)livrea(c)},
   // Refused after all (guardia.js): plain paint for all of them, or the car would have no body
-  off(){this.bare=true;for(const m of this.list){delete m.defines.LIVREA;m.needsUpdate=true}this.list.clear()}}
+  off(){this.bare=true;for(const m of this.list){delete m.defines.LIVREA;m.needsUpdate=true}this.list.clear();for(const c of this.cars)vestiti(c,false);this.cars.clear()},
+  cars:new Set()} // (cars: strong Macs, where the drawing has a mesh of its own, veli.js)
 export function livrea(car){
-  const p=car.params,m=car.material,d=p?.disegno?.value
-  if(livree.bare||!lite||!m?.defines||m.defines.LIVREA||!(p.coachFinish?.value.x>.5||p.paintTwo?.value.w>.5||d&&(d[0].x>.5||d[0].y>-.5)))return
+  const p=car.params,m=car.material,d=p?.disegno?.value,on=p?.coachFinish?.value.x>.5||p?.paintTwo?.value.w>.5||d&&(d[0].x>.5||d[0].y>-.5)
+  if(car.vele){
+    const any=!!on||p.plateInfo.value.y>.5 // (the stripe and the letters of the State Police are a drawing too)
+    if(any&&!livree.bare&&!livree.ready)livree.wait.add(car);else livree.wait.delete(car)
+    const now=any&&!livree.bare&&livree.ready
+    if(now!==p.vestito.value>0){vestiti(car,now);now?livree.cars.add(car):livree.cars.delete(car)}
+    return
+  }
+  if(livree.bare||!lite||!m?.defines||m.defines.LIVREA||!on)return
   if(!livree.ready){livree.wait.add(car);return}
   m.defines.LIVREA=1;m.needsUpdate=true;livree.list.add(m)
 }
+// FERMO: the place of a corner on the sound car, which is what every question below is about. (The dents used to be asked: a hit from behind hid one corner of
+// a triangle and not its neighbour, and since hidden corners went to the middle of the picture, a thread ran from that car to the one in the middle, the
+// player's.) NASCOSTO: hidden corners all go to one point inside the car, so that nothing is left of a hidden triangle, and nothing long of any other.
+// The air between car and eye only adds and takes (aerial() in light.js): two numbers say it all, and over the length of a car they hardly change. So a strong Mac
+// reckons them at the corners of the body. That takes five thousand letters out of every program of the paint, and Apple's compiler gives up on long ones.
+export const ariaDi=lib=>rich&&lib?lib.replaceAll('gl_FragCoord','vec4(.5,.5,0.,.02)')+'\n#define ARIA 1\nvarying vec3 vAir,vVia;\n':''
 export const coachVertex=source=>source
-  .replace('attribute vec2 finish;','attribute vec2 finish;\nattribute vec4 faro;\nvarying vec4 vFaro;\nuniform vec4 wheelFinish;')
+  .replace('attribute vec2 finish;',`attribute vec2 finish;\nattribute vec4 faro;\nvarying vec4 vFaro;\nuniform vec4 wheelFinish;${rich?'\nuniform float vestito;':''}
+#ifndef FERMO
+#define FERMO position
+#endif
+#define NASCOSTO projectionMatrix*(modelViewMatrix*vec4(0.,.55,1.4,1.))
+float fuori=0.;`)
   .replace('vLocal=position;','vLocal=position;vFaro=faro;')
   // The packets carry the cast script of an earlier marque on the tail band.
   // Drop it here: the packets, and the hashes other modules keep of them,
   // stay as they are.
   .replace(/(gl_Position=projectionMatrix[^;]*;)/,`$1
-  if(finish.x==11.&&wheelFinish.w<2.5&&position.z>1.6&&abs(position.x)<.32&&position.y>(wheelFinish.w<1.5?.62:.655))gl_Position=vec4(0.,0.,-2.,1.);
+  vec3 fermo=FERMO;
+  ${rich?`#if !defined(VETRI)&&!defined(LIVREA)
+  if(faro.z<0.||vestito>.5&&faro.z>0.&&(finish.x==0.||finish.x==2.||finish.x==18.))fuori=1.;
+  #endif
+  if(faro.w>0.){`:''}
+  if(finish.x==11.&&wheelFinish.w<2.5&&fermo.z>1.6&&abs(fermo.x)<.32&&fermo.y>(wheelFinish.w<1.5?.62:.655))fuori=1.;
   // The coach-built bodies carry a wide European plate on a black holder. The
   // New York plate is painted on the holder; the wide one only stuck out.
-  if((finish.x==11.||finish.x==12.)&&(wheelFinish.w>8.5||wheelFinish.w>2.5&&wheelFinish.w<5.5))gl_Position=vec4(0.,0.,-2.,1.);
+  if((finish.x==11.||finish.x==12.)&&fermo.y<1.4&&(wheelFinish.w>8.5||wheelFinish.w>2.5&&wheelFinish.w<5.5))fuori=1.;
+  ${rich?'}':''}
+  if(fuori>.5)gl_Position=NASCOSTO;
+  if(finish.x==6.&&vWheel.x>.004)gl_Position+=projectionMatrix*(modelViewMatrix*vec4(normal*(max(0.,faro.z)*.01613*smoothstep(.004,.05,vWheel.x)),0.)); // (the gaps between the blocks of a tyre close as it turns, so that its outline does not flicker: pneumatici.js)
   // The two pickups share one bed rail; the narrower body wore it like a wire
   // stretched across the tail.
-  if(finish.x==2.&&position.y>1.395&&position.z>1.2&&(wheelFinish.w==11.||wheelFinish.w==4.))
-    gl_Position+=projectionMatrix*viewMatrix*modelMatrix*vec4((wheelFinish.w==11.?-.05:-.022)*position.x,0.,0.,0.);`)
+  if(finish.x==2.&&fermo.y>1.395&&fermo.z>1.2&&(wheelFinish.w==11.||wheelFinish.w==4.))
+    gl_Position+=projectionMatrix*viewMatrix*modelMatrix*vec4((wheelFinish.w==11.?-.05:-.022)*fermo.x,0.,0.,0.);
+  #ifdef ARIA
+  vAir=aerial(vec3(0.),vWorld);vVia=aerial(vec3(1.),vWorld)-vAir;
+  #endif`)
 
 export function coachUniforms(params,data,common){
   params.targhe={value:letters()}
   Object.assign(params,riflesso)
   // 0 parked and dark, 1 lamps on demand, 2 running lights always lit.
   params.acceso={value:data.lite?1:2}
+  params.vestito={value:0} // (1: another mesh draws the painted sheet, veli.js)
   params.leaves={value:0}
   params.dusty={value:0}
   params.specchi={value:data.specchi??new T.Vector4()}
@@ -255,11 +329,12 @@ export function coachUniforms(params,data,common){
   // The gaps between the panels; the full bodies have them cut into the sheet
   // and need only the last entry, the place of the seats.
   // An order from the garage (Motor.setOrder); -1 and 0 leave the car as it is.
-  params.paintTwo={value:new T.Vector4(0,0,0,0)};params.paintMix={value:new T.Vector4(-1,0,-1,0)};params.paintFlip={value:new T.Vector3()}
+  params.paintTwo={value:new T.Vector4(0,0,0,0)};params.paintMix={value:new T.Vector4(modelOf(data.model??data.id).flake??-1,0,modelOf(data.model??data.id).sheen??-1,0)};params.paintFlip={value:new T.Vector3()}
   params.disegno={value:emptyOrder().map(v=>new T.Vector4(...v))};params.targa={value:emptyPlate().map(v=>new T.Vector4(...v))}
-  params.wheelRGB={value:new T.Vector4(0,0,0,-1)};params.caliperRGB={value:new T.Vector4()}
-  params.glassTint={value:new T.Vector4(-1,-1,-1,0)};params.sporco={value:0};params.strada={value:data.lite?.6:0}
-  params.fughe={value:fugheOf(modelOf(data.model??data.id).file).map((v,i)=>new T.Vector4(...data.via||i===7||i===2||i===3?v:[0,0,0,0]))}
+  params.wheelRGB={value:new T.Vector4(0,0,0,-1)};params.caliperRGB={value:new T.Vector4(0,0,0,0)}
+  params.lacca={value:new T.Vector4()};params.glassTint={value:new T.Vector4(-1,-1,-1,0)};params.sporco={value:0};params.strada={value:data.lite?.6:0}
+  params.fughe={value:(data.via?disegnate:confini)(modelOf(data.model??data.id).file).map((v,i)=>new T.Vector4(...data.via||i===7||i===2||i===3?v:[0,0,0,0]))}
+  params.chiguida={value:new T.Vector4(...testa(data.model??data.id,confini(modelOf(data.model??data.id).file)[7],data.lite))}
   if(!data.lite){
     // Until the car has a map of its own, any comparison texture will do: an
     // empty one is no depth texture and the driver drops the whole draw.
@@ -280,7 +355,7 @@ export const cofano=/*glsl*/`
     if(misura<.5)return R;
     vec3 a=abs(R);
     int k=a.x>max(a.y,a.z)?(R.x>0.?0:1):a.y>a.z?(R.y>0.?2:3):(R.z>0.?4:5);
-    return R+(playerPos+roadUp*1.224-probeAt[k])*.025641*sqrt(sqrt(max(textureLod(probe,R,log2(float(textureSize(probe,0).x))-4.).a,0.)));
+    return R+(playerPos+roadUp*1.224-probeAt[k])*.035714*sqrt(sqrt(max(textureLod(probe,R,log2(float(textureSize(probe,0).x))-4.).a,0.)));
   }
   #endif
   float lobo(float nh,float nv,float nl,float a){
@@ -294,7 +369,7 @@ export const cofano=/*glsl*/`
     int face=a.x>max(a.y,a.z)?(R.x>0.?0:1):a.y>a.z?(R.y>0.?2:3):(R.z>0.?4:5);
     vec3 from=P-probeAt[face];
     #ifdef RICCO
-    if(misura>.5)wall=.025641*sqrt(sqrt(max(textureLod(probe,R,top-3.).a,0.))); // (presso() of specchio.js: how far away it is)
+    if(misura>.5)wall=.035714*sqrt(sqrt(max(textureLod(probe,R,top-3.).a,0.))); // (presso() of specchio.js: how far away it is)
     from*=min(1.,16./max(length(from),.01))*max(max(0.,-climb)/max(.05,dot(P-playerPos,roadUp)),wall);
     #else
     from*=min(1.,5./max(length(from),.01))*max(max(0.,-climb)/max(.05,dot(P-playerPos,roadUp)),wall);
@@ -305,10 +380,11 @@ export const cofano=/*glsl*/`
     #else
     vec3 soft=min(textureLod(probe,normalize(mix(N,R,.72)),top-2.6).rgb,vec3(9.));
     #endif
-    float mica=mix(.88,.22,smoothstep(.2,.62,max(paint.r,max(paint.g,paint.b)))),e=1.-nv,F=.04+.96*e*e*e*e*e;
+    // (The flakes of a dark colour take little from a gray sky, all from the sun: with the whole of both a dark green bonnet looked like mint in snow.)
+    float chiaro=smoothstep(.2,.62,max(paint.r,max(paint.g,paint.b))),mica=mix(.88,.22,chiaro),e=1.-nv,F=.04+.96*e*e*e*e*e;
     vec3 beam=keyLight*(shade*3.14159265*(1.-rainCloud))*nl;
     vec3 coat=paint*mix(1.,.46,mica)*(ambientLight(N,P)*open+keyLight*nl*shade)
-      +(pow(paint,vec3(.76))*1.2+.012)*mica*mix(1.12,.5,e*e)*(soft*open*1.05+beam*.42*lobo(nh,nv,nl,.38));
+      +(pow(paint,vec3(.76))*1.2+.012)*mica*mix(1.12,.5,e*e)*(soft*open*mix(.22,1.05,chiaro)+beam*.42*lobo(nh,nv,nl,.38));
     // (Seen from the seat, sun and eye both graze the door: less light gets
     // through the lacquer to the flakes, and more of them lie askew.)
     float g=1.-sat(dot(V,H)),Fs=.04+.96*g*g*g*g*g;
@@ -316,6 +392,12 @@ export const cofano=/*glsl*/`
   }
 `
 
+// Behind crumpled glass, in the longest program of a strong Mac, the driver goes without ears, folds in his jacket, thumbs and belt.
+const chiSiede=['if(fine_){','if(fine_&&arto(','if(fine_&&n.z<0.){','if(panno&&fine_){'].reduce((t,a)=>{
+  const i=t.indexOf(a);if(i<0)return t
+  let j=t.indexOf('{',i),k=0;for(;j<t.length;j++)if(t[j]==='{')k++;else if(t[j]==='}'&&!--k)break
+  return t.slice(0,i)+'\n#if !defined(COACH_SKIN)||!defined(RICCO)\n'+t.slice(i,j+1)+'\n#endif\n'+t.slice(j+1)
+},personaGLSL)
 export const coachFragment=/*glsl*/`
 ${luceGLSL}${autoGLSL}${liveryShader}
 uniform vec3 paintRGB,tunnelHue;
@@ -333,6 +415,7 @@ uniform vec3 probeAt[6],roadUp;
 // has it), what a pearl turns to, calipers (w on), glass (side, rear, screen).
 uniform vec4 paintTwo,paintMix,caliperRGB,glassTint,wheelRGB;
 uniform float timedRun;
+uniform vec4 chiguida; // whoever drives: middle of the head, and what is on it (testa() in fleet.js)
 uniform vec3 paintFlip;
 uniform float sporco,strada;
 ${specchioGLSL}
@@ -347,9 +430,17 @@ uniform vec3 sillState;
 varying vec3 vLocal,vWorld,vNormal,vFace;
 varying vec2 vFinish;
 varying vec4 vFaro;
+#ifdef RICCO
+varying vec3 vAir,vVia; // (what the air adds and what it lets through, from the corners: ariaDi above. Whatever follows here and calls aerial() gets these)
+#define aerial(c,P) ((c)*vVia+vAir)
+#endif
 ${rollingFragment}
+#if defined(RICCO)&&(defined(VETRI)||defined(LIVREA)||defined(COACH_SKIN))
+// Glass, sheet with a drawing and a wreck never have a wheel among them: what each question about wheels would do for one falls away here.
+#define vWheel vec3(-1.,0.,0.)
+#endif
 uniform vec4 disegno[11]; // the order (livery.js): the cabin reads its leather too
-${personaGLSL}
+${chiSiede}
 ${cabin}
 ${lettering}
 ${fugheGLSL}
@@ -365,35 +456,21 @@ vec3 envSplit(vec3 F0,float rough,float nv){
   vec2 ab=vec2(-1.04,1.04)*a+r.zw;
   return F0*ab.x+ab.y;
 }
+// The inside of an exhaust pipe: no snow and no salt gets in there, it is black and warm.
+bool canna(int m){float x=abs(vLocal.x);return m==19||m==3&&x>.4&&x<.68&&(vLocal.z>2.1&&vLocal.y<.265||vLocal.z>2.32&&(vLocal.y<.32||vLocal.y>.395));}
 // Linear reflectance, roughness and metalness of each tagged material.
 // Metals keep their mirror colour in base.
+// (colour, roughness)
+const vec4 FINITURE[21]=vec4[21](vec4(.05,.05,.05,.5),vec4(.012,.015,.018,.03),vec4(.009,.0095,.011,.07),vec4(.02,.0205,.022,.55),vec4(.5,.51,.53,.3),vec4(.6,.612,.625,.05),vec4(.0175,.0178,.0182,.82),
+  vec4(.16,.004,.004,.08),vec4(.2,.008,.007,.1),vec4(.2,.008,.007,.1),vec4(.3,.31,.32,.12),vec4(.7,.72,.73,.4),vec4(.01,.08,.32,.4),vec4(.4,.115,.005,.12), // (13 brighter, the sun burns it to white on film)
+  vec4(.02,.021,.024,.16),vec4(.2,.21,.225,.32),vec4(.42,.012,.006,.22),vec4(.36,.35,.335,.34),vec4(.0225,.0228,.0235,.62),vec4(.008,.009,.01,.6),vec4(.13,.1,.066,.7));
 vec3 finishColor(int m,out float rough,out float metal){
-  rough=.5;metal=0.;
-  if(m==0){rough=.05;return paintRGB;}
-  if(m==1){rough=.03;return vec3(.012,.015,.018);}
-  if(m==2){rough=.07;return vec3(.009,.0095,.011);}
-  if(m==3){rough=.55;return vec3(.02,.0205,.022);}
-  if(m==4){rough=.3;metal=1.;return vec3(.5,.51,.53);}
-  if(m==5){rough=.05;metal=1.;return vec3(.6,.612,.625);}
-  if(m==6){rough=.82;return vec3(.0175,.0178,.0182);}
-  if(m==7){rough=.08;return vec3(.16,.004,.004);}
-  if(m==8||m==9){rough=.1;return vec3(.2,.008,.007);}
-  if(m==10){rough=.12;return vec3(.3,.31,.32);}
-  if(m==11){rough=.4;return vec3(.7,.72,.73);}
-  if(m==12){rough=.4;return vec3(.01,.08,.32);}
-  if(m==13){rough=.12;return vec3(.4,.115,.005);} // brighter, the sun burns it to white on film
-  if(m==14){rough=.16;return vec3(.02,.021,.024);}
-  if(m==15){
-    rough=.32;metal=1.;
-    if(vWheel.x>=0.&&coachFinish.z>.5)return pow(forgedRim(coachFinish.z),vec3(1.35));
-    return vec3(.2,.21,.225);
-  }
-  if(m==16){rough=.22;return caliperRGB.w>.5?pow(caliperRGB.rgb,vec3(2.2)):vec3(.42,.012,.006);}
-  if(m==17){rough=.34;metal=1.;return vec3(.36,.35,.335);}
-  if(m==18){rough=.62;return vec3(.0225,.0228,.0235);}
-  if(m==19){rough=.6;return vec3(.008,.009,.01);}
-  if(m==20){rough=.7;return vec3(.13,.1,.066);}
-  return vec3(.05);
+  vec4 f=FINITURE[m>0&&m<21?m:0];
+  rough=m==0?.05:f.a;metal=float(m==4||m==5||m==15||m==17);
+  #ifndef COACH_SKIN // (wheels never wear crumpled sheet)
+  if(m==15&&vWheel.x>=0.&&coachFinish.z>.5)return pow(forgedRim(coachFinish.z),vec3(1.35));
+  #endif
+  return m==0?paintRGB:m==16&&caliperRGB.w>.5?pow(caliperRGB.rgb,vec3(2.2)):f.rgb;
 }
 float cubeTop;
 vec3 dPx,dPy; // the surface from pixel to pixel, in metres
@@ -422,12 +499,12 @@ float stima(float h,vec3 R,out float giu){
 }
 // The pavement at the car's own feet lies in its shadow.
 float piedi(vec3 R,float k){
-  vec3 g=vWheel.x<0.?vLocal+(R*mat3(modelMatrix))/k:vec3(1.2,0.,1.6);
+  vec3 g=vWheel.x<0.?vLocal+(vec4(R,0.)*modelMatrix).xyz/k:vec3(1.2,0.,1.6);
   float s=mix(.14,1.,smoothstep(0.,1.05,length(max(abs(g.xz)-vec2(.62,1.8),0.))));
   #ifdef RICCO
   // Beside a wall as high as a car the ground sees half of the sky, a stride farther on nearly all of it. (Without that the yellow line
   // shone out of the hollow of a wet door as if the car were not there.)
-  s*=.5+.5*max(abs(g.x)-.93,0.)/sqrt(max(sq(max(abs(g.x)-.93,0.))+1.44*step(abs(g.z),2.4),1e-4));
+  float w=max(abs(g.x)-.93,0.);s*=mix(.5+.5*w/sqrt(w*w+1.44),1.,smoothstep(2.4,3.6,abs(g.z)));
   #endif
   return s;
 }
@@ -437,7 +514,7 @@ vec3 mondo(vec3 P,float h,vec3 R,float lod){
   #ifdef RICCO
   if(misura>.5){
     vec3 d=incontroLargo(P,R,giu,dot(R,roadUp),k),e=min(max(textureLod(probe,d,lod).rgb,vec3(0.)),vec3(9.));
-    return giu>0.&&k>.75*giu?e*piedi(R,k):e;
+    return giu>0.?e*mix(1.,piedi(R,max(k,1.e-3)),smoothstep(.55,.95,k/max(giu,1.e-4))):e;
   }
   #endif
   #ifdef LITE
@@ -472,7 +549,11 @@ vec3 nitida(vec3 P,float h,vec3 R,float blur,vec3 Rx,vec3 Ry){
   #endif
   vec3 a=abs(d),gx=dPx*k+Rx,gy=dPy*k+Ry;
   float tex=.5*exp2(cubeTop)/max(a.x,max(a.y,a.z)),big=tex*max(length(gx),length(gy));
+  #if defined(COACH_SKIN)&&defined(RICCO)
+  vec3 c=blur>0.?fuso(d,max(blur,log2(max(big,1.)))):textureGrad(probe,d,gx,gy).rgb;
+  #else
   vec3 c=blur>0.?fuso(d,max(blur,log2(max(big,1.)))):big<1.2?nitido(d):textureGrad(probe,d,gx,gy).rgb;
+  #endif
   c=min(max(c,vec3(0.)),vec3(9.));
   if(giu>0.&&k>.75*giu)c*=piedi(R,k);
   return c;
@@ -484,10 +565,47 @@ vec3 nitida(vec3 P,float h,vec3 R,float blur,vec3 Rx,vec3 Ry){
 // along that way, spread over the sun's own penumbra under a crown; ridge,
 // clouds and the rest are asked once.
 uniform float scia;
+#if defined(LITE)&&defined(RULLO)
+// The shadow of the player's car on itself and on the cars beside it: hose on flank, mirror on door, cab on bonnet. Green in the car's picture from the sun
+// (lumi.js) is how near to the sun its first part stands, 20 m less the depth. (Red, its lowest part, is for the ground: asked for the car's own sheets
+// it only drew teeth where the light grazes them.) Nine places, weighted, make a smooth edge of steps of eight millimetres.
+float propria(vec3 P,vec3 N,float nl){
+  if(autoOn<.01)return 1.;
+  #ifdef COACH_SKIN
+  P=(modelMatrix*vec4(vLocal,1.)).xyz; // (in the picture stands the sheet as it was. Asked where it lies now, a dented wing was in its own shade, with saw teeth)
+  #endif
+  vec3 s=(autoVP*vec4(P+N*.012,1.)).xyz;
+  if(min(min(s.x,s.y),min(1.-s.x,1.-s.y))<.004)return 1.;
+  // (the flatter the light, the more the sheet itself rises from one place to the next)
+  float soglia=20.-s.z+.022+min(.2,.013*sqrt(1.-nl*nl)/max(nl,.05)),sum=0.;
+  vec2 g=s.xy*768.,c=floor(g),f=g-c-.5,w0=.5*(.5-f)*(.5-f),w1=.75-f*f,w2=.5*(.5+f)*(.5+f);
+  for(int i=0;i<9;i++){
+    int x=i%3,y=i/3;
+    sum+=(x==0?w0.x:x==1?w1.x:w2.x)*(y==0?w0.y:y==1?w1.y:w2.y)*step(soglia,texelFetch(terrainLightMap,ivec3(ivec2(c)+ivec2(x,y)-1,int(autoSpot.z+.5)),0).g);
+  }
+  return 1.-autoOn*sum;
+}
+#endif
 float bodyLight(vec3 P,vec3 N){
   shadeLite=true;
-  #ifdef LITE
-    return surfaceLight(P,N);
+  #if defined(LITE)&&defined(RULLO)
+    leanOn(N);
+    float nl=max(dot(N,sun),0.),s;
+    vec3 p=P+N*clamp(118.*shadePixel,.03,.06)+sun*.03;shadeAt=p;
+    s=mappe(p);
+    #ifdef RICCO
+    // The sun is half a degree wide: what a crown fifteen metres off throws on a door has edges as wide as a hand. One look at the map showed its texels instead, stairs of
+    // blocks. So seven looks, one in the middle and six round it, square to the ray.
+    if(gl_FragCoord.w>.035){
+      vec3 a=normalize(cross(sun,vec3(.31,.94,.12)))*.07,b=cross(sun,a);
+      for(int i=0;i<6;i++){float k=1.0472*float(i);s+=mappe(p+a*cos(k)+b*sin(k));}
+      s*=.142857;
+    }
+    #endif
+    s*=smoothstep(0.,.14,nl);
+    return s>.002?s*ridgeSun(p)*propria(P,N,nl)*cloudShade(p)*(1.-under*.993):0.;
+  #elif defined(LITE)
+    return surfaceLight(P,N); // (traffic of the full game)
   #else
     vec3 p=P+N*.036+sun*.034,a=normalize(cross(sun,vec3(.31,.94,.12))),b=cross(sun,a);
     vec3 s=(shadeVP*vec4(p,1.)).xyz*.5+.5,l=(shadeLastVP*vec4(p,1.)).xyz*.5+.5;
@@ -509,7 +627,7 @@ float bodyLight(vec3 P,vec3 N){
       if(shadeHistory>0.)w=mix(w,nearShare(l),shadeHistory);
     }
     float sunlit=mix(1.,sum,w);
-    if(shadeFarPixel>0.&&w<1.)sunlit+=(1.-w)*(farShadow(p)-1.);
+    if(shadeFarPixel>0.)sunlit=oltre(sunlit,w,s.z,p);
     if(sunlit<.002)return 0.;
     // The body's shadow on itself comes from sagoma.js wherever that runs.
     if(sagomaOn<.5)sunlit*=autoShade(p);
@@ -520,6 +638,28 @@ float bodyLight(vec3 P,vec3 N){
 // few times white before the shade falls on it, or one sunbeam in a hundred
 // would still burn out the picture, and no glint could ever fade.
 vec3 lampo(vec3 c,float top){return c/(1.+max(c.r,max(c.g,c.b))/top);}
+#if defined(VETRI)||!defined(LEGGERO)
+// The sun in a pane, half a degree wide. (Bent over at four times white the lobe of a duller glass lay on it as a flat disc of eight degrees: a white patch as large as
+// a head, square where the frame cut it.) t: how far the sheet is from throwing the sun into the eye. Where the pane bends within a pixel the point grows dimmer and wider.
+// What the film of dust spreads round it stays a veil, however flat one looks along the pane.
+vec3 soleVetro(vec3 raggio,vec3 N,vec3 H,float nv,float nl,float F,float bend,float top){
+  float c=max(dot(N,H),.2),w=8.e-6+min(.03,.35*bend);vec3 t=(H-N*c)/c;
+  vec3 e=raggio*(nl*2.*F*smithV(nv,nl,.03));
+  return lampo(e*(exp(-min(dot(t,t)/w,40.))/(3.14159265*w)),top)+lampo(e*(.012*ggx(c,.13)),.16);
+}
+#endif
+#if defined(RICCO)||!defined(LEGGERO)
+// Brushed metal: along its lines a thing is mirrored as on satin, across them it is drawn out to a streak. Five looks, tilted across the lines.
+vec3 spazzolata(vec3 P,float h,vec3 V,vec3 N,vec3 T){
+  vec3 B=cross(N,T),s=vec3(0.);
+  // (Each look as wide as the step to the next one, or five trees stand side by side where there is one.)
+  for(int i=-2;i<3;i++){float t=.09*float(i);s+=(i==0?.3:abs(i)==1?.23:.12)*mondo(P,h,reflect(-V,safeNorm(N+t*B)),cubeTop-3.1);}
+  return s;
+}
+#endif
+// What a reflecting sheet gets from the lamps of the player's car, whose driver stands beside them.
+uniform float lampsOn;
+float fari_(vec3 P){vec3 q=P-playerPos;float d=max(length(q),.1),c=dot(q,playerDir)/d;return lampsOn*4.*smoothstep(.9,.985,c)*smoothstep(3.,6.,d)*exp(-.012*d);}
 #ifndef LITE
 // The car's own shadow on itself (src/sagoma.js): wing on deck, mirrors on
 // doors, body on wheels. The map rides with the car.
@@ -688,47 +828,90 @@ vec3 perle(vec2 q,float px,float amount,float steep){
   float id=floor(q.x/.038);vec3 h=hash33(vec2(id,7.3));
   float k=(q.y+3.*h.x-clock*(.006+.05*h.z*h.z))/(.16+.42*h.y),g=fract(k);h=hash33(vec2(id*1.7+3.1,floor(k)));
   if(h.x<.38*amount*steep){
-    float r=.0011+.0015*g+.0012*smoothstep(.93,.99,g),v=max(r,.62*px),x=(q.x-(id+.5)*.038-(h.y-.5)*.018-.0045*sin(q.y*17.+6.3*h.z))/v;
+    float r=.0011+.0015*g+.0012*smoothstep(.93,.99,g),v=max(r,.45*px),x=(q.x-(id+.5)*.038-(h.y-.5)*.018-.0045*sin(q.y*17.+6.3*h.z))/v;
     w=vec3(clamp(x,-1.,1.),.15,smoothstep(1.4,.6,abs(x))*r/v*smoothstep(0.,.12,g)*(.3+.7*g*g));
   }
   for(int i=0;i<2;i++){
     float big=float(i),cell=mix(.0165,.041,big);vec2 c=floor(q/cell);vec3 b=hash33(c+31.7+57.*big);
     if(b.z>=mix(.2+.65*amount,.5*amount,big))continue;
-    float r=mix(.0009+.0027*b.x*b.x,.003+.0033*b.x*b.x,big)*(1.25-.35*steep),v=max(r,.62*px);
+    float r=mix(.0009+.0027*b.x*b.x,.003+.0033*b.x*b.x,big)*(1.25-.35*steep),v=max(r,.45*px);
     vec2 d=(q-(c+.5)*cell-(vec2(b.y,fract(b.z*17.3))-.5)*max(0.,cell-2.3*v))/v;
     float cover=smoothstep(1.+.45*px/v,1.-.45*px/v,length(d))*sq(r/v);
     if(cover>w.z)w=vec3(d,cover);
   }
   return w;
 }
+// Flakes in the lacquer, from cells of a third of a millimetre or as large as a pixel: the light of those that lie just right (platelets above is the long one).
+float scaglie(vec2 uv,float px,vec3 N,vec3 H){
+  float l=log2(max(px*1.35,.00035)/.00035),k=floor(l),g=0.;
+  for(int i=0;i<2;i++){
+    float o=k+float(i);vec2 q=uv/(.00035*exp2(o));vec3 h=hash33(floor(q)+o*19.),t=h-.5;
+    // (most of them lie nearly flat, few stand up a little: sparks round the sun's image, not dust spread evenly)
+    g+=(i==0?1.-l+k:l-k)*smoothstep(.9968,.9998,dot(normalize(N+t*dot(t,t)*1.1),H))*(.35+h.z)*(1.-smoothstep(.25,.52,length(fract(q)-.5)));
+  }
+  return g;
+}
 // The cabin behind tinted glass, the short way (abitacolo.js has the long one, with people): seat backs, shelf or rear bench, dashboard
 // and wheel as dark outlines before the light of the windows beyond. luogo as there: belt line, front seats, rear bench, dashboard.
 vec3 interno(vec3 p,vec3 d,float px,vec3 sky,vec3 fuori,vec4 luogo,float tetto,float sport){
-  float e=.004+px;
-  vec3 s=vec3(d.x<0.?-1.:1.,d.y<0.?-1.:1.,d.z<0.?-1.:1.),b=max(abs(d),vec3(1.e-3));
-  float lato=(.74-s.x*p.x)/b.x,testa=((s.z<0.?-luogo.w:mix(luogo.z+.55,1.6,sport))-s.z*p.z)/b.z,cielo=(s.y>0.?tetto-p.y:p.y-luogo.x+.75)/b.y,t=max(.05,min(lato,min(testa,cielo)));
+  float e=.004+px,banchi=wheelFinish.w==13.?1.:0.,chi=0.;
+  vec3 s=vec3(d.x<0.?-1.:1.,d.y<0.?-1.:1.,d.z<0.?-1.:1.),b=max(abs(d),vec3(1.e-3)),pelle=vec3(0.);
+  if(banchi>.5)luogo.z=4.6;
+  bool posto=chiguida.y>.5;
+  if(posto){tetto=max(tetto,chiguida.y+.17);luogo.y=chiguida.z+.17;}
+  float lato=(larghezza()-s.x*p.x)/b.x,testa=((s.z<0.?-luogo.w:mix(luogo.z+.55,1.6,sport))-s.z*p.z)/b.z,cielo=(s.y>0.?tetto-p.y:p.y-luogo.x+.75)/b.y,t=max(.05,min(lato,min(testa,cielo)));
   vec3 q=p+d*t,c=vec3(.0118,.0116,.0114)*sky*(.4+1.2*smoothstep(-.35,.25,q.y-luogo.x));
   float aperto=smoothstep(-e,e,q.y-luogo.x-.02)*smoothstep(-e,e,tetto-.07-q.y)*step(t,cielo-.001);
   if(lato<=t)aperto*=smoothstep(-e,e,abs(q.z-luogo.y-.17)-.05);
   c=mix(c,(vec3(.02,.024,.027)*sky+fuori*vec3(.1,.106,.112)),aperto);
   float giu=(p.y-luogo.x+.01)/b.y,za=p.z+d.z*giu;
   if(s.y<0.&&giu>0.&&giu<t&&za<luogo.w+.34){c=vec3(.017,.0172,.0178)*sky;t=giu;}
+  float tp=t;vec3 v3=vec3(posto?chiguida.x:-.355,luogo.x-.05,posto?chiguida.z-.48:luogo.w+.27);
+  #ifdef VETRI
+  // Somebody at the wheel (persona.js): his seat back stands right behind him, the light comes in through the windscreen and from the sides.
+  if(chiguida.w>.5&&acceso>.5){
+    vec3 n;chi=persona(p,d,chiguida.xyz,v3+vec3(-.165,.035,0.),v3+vec3(.165,.02,0.),fract(plateInfo.x*.61803),timedRun>.5?2.:chiguida.w-1.,px<.004,tp,pelle,n);
+    pelle*=sky*luceDentro(n,p.y+d.y*tp-luogo.x)*.72;
+  }
+  #endif
   for(int i=0;i<2;i++){
     bool dietro=(i==0)==(d.z>0.);
-    float z=dietro?luogo.z:luogo.y,k=(z-p.z)*s.z/b.z;
+    float z=banchi>.5?banco(p.z,s.z,1-i):dietro?luogo.z:luogo.y,k=(z-p.z)*s.z/b.z;
     if(k<=0.||k>=t||dietro&&sport>.5)continue;
-    vec2 a=(p+d*k).xy-vec2(0.,luogo.x);
-    float o=dietro?cassa(a+vec2(0.,.3),vec2(.64,.36),.1):sedile(vec2(abs(a.x)-.355,a.y));
-    // (the piping along the seams catches the light)
-    c=mix(c,vec3(.0098,.0095,.0092)*sky*(.3+.9*smoothstep(-.3,.24,a.y))*(.7+.3*smoothstep(0.,.05,-o)+2.2*exp(-sq((o+.012)/(.004+px)))),1.-smoothstep(-e,e,o));
+    if(chi>.5&&k<tp){c=pelle;chi=0.;t=tp+.06;}
+    vec2 a=(p+d*k).xy-vec2(0.,luogo.x),g=vec2(abs(a.x)-.355,a.y);
+    float o=banchi>.5?panca(a):dietro?cassa(a+vec2(0.,.3),vec2(.64,.36),.1):sedile(g);
+    // (padding: light from above on the shoulders and on the head rest, each fades downward into its own shade and turns away at its edges; the benches of a bus have piping along the seams)
+    float w=dietro?sat(a.y*5.+1.):a.y>.07?sat(a.y*7.-.5):sat(a.y*3.5+.8);
+    vec3 panno=banchi>.5?vec3(.019,.0125,.0074)*(.3+.9*smoothstep(-.3,.24,a.y))*(.7+.3*smoothstep(0.,.05,-o)+2.2*exp(-sq((o+.012)/(.004+px))))
+      :vec3(.02,.0197,.0194)*(1.+.8*sport)*(.42+1.15*w*w)*(.6+.4*smoothstep(0.,.05,-o));
+    c=mix(c,panno*sky,1.-smoothstep(-e,e,o));if(o<0.)t=k; // (it hides the steering wheel)
   }
-  float kv=(luogo.w+.27-p.z)*s.z/b.z;
-  if(kv>0.&&kv<t){vec2 v=(p+d*kv).xy-vec2(-.355,luogo.x-.05);float r=length(v);c=mix(c,vec3(.005)*sky,.9-.9*smoothstep(-e,e,min(abs(r-.18)-.012,max(abs(v.y+.02)-.018,r-.18))));}
+  if(chi>.5){c=pelle;t=min(t,tp+.06);}
+  float kv=(v3.z-p.z)*s.z/b.z;
+  if(kv>0.&&kv<t){vec2 v=(p+d*kv).xy-v3.xy;float r=length(v);c=mix(c,vec3(.005)*sky,.9-.9*smoothstep(-e,e,min(abs(r-.18)-.012,max(abs(v.y+.02)-.018,r-.18))));}
   giu=(p.y-luogo.x-.033)/b.y;za=p.z+d.z*giu;
   if(sport>.5&&d.z<0.&&s.y<0.&&giu>0.&&za>.69&&za<1.6)c=vec3(.0245,.0248,.0262)*sky*mix(1.,.6,smoothstep(.01,.004,abs(length(vec2(abs((p+d*giu).x)-.46,(za-1.03)*1.6))-.12)));
-  return c;
+  return c*(1.+.3*sport);
 }
 #endif
+${materiaGLSL}${laccaGLSL}
+// A strong Mac draws a body with two or three short programs instead of one long one (veli.js), each has only its own part of main():
+//   LASTRE glass, lamps, plates and what is behind the glass    TELA painted sheet that wears a drawing    CORPO all the rest, and every other machine
+#if defined(RICCO)&&defined(VETRI)
+#define LASTRE 1
+vec3 tinte(int m,out float rough,out float metal){
+  if(m<45)return finishColor(m,rough,metal);
+  metal=float(m==55);rough=m==55?.1:m==57?.3:m==45?.06:.03;
+  return m==55?vec3(.87):m==57?vec3(.0112):vec3(.02,.0215,.026);
+}
+#elif defined(RICCO)&&defined(LIVREA)
+#define TELA 1
+vec3 tinte(int m,out float rough,out float metal){metal=0.;rough=m==0?.05:m==2?.07:.62;return m==0?paintRGB:m==2?vec3(.009,.0095,.011):vec3(.0225,.0228,.0235);}
+#else
+#define CORPO 1
+${gommaGLSL}#endif
+${lampiGLSL}
 void main(){
 #ifdef LEGGERO
   // Integrated graphics (src/leggero.js): one look at the surroundings, the sun,
@@ -744,45 +927,82 @@ void main(){
   #ifdef LITE
     if(vWheel.x<0.){
       h=max(.03,vLocal.y);
+      #ifndef LASTRE
       if(fughe[0].w>0.){
         vec3 faccia=normalize(vFace);
         float o=fuga(vLocal,faccia),v=max(.0021,.5*px);
         m=panno(m,vLocal,faccia);
         if(m==0||m==2||m==18)taglio=sat((v-.0021-o)/px+.5)*.0021/v;
       }
+      #endif
     }
   #endif
+  // (usura: age and dirt of this place. curva: how round the sheet is, 1 / metres.)
+  vec2 usura=m>6&&m<11||m>54&&m<58?vec2(0.):max(vFaro.xy,vec2(0.));
+  #ifdef CORPO
+  if(m==0&&lacca.w==1.&&vWheel.x<0.)m=49; // (a body of bare steel)
+  float curva=(dot(dFdx(N),dPx)+dot(dFdy(N),dPy))/max(dot(dPx,dPx)+dot(dPy,dPy),1.e-10);
   vec3 base=finishColor(m,rough,metal);
-  if(m>20)base=officinaMat(m,rough,metal);
+  if(m>26)base=materia(m,vLocal,vFace,px,usura.x,curva,sat(.78*damp+.54*rain),occ,N,rough,metal);
+  else if(m>20)base=officinaMat(m,rough,metal);
+  #else
+  #ifdef LASTRE
+  if(m==52)punti(vLocal,abs(vFace),px,m,occ);
+  #endif
+  vec3 base=tinte(m,rough,metal);
+  #endif
+  if(m==2&&vWheel.x<0.&&vLocal.y<.4)rough=.36; // (the lip under a bumper is satin plastic: polished it stood there like chrome)
+  #if defined(CORPO)&&!defined(COACH_SKIN)
+  if(m==6&&vWheel.x>=0.)gomma(base,rough,N,occ,px,sat(.78*damp+.54*rain));
+  #endif
   if(vWheel.x<0.){
+    #ifdef LASTRE
+    if(m==11)base=vec3(.012,.0125,.014); // (the corners of the sheet beyond the rounded ones of the plate)
+    #endif
+    #if defined(LASTRE)||!defined(RICCO)
     sguardo=(-V)*mat3(modelMatrix);
     vec4 plate=registration(vLocal,m,px,rise);
     if(plate.w>0.){base=plate.rgb;m=11;rough=.4;metal=0.;occ=max(occ,.9);N=normalize(mat3(modelMatrix)*vec3(0.,.12,vLocal.z>0.?1.:-1.));if(dot(N,V)<0.)N=-N;}
-    #ifdef RICCO
-    else if(m==11&&wheelFinish.w<2.5&&vLocal.z>1.6&&vLocal.y>.5&&abs(vLocal.x)<.3){m=5;metal=1.;rough=.16;base=vec3(.62,.63,.64);} // (the white half of the model's name is metal too)
     #endif
+    #if defined(RICCO)&&defined(CORPO)
+    if(m==11&&wheelFinish.w<2.5&&vLocal.z>1.6&&vLocal.y>.5&&abs(vLocal.x)<.3){m=5;metal=1.;rough=.16;base=vec3(.62,.63,.64);} // (the white half of the model's name is metal too)
+    #endif
+    #if defined(TELA)||!defined(RICCO)
     if(m==0&&plateInfo.y>.5)base=trooperPaint(base,vLocal,vFace,px);
+    #endif
     #if defined(LIVREA)||!defined(LEGGERO)
     if(m==0&&paintTwo.w>.5)base=mix(base,paintTwo.rgb,divisa(vLocal,normalize(vFace),px));
     if(m==0&&(coachFinish.x>.5||disegno[0].x>.5||disegno[0].y>-.5))base=veste(base,vLocal,vFace);
     #endif
-  }else if(wheelRGB.w>=0.&&vFinish.x<20.5&&(m==15||m==4))base=pow(max(wheelRGB.rgb,vec3(.03)),vec3(2.2));
+  }
+  #if defined(CORPO)&&!defined(COACH_SKIN)
+  else if(wheelRGB.w>=0.&&vFinish.x<20.5&&(m==15||m==4))base=pow(max(wheelRGB.rgb,vec3(.03)),vec3(2.2));
+  #endif
   if(m==0)base=pow(max(base,vec3(.02)),vec3(2.2))*.97+.0055;
   #ifdef RICCO
+  #ifndef LASTRE
+  if(m==0){base=smalto(base,vFace);rough+=.2*gesso;}
+  #endif
   bool vetro=false,sport=wheelFinish.w<2.5;
   float umido=sat(.78*damp+.54*rain),bagnato=.42*smoothstep(.05,.8,umido);
   if(vWheel.x<0.){
+    #ifndef TELA
     // Door mirrors hold the road the car has just left, horizon and all.
     if((m==1||m==5)&&specchi.z>0.&&abs(vFace.z)>.7&&abs(abs(vLocal.x)-specchi.x)<specchi.z+.004&&abs(vLocal.y-specchi.y)<specchi.w+.004){
       N=mat3(modelMatrix)*vec3(sign(vLocal.x)*(abs(vLocal.x)-specchi.x-.2),.09+vLocal.y-specchi.y,1.);
       m=5;metal=1.;rough=.02;base=vec3(.72,.77,.8);occ=1.;
-    }else if(m==1&&lunotto.w>0.&&vFace.y>.75&&abs(vLocal.z-lunotto.y)<lunotto.w*1.2){
+    }
+    #endif
+    #ifdef LASTRE
+    if(m==1&&lunotto.w>0.&&vFace.y>.75&&abs(vLocal.z-lunotto.y)<lunotto.w*1.2){
       // The rear screen is a shallow dome: it holds the sky between the crowns of both verges.
       vec2 q=vec2(vLocal.x,dot(vec2(vLocal.z-lunotto.y,lunotto.x-vLocal.y),vec2(cos(lunotto.z),sin(lunotto.z))));
       float turn=q.x*(.48+.6*q.x*q.x),tilt=lunotto.z+.5*q.y;
       N+=mat3(modelMatrix)*(vec3(sin(turn),cos(turn)*cos(tilt),cos(turn)*sin(tilt))-normalize(vFace));
     }
-    vetro=m==1&&!(vLocal.z<(sport?-1.32:-1.98)||!sport&&vLocal.z<-1.5&&vLocal.y<1.||vLocal.y<(sport?.73:.9));
+    vetro=m==1&&(wheelFinish.w==13.||wheelFinish.w>16.5||!(vLocal.z<(sport?-1.32:-1.98)||!sport&&vLocal.z<-1.5&&vLocal.y<1.||vLocal.y<(sport?.73:.9))); // (bus, off-roader and plow: no lamp of theirs is of this glass)
+    #endif
+    #ifdef CORPO
     if(sport){
       // Badges: satin chrome on dark paint, black chrome on light paint. THORNE in satin alloy across the band of the tail.
       if(metal>.5&&vLocal.z>2.1&&vLocal.y>.5&&vLocal.y<.62&&abs(vLocal.x)<.24){base=mix(vec3(.68,.69,.7),vec3(.05,.052,.056),smoothstep(.36,.5,lumen(paintRGB)));rough=.27;occ=max(occ,.7);}
@@ -790,42 +1010,92 @@ void main(){
       if(vLocal.z>2.1&&abs(vLocal.y-band)<.023&&abs(vLocal.x)<.3&&(m==2||m==15||m==3)){
         float ink=marque(vec2(vLocal.x,vLocal.y-band),vec2(dLx.x,dLx.y),vec2(dLy.x,dLy.y),.0245,.036,wheelFinish.w<.5?.074:.08).x;
         N=mix(N,mat3(modelMatrix)*vec3(.12*vLocal.x,.1,1.),(1.-smoothstep(.25,.3,abs(vLocal.x)))*(1.-smoothstep(.015,.023,abs(vLocal.y-band))));
-        occ=max(occ,.45+.4*ink);base=mix(vec3(.009,.0095,.011),vec3(.62,.63,.64),ink);metal=ink;rough=mix(.07,.24,ink);m=2;
+        occ=max(occ,.45+.4*ink);base=mix(vec3(.009,.0095,.011),vec3(.62,.63,.64),ink);metal=.62*ink;rough=mix(.07,.24,ink);m=2;
       }
     }
+    if(m==14&&px<.0045){
+      // Carbon in twill: every thread takes the light at another angle.
+      vec3 af=abs(vFace);bool top=af.y>max(af.x,af.z),lato=af.x>af.z;vec2 w=(top?vLocal.xz:lato?vLocal.zy:vLocal.xy)*172.,k=floor(w),q=w-k;
+      bool su=mod(k.x+k.y,2.)<.5;float filo=su?q.x:q.y,vicino=1.-smoothstep(.25,.8,px*172.);
+      base*=1.+vicino*(.7*filo*(1.-filo)-.1);N+=mat3(modelMatrix)*((su?top||!lato?vec3(1.,0.,0.):vec3(0.,0.,1.):top?vec3(0.,0.,1.):vec3(0.,1.,0.))*(filo-.5)*.2*vicino);
+    }
+    #endif
     N/=max(length(N),1.e-4);if(dot(N,V)<0.)N=-N;
+    #ifndef LASTRE
+    #ifndef COACH_SKIN
+    if(m==0&&px<.012)N=buccia(N,px);
+    #endif
+    #endif
   }
   #endif
   vec3 R=reflect(-V,N),H=normalize(V+sun);
   float nv=max(dot(N,V),.02),nl=max(0.,dot(N,sun)),f=pow5(1.-nv),shade=nl>0.?bodyLight(P,N):0.;
-  float opaco=m!=0?0.:paintMix.z>=0.?paintMix.z:coachFinish.y==1.?.5:0.;if(opaco>.02)rough=mix(.3,.6,opaco);
+  float opaco=m!=0?0.:lacca.w==2.?.8:paintMix.z>=0.&&lacca.z<=0.?paintMix.z:coachFinish.y==1.?.5:0.;if(opaco>.02)rough=mix(.3,.6,opaco);
   float a=max(rough*rough,.02),lucido=1.-smoothstep(.2,.5,rough),lod=rough<.13?max(0.,log2(max(length(dFdx(R)),length(dFdy(R)))*.5*exp2(cubeTop)+1.e-4)):cubeTop+1.2*log2(rough)-.6;
   #ifdef RICCO
-  vec3 env=rough<.13&&misura>.5?nitida(P,h,R,0.,dFdx(R),dFdy(R)):mondo(P,h,R,lod); // (each thing where it stands now, at the full picture rate: specchio.js)
+  // (where the sheet bends within a pixel its highlight is wide and dim, no row of pearls along an edge)
+  {vec3 p1=dFdx(N),p2=dFdy(N);a=sqrt(a*a+min(.06,.35*max(dot(p1,p1),dot(p2,p2))));}
+  vec3 Rx=dFdx(R),Ry=dFdy(R),T=vec3(0.),env;
+  #ifdef CORPO
+  if(fibra.w>0.){T=safeNorm(fibra.xyz-N*dot(fibra.xyz,N));env=spazzolata(P,h,V,N,T);if(m==49||m==35)env=mix(vec3(lumen(env)),env,.3);}
+  else
+  #endif
+  env=(rough<.13||gesso>0.&&opaco<.02)&&misura>.5?nitida(P,h,R,5.*gesso,Rx,Ry):mondo(P,h,R,lod); // (each thing where it stands now, at the full picture rate: specchio.js)
   #else
   vec3 env=mondo(P,h,R,lod);
   #endif
-  vec3 amb=ambientLight(N,P),F=mix(vec3(.043),base,metal);F+=(1.-F)*f*lucido;
-  vec3 disco=keyLight*(3.14159265*nl*shade*(1.-.9*rainCloud)); // the sun as a mirror shows it: behind a closed deck there is none
+  // (What is rough and no metal hides most of its gloss in its own pits. With that of a lacquer mud flaps and black plastic stood in the sun as light as the asphalt.)
+  vec3 amb=ambientLight(N,P),F=mix(vec3(.043*mix(1.,.4,smoothstep(.38,.62,rough))),base,metal);F+=(1.-F)*f*lucido;
+  vec3 disco=keyLight*(3.14159265*nl*shade*(1.-smoothstep(.15,.7,rainCloud))); // the sun as a mirror shows it: behind a closed deck there is none
   float ao=mix(.06,1.,occ)*(vWheel.x<0.?mix(.3,1.,smoothstep(.02,.5,h+.22*N.y)):mix(.12,1.,occ));
-  vec3 color=base*(1.-metal)*(m==0?mix(.62,1.12,nv):1.)*(amb*ao+keyLight*nl*shade)
-    +env*F*mix(.12,1.,occ)+disco*min(ggx(sat(dot(N,H)),a)*smithV(nv,nl,a),24.)*F;
+  vec3 fondo=vec3(0.); // (what shows through a lens)
+  #if defined(LASTRE)&&!defined(COACH_SKIN) // (a crumpled car goes without the look into its lamps and without single flakes: its programs are the longest)
+  bool buia=vWheel.x<0.&&spenta(m);
+  if(buia){fondo=spento(m,P,h,V,N,nv,amb,px)*mix(.25,1.,occ);base*=.15;}
+  #endif
+  vec3 color=fondo+base*(1.-metal)*(m==0?mix(.62,1.12,nv):1.)*(amb*ao+keyLight*nl*shade)
+    +env*F*mix(.12,1.,occ)+lampo(disco*min(
+    #if defined(RICCO)&&defined(CORPO)
+      fibra.w>0.?seta(H,N,T,max(.3*rough,.05),min(1.2*rough,.5))*(m==49?.2:1.):
+    #endif
+    ggx(sat(dot(N,H)),a),4e3)*min(smithV(nv,nl,a),4.)*F,
+    #if defined(RICCO)&&defined(CORPO)
+      m==49?.8:fibra.w>0.?.9: // (brushed boxes and steps stood in the sun as white patches)
+    #endif
+    5.);
   #ifdef RICCO
+  #ifndef LASTRE
   if(m==0){
     // Flakes under a clear coat, as in the full paint (below): they take in a wide cone of sky and trees, bright where one looks straight at
     // the panel, dark along its edges. (One coarse look at the surroundings where the full paint takes four.)
-    float top=max(base.r,max(base.g,base.b)),grana=paintMix.x>.01?paintMix.x:.45,ordine=float(paintMix.x>.01),nacre=max(paintMix.y,float(coachFinish.y==2.)),edge=1.-min(nv,1.),nh=sat(dot(N,H));
-    float mica=max(paintMix.x>=0.?ordine*(.52+.42*paintMix.x):mix(.88,.13,smoothstep(.2,.55,top)),.8*nacre),rug=mix(.3,.42,opaco);
+    float top=max(base.r,max(base.g,base.b)),grana=paintMix.x>.01?paintMix.x:.45,ordine=float(paintMix.x>.01),nacre=max(max(paintMix.y,float(coachFinish.y==2.)),.55*float(lacca.w==3.)),edge=1.-min(nv,1.),nh=sat(dot(N,H));
+    float mica=max(paintMix.x>=0.?ordine*(.52+.42*paintMix.x):lacca.w==2.?0.:mix(.88,.13,smoothstep(.2,.55,top))*(1.-lacca.x),max(.8*nacre,.9*lacca.y)),rug=mix(.3,.42,opaco);
     vec3 scale=pow(max(base,vec3(1.e-4)),vec3(mix(.86,1.03,ordine)))*mix(1.05,1.16,ordine)+mix(.007,.003,ordine),volta=max(paintFlip,vec3(0.));
     float giro=pow(max(edge,1.e-4),1.5),tinto=float(volta.r+volta.g+volta.b>0.);
     if(nacre>0.){volta*=volta;scale+=nacre*mix(vec3(.03,.008,-.012),mix(vec3(.02,.09,.2),.8*volta,tinto),giro)*(.4+lumen(base));base=mix(base,volta,.65*nacre*giro*tinto);}
+    // (Candy: the light goes through clear red twice, the flatter one looks the longer the way: from bright red to nearly black.)
+    scale=mix(scale,candito(base,giro),lacca.y);
     vec3 soft=mondo(P,h,normalize(mix(N,R,.72)),cubeTop-3.7);
     float flop=mix(mix(1.15,.34,edge*edge),mix(1.42,.2,giro),ordine),feet=vWheel.x<0.?mix(.3,1.,smoothstep(.02,.5,h+.22*N.y)):1.,so=mix(.12,1.,sat(occ*1.05))*mix(.5,1.,feet);
-    vec3 pigment=base*mix(1.,.5,mica)*(mix(amb,soft,.45)*ao+keyLight*nl*shade);
-    float Fc=(.043+.957*f)*mix(1.,.5,opaco);
+    // (a white sheet hands on light from half the world: with half of it from one direction there lay pink bands under every red maple)
+    float bianco=smoothstep(.3,.7,min(base.r,min(base.g,base.b)));
+    soft=mix(soft,mix(vec3(lumen(soft)),soft,.35),bianco);mica*=1.-.6*bianco;
+    vec3 pigment=base*mix(1.,.5,mica)*(mix(amb,soft,mix(.45,.15,bianco))*ao+keyLight*nl*shade);
+    float Fc=(.043+.957*f)*mix(1.,.5,opaco)*(1.-.55*gesso);
+    #ifndef COACH_SKIN
+    if(px<.0009&&vWheel.x<0.&&nl*shade*mica>.002){
+      // The flakes that throw the sun straight back, one by one: the grain of a metallic. (Within a metre or two. From farther off a pixel holds a hundred of them:
+      // that is the sheen above, and single white points looked like dust.)
+      vec3 af=abs(vFace);bool top=af.y>max(af.x,af.z),lato=af.x>af.z;float m1=mix(1.4,.55,grana);
+      pigment+=keyLight*(shade*(1.-smoothstep(.15,.7,rainCloud))*scaglie((top?vLocal.xz:lato?vLocal.zy:vLocal.xy)*m1,px*m1,N,H)*(.45+.75*grana)*mica*(1.+nacre)*(.25+.75*nl)*5.*(1.-smoothstep(.0003,.0009,px)))*mix(vec3(lumen(scale)),scale,mix(.6,.82,ordine));
+    }
+    #endif
     // (water fills the scratches and floods the flake: wet lacquer is darker)
-    color=(pigment*(1.-.75*bagnato)+scale*mica*flop*(1.-1.35*bagnato)*(soft*so*1.05+disco*ggx(nh,rug)*smithV(nv,nl,rug)))*(1.-Fc)*.96+env*Fc*so+disco*min(ggx(nh,a)*smithV(nv,nl,a)*.92+ggx(nh,.17)*smithV(nv,nl,.17)*.08,24.)*Fc;
+    pigment*=mix(vec3(1.),base/max(top,.02),.6*bagnato);
+    color=(pigment*(1.-.75*bagnato)+scale*mica*flop*(1.-1.35*bagnato)*(soft*so*1.05+disco*ggx(nh,rug)*smithV(nv,nl,rug)))*(1.-Fc)*.96+cieloSuRosso(env,base)*Fc*so+lampo(disco*min(ggx(nh,a)*smithV(nv,nl,a)*.92+ggx(nh,.17)*smithV(nv,nl,.17)*.08,4e3)*Fc,4.);
   }
+  #endif
+  #ifdef LASTRE
   if(vetro){
     // Glass: what is inside through the tint, the world on its outer face.
     vec4 luogo=fughe[7];
@@ -833,18 +1103,25 @@ void main(){
     float alto=smoothstep(.98,1.02,luogo.x),Fg=.04+.96*f,velata=normalize(vFace).z>.35?glassTint.y:normalize(vFace).z<-.25?glassTint.z:glassTint.x;
     vec3 dentro=interno(vLocal,(-V)*mat3(modelMatrix),px,amb,min(textureLod(probe,-V,cubeTop-5.8).rgb,vec3(4.)),luogo,luogo.x+(sport?.34:mix(.42,.5,alto)),float(sport));
     if(velata>=0.)dentro*=mix(1.6,.05,sqrt(velata));
+    dentro*=1.-.94*fritta;
+    env*=tetto_(normalize(vFace).y,nv,f,Fg);
+    #ifndef COACH_SKIN
     if(wheelFinish.w<.5&&lunotto.w>0.&&vFace.y>.75&&vLocal.z>.6)dentro=mix(dentro,vec3(.05,.03,.019)*(amb+keyLight*.1),.8*serpentina(vLocal));
-    color=(dentro+vec3(.0012,.0012,.0011)*(amb*1.6+keyLight*(nl*shade*1.6)))*(1.-Fg)+env*Fg*mix(.55,1.,occ)+disco*(min(ggx(sat(dot(N,H)),.03)*smithV(nv,nl,.03),24.)*Fg);
+    #endif
+    color=(dentro+vec3(.0012,.0012,.0011)*(amb*1.6+keyLight*(nl*shade*1.6)))*(1.-Fg)+env*Fg*mix(.55,1.,occ);
+    {vec3 p1=dFdx(N),p2=dFdy(N);color+=soleVetro(keyLight*(3.14159265*shade*(1.-smoothstep(.15,.7,rainCloud))),N,H,nv,nl,Fg,max(dot(p1,p1),dot(p2,p2)),6.);}
     color*=mix(.25,1.,smoothstep(.1,.6,occ));
   }else
   #endif
-  if(m==1&&vWheel.x<0.)color=vec3(.016,.0175,.019)*amb+env*(.05+.95*f)*mix(.55,1.,occ)+disco*(min(ggx(sat(dot(N,H)),.03)*smithV(nv,nl,.03),24.)*(.05+.95*f));
-  #if defined(RICCO)&&!defined(LIVREA)
-  if(umido>.05&&vWheel.x<0.&&(m<3||m==7||m==14)&&px<.004&&metal<.5){
+  #endif
+  if(m==1&&vWheel.x<0.)color=vec3(.016,.0175,.019)*amb+env*(.05+.95*f)*mix(.55,1.,occ)+lampo(disco*(min(ggx(sat(dot(N,H)),.03)*smithV(nv,nl,.03),4e3)*(.05+.95*f)),4.);
+  #if defined(RICCO)&&(defined(CORPO)||!defined(COACH_SKIN)) // (crumpled, only the body has drops: the other two are long as it is)
+  // (they thin out with the distance. All of them ended where a point of the picture is four millimetres wide: a straight line over the tail of our own car)
+  if(umido>.05&&vWheel.x<0.&&(m==49||(m<3||m==7||m==14)&&metal<.5)&&px<.009){
     // Beads that sit and runs that trickle down whatever is steep: each takes the sky in from above and throws it on its lower rim.
     vec3 axis=abs(normalize(vFace)),wx=vec3(1.,0.,0.),wy=vec3(0.,-1.,0.);vec2 q=vec2(vLocal.x,-vLocal.y);
     if(axis.y>max(axis.x,axis.z)){q=vLocal.xz;wy=vec3(0.,-.3,1.);}else if(axis.x>axis.z){q=vec2(vLocal.z,-vLocal.y);wx=vec3(0.,0.,1.);}
-    vec3 w=perle(q,px,sat(umido*.9*(.45+1.15*texture2D(fields,vLocal.xz*vec2(1.82,.74)+vLocal.y+.235).g)),max(1.-smoothstep(.4,.88,axis.y*axis.y),m==1?.5:0.));
+    vec3 w=perle(q,px,sat(umido*.9*(.45+1.15*texture2D(fields,vLocal.xz*vec2(1.82,.74)+vLocal.y+.235).g))*(1.-smoothstep(.006,.009,px)),max(1.-smoothstep(.4,.88,axis.y*axis.y),m==1?.5:0.));
     if(w.z>.004){
       vec3 wn=safeNorm(N+mat3(modelMatrix)*(wx*w.x+wy*w.y)*.9);float low=sat(.5+.5*w.y);low*=low;
       vec3 lens=color*(m==1?.35:.72)*mix(.4,1.5,low)+min(textureLod(probe,safeNorm(roadUp+.5*wn),cubeTop-3.).rgb,vec3(4.))*(.018+(m==1?.2:.15)*low)
@@ -853,23 +1130,41 @@ void main(){
     }
   }
   #endif
+  #if defined(RICCO)&&!defined(LASTRE)
+  if(vWheel.x<0.&&m!=11&&(m<7||m>10)&&m!=1&&vLocal.y<.75){
+    // The film of the road: grey-brown, low on the tail and in the lee of the wheels; what a wet road throws up lies thicker, streaks of clear water in it.
+    vec3 nf=normalize(vFace);vec2 k=texture2D(fields,vec2(vLocal.x*.8+vLocal.z*.6,vLocal.y*.7)).rg,k2=texture2D(fields,vec2(vLocal.x+vLocal.z,vLocal.y*.12)*3.1).gb;
+    float basso=1.-smoothstep(.1,.52,vLocal.y+.3*(k.g-.5)),coda=smoothstep(.3,.85,nf.z)*(1.-smoothstep(.25,.75,vLocal.y+.2*(k.r-.5))),lee=smoothstep(-1.35,.76,vLocal.z)*(1.-smoothstep(.04,.5,abs(abs(vLocal.x)-.866)));
+    float velo=(.05+.2*umido*(1.-snowCover))*(basso*(.45+.55*lee)+.5*coda)*(.35+1.3*k.r)*mix(1.,.45+1.1*k2.x,umido);
+    color=mix(color,mix(vec3(.15,.135,.115),vec3(.085,.075,.063),umido)*(amb*ao+keyLight*nl*shade),sat(velo));
+  }
+  #endif
+  #if defined(LASTRE)&&!defined(COACH_SKIN)
+  if((m==45||m>54&&m<58)&&vWheel.x<0.)color=coperchio(color,P,h,V,px,shade);
+  #endif
+  #if !defined(LASTRE)||!defined(COACH_SKIN)
+  color=segni(color,m==0,usura,sat(.78*damp+.54*rain),amb*ao+keyLight*nl*shade);
+  #endif
   color*=1.-.95*taglio;
-  #if defined(RICCO)&&!defined(LIVREA)
+  #ifdef CORPO
+  color+=base*(rinvio*fari_(P));
+  #endif
+  #if defined(RICCO)&&!(defined(LASTRE)&&defined(COACH_SKIN)) // (crumpled glass does without: the longest of all)
   if(snowCover>.01&&vWheel.x<0.&&m!=6){
     // Snow and salt, by the rules of the full paint (neveAuto): a crust in corners and on ledges, grey powder over tail and flanks; a hand thick on a car
     // that has stood all night. What is warm keeps clean.
     vec4 k1=texture2D(fields,vLocal.xz*vec2(.53,.71)+vLocal.y*.21),k2=texture2D(fields,vLocal.xz*3.1+vLocal.yx*vec2(.9,.6)+.31);
     vec3 nf=normalize(vFace),luce=(vec3(lumen(amb))*1.15+keyLight*(nl+.05)*shade)*vec3(.84,.92,1.12); // (snow swallows the red first, neveLit)
-    float clot=k1.g-.5,crumb=.6*k2.g+.4*k2.b-.5,freddo=snowCover*((m==5||m==17||m==4)&&vLocal.z>1.4&&vLocal.y<.5?0.:m>=7&&m<=11?.28:1.);
+    float clot=k1.g-.5,crumb=.6*k2.g+.4*k2.b-.5,freddo=snowCover*(canna(m)||(m==5||m==17||m==4)&&vLocal.z>1.4&&vLocal.y<.5?0.:m>=7&&m<=11?.28:1.);
     float crust=smoothstep(0.,.1,.8-.8*smoothstep(.45,.9,occ)+.36*clot+.34*crumb+.2*smoothstep(-.2,1.7,vLocal.z)-.27)*smoothstep(.62,.9,nf.y+.25*crumb)*(m==1?.1:1.);
     crust=max(crust,smoothstep(.45,.75,nf.y+.2*crumb)*smoothstep(1.6,1.9,vLocal.z)*(1.-smoothstep(.72,.9,vLocal.y))*smoothstep(-.12,.08,clot+.8*crumb));
-    crust=mix(crust,smoothstep(.36,.56,nf.y+.22*crumb+.12*clot),rest)*freddo;
+    crust=mix(crust*(1.-smoothstep(.12,.45,fwidth(nf.y))),smoothstep(.36,.56,nf.y+.22*crumb+.12*clot),rest)*freddo; // (none on a ledge narrower than a pixel or two)
     float sale=.82*smoothstep(1.35,2.,vLocal.z)*smoothstep(.1,.6,nf.z)*(1.-smoothstep(.22,.92,vLocal.y+.3*clot))+.5*smoothstep(.45,.8,abs(nf.x))*(1.-smoothstep(.1,.6,vLocal.y+.35*clot));
-    color=mix(color,luce*vec3(.56,.52,.47),sale*(.35+.65*smoothstep(.3,.7,.6*k2.r+.4*k1.a))*(m==1?.25:1.)*(1.-.5*rest)*freddo);
+    color=mix(color,luce*vec3(.56,.52,.47),sale*(m==18||m==26||m==51?.3*(.7+.6*k1.a):.35+.65*smoothstep(.3,.7,.6*k2.r+.4*k1.a))*(m==1?.25:1.)*(1.-.5*rest)*freddo);
     color=mix(color,luce*mix(vec3(.84,.92,1.04),vec3(1.),sat(crust*1.4-.4)),crust);
   }
   #else
-  if(snowCover>.01&&rest>.5&&vWheel.x<0.&&m!=6)color=mix(color,vec3(.755,.857,1.)*(vec3(lumen(amb))*1.15+keyLight*(nl+.05)*shade),snowCover*smoothstep(.5,.86,normalize(vNormal).y));
+  if(snowCover*rest>.01&&vWheel.x<0.&&m!=6)color=mix(color,vec3(.755,.857,1.)*(vec3(lumen(amb))*1.15+keyLight*(nl+.05)*shade),rest*snowCover*smoothstep(.5,.86,normalize(vNormal).y));
   #endif
   color*=interiorShade;
   float running=acceso>1.5?1.:acceso*smoothstep(.02,.2,lamps),stop=brake*min(acceso,1.),tag=surfaceTag;
@@ -880,10 +1175,10 @@ void main(){
   #endif
   if(vWheel.x<0.){
     if(vLocal.z>0.){
-      #ifdef RICCO
+      #ifdef LASTRE
       if(m>6&&m<10){
         // The guide a centimetre behind its lens, its glow dying away over the fins (celle), dark where the lens ends.
-        vec3 eye=V*mat3(modelMatrix);float gx=eye.x/max(.35,abs(eye.z)),gy=eye.y/max(.35,abs(eye.z)),kind=floor(vFaro.z*127./40.+.5),high=vFaro.w*.127;
+        vec3 eye=V*mat3(modelMatrix);float gx=eye.x/max(.35,abs(eye.z)),gy=eye.y/max(.35,abs(eye.z)),kind=floor(abs(vFaro.z)*127./40.+.5),high=vFaro.w*.127;
         vec2 at=vFaro.xy;at.y-=gy*.007/max(high,.006);
         float q=kind<1.5?abs(at.y):kind<2.5?max(abs(at.x),abs(at.y)):length(at),body=1.-smoothstep(.7,1.12,q),core=exp(-q*q*4.2),cell=celle(vLocal.x*(m==8?.6:1.),gx,px);
         if(m==9){
@@ -891,7 +1186,7 @@ void main(){
           color=color*.35+ember(shape*(running*.8+stop*(sport?2.7:1.5)));
         }else if(m==8){
           color*=mix(1.15-.35*vFaro.y,.35,smoothstep(.6,.95,max(abs(vFaro.x),abs(vFaro.y))))*(kind<2.5?cell*1.3:1.);
-          color=color*.8+ember(.06*running*(.6+.4*body)+stop*(.5*body+2.1*core+.3));
+          color=color*.8+ember(.06*running*(.6+.4*body)+stop*(.5*body+2.1*core+.3)*(wheelFinish.w==13.||wheelFinish.w==18.?.45:1.)); // (the big lamps of a truck burnt to white discs)
         }else{
           float leak=.85*cell/(1.+sq((high+.003)/.0095))+.3*cell*exp(-sq((high-.0135)/.0019));
           color=color*mix(1.,.4+.8*cell,step(high,.1))+ember((running*.42+stop*1.15)*leak+.012*running+.02*stop);
@@ -903,13 +1198,24 @@ void main(){
       else if(m==7)color+=ember(.04*running+.18*stop);
       #endif
       if(m==10&&vLocal.z>.7)color+=vec3(.86,.93,1.)*reverse*min(acceso,1.)*2.;
-      #ifdef RICCO
+      #if defined(RICCO)&&!defined(LASTRE)
       // Red light spilling on the paint and trim beside a lit lamp.
-      if((m<7||m==18)&&!vetro&&vFaro.w<.94)color+=vec3(1.,.012,.035)*((exp(-vFaro.w*5.334)-.0065)*(running*.11+stop*.42)*(.25+lumen(base)*1.3+.25*f)*mix(.35,1.,occ));
+      if((m<7||m==18)&&m!=1&&vFaro.w<.94)color+=vec3(1.,.012,.035)*((exp(-vFaro.w*5.334)-.0065)*(running*.11+stop*.42)*(.25+lumen(base)*1.3+.25*f)*mix(.35,1.,occ));
       #endif
     }
-    if(m==10&&vLocal.z<=.7)color+=fari(vec3(.86,.93,1.))*min(acceso,1.)*(.45+2.2*lamps)*nv*nv;
+    if(m==10&&vLocal.z<=.7)color+=fari(vec3(.86,.93,1.))*min(acceso,1.)*(.45+2.2*lamps)*nv*nv
+    #ifdef LASTRE
+      *(conca(m)?ardente(V,px):1.)
+    #endif
+    ;
+    #ifdef LASTRE
+    if(m>54&&m<58&&vLocal.z<0.)color+=fari(vec3(.88,.94,1.))*(min(acceso,1.)*2.2*lamps*dietroVetro(m,V,N));
+    #endif
+    #if defined(LASTRE)&&!defined(COACH_SKIN)
+    if(m==13)color=(color+vec3(1.,.33,.015)*.3*running)*prismi(px);
+    #else
     if(m==13)color+=vec3(1.,.33,.015)*.3*running;
+    #endif
     if((m==9||m==8)&&max(running,stop)>.1)tag+=.116;
   }
   gl_FragColor=vec4(aerial(max(color,vec3(0.)),P),tag);
@@ -944,8 +1250,16 @@ void main(){
   }
   #endif
   float rough,metal;
+  if(m==0&&lacca.w==1.&&vWheel.x<0.)m=49; // (a body of bare steel)
+  vec2 usura=m>6&&m<11||m>54&&m<58?vec2(0.):max(vFaro.xy,vec2(0.));
+  float curva=(dot(Nx,dPx)+dot(Ny,dPy))/max(dot(dPx,dPx)+dot(dPy,dPy),1.e-10);
   vec3 base=finishColor(m,rough,metal);
-  if(m>20)base=officinaMat(m,rough,metal); // meshes of the garage
+  if(m>26)base=materia(m,vLocal,vFace,px,usura.x,curva,sat(.78*damp+.54*rain),occ,N,rough,metal);
+  else if(m>20)base=officinaMat(m,rough,metal); // meshes of the garage
+  if(m==2&&vWheel.x<0.&&vLocal.y<.4)rough=.36; // (the lip under a bumper is satin plastic: polished it stood there like chrome)
+  #ifndef COACH_SKIN
+  if(m==6&&vWheel.x>=0.)gomma(base,rough,N,occ,px,sat(.78*damp+.54*rain));
+  #endif
   bool script=false,plated=false;
   // Door mirrors, seen from behind: set for the driver and slightly convex,
   // so they hold the road the car has just left, horizon and all.
@@ -1045,10 +1359,10 @@ void main(){
   if(m==0&&(coachFinish.x>.5||disegno[0].x>.5||disegno[0].y>-.5))base=veste(base,vLocal,vFace);
   // (No pigment is quite black in any colour: half a percent of white in all of
   // them, or a red car is a sweet.)
-  if(m==0)base=pow(max(base,vec3(.02)),vec3(2.2))*.97+.0055;
+  if(m==0){base=smalto(pow(max(base,vec3(.02)),vec3(2.2))*.97+.0055,vFace);rough+=.2*gesso;if(vWheel.x<0.&&px<.012)N=buccia(N,px);}
   // opaco: 0 a gloss coat, .5 satin, 1 matt.
-  float opaco=m!=0?0.:paintMix.z>=0.?paintMix.z:coachFinish.y==1.?.5:0.,satin=smoothstep(0.,.5,opaco),nacre=m!=0?0.:max(paintMix.y,float(coachFinish.y==2.));
-  bool glossy=m==0||m==1||m==2||m==7||m==14;
+  float opaco=m!=0?0.:lacca.w==2.?.8:paintMix.z>=0.&&lacca.z<=0.?paintMix.z:coachFinish.y==1.?.5:0.,satin=smoothstep(0.,.5,opaco),nacre=m!=0?0.:max(max(paintMix.y,float(coachFinish.y==2.)),.55*float(lacca.w==3.));
+  bool glossy=m==0||m==1||m==2||m==7||m==14||m==49;
   #ifndef LITE
   if(vWheel.x>=0.){
     if(m==13||m==16)metal=.59;
@@ -1182,7 +1496,7 @@ void main(){
     // metallic, strong reds, yellows and whites carry only a little mica.
     // An order says it itself: none at all under a solid colour, half and more in a metallic.
     float grana=paintMix.x>.01?paintMix.x:.45,ordine=float(paintMix.x>.01);
-    float mica=max(paintMix.x>=0.?ordine*(.52+.42*paintMix.x):mix(.88,.13,smoothstep(.2,.55,top)),.8*nacre);
+    float mica=max(paintMix.x>=0.?ordine*(.52+.42*paintMix.x):lacca.w==2.?0.:mix(.88,.13,smoothstep(.2,.55,top))*(1.-lacca.x),max(.8*nacre,.9*lacca.y));
     // The flakes under a colour are dimmer than they look in the tin: twice
     // as much and the coat over them reads as satin plastic.
     // (An ordered metallic keeps its colour where the sun lies on it: a red goes to bright red, not to pink.)
@@ -1190,6 +1504,8 @@ void main(){
     // Pearl: the interference tint turns toward the edge of a panel, to blue
     // or to the colour that was ordered.
     float volta_=pow(1.-nv,1.56);
+    // (Candy: the light goes through clear red twice, the flatter one looks the longer the way: from bright red to nearly black.)
+    scale=mix(scale,candito(base,volta_),lacca.y);
     scale+=nacre*mix(vec3(.03,.008,-.012),dot(paintFlip,vec3(1.))>0.?.8*pow(paintFlip,vec3(2.2)):vec3(.02,.09,.2),volta_)*(.4+lumen(base));
     if(dot(paintFlip,vec3(1.))>0.)base=mix(base,pow(paintFlip,vec3(2.2)),.65*nacre*volta_);
     float edgeN=max(0.,1.-nv);
@@ -1204,36 +1520,45 @@ void main(){
     float flop=mix(mix(1.15,.34,edgeN*edgeN),mix(1.42,.2,pow(edgeN,1.4)),ordine);
     // (In the shade the colour is fed by the lit wood around it as much as by the
     // blue above: red stays red there. Fed by the sky alone it went to soot.)
-    vec3 pigment=base*mix(1.,.5,mica)*(mix(ambient,soft,.45)*ao+keyLight*nl*shade);
+    // (A white sheet hands on light from half the world: with half of it from one direction there lay pink bands under every red maple.)
+    float bianco=smoothstep(.3,.7,min(base.r,min(base.g,base.b)));
+    soft=mix(soft,mix(vec3(lumen(soft)),soft,.35),bianco);mica*=1.-.6*bianco;
+    vec3 pigment=base*mix(1.,.5,mica)*(mix(ambient,soft,mix(.45,.15,bianco))*ao+keyLight*nl*shade);
     vec3 flake=scale*mica*flop*(soft*so*1.05+beam*nl*ggx(nh,rug)*smithV(nv,nl,rug));
     #ifndef LITE
-      float glitter=platelets(tex*mix(1.4,.55,grana),px*mix(1.4,.55,grana),N,Tn,Bn,H)*(.45+.75*grana);
+      // (single ones within a metre or two only: from farther off a pixel holds a hundred, that is the sheen, and white points looked like dust)
+      float glitter=px<.0009?platelets(tex*mix(1.4,.55,grana),px*mix(1.4,.55,grana),N,Tn,Bn,H)*(.45+.75*grana)*(1.-smoothstep(.0003,.0009,px)):0.;
       flake+=beam*glitter*mix(vec3(lumen(scale)),scale,mix(.6,.82,ordine))*mica*(1.+nacre)*(.25+.75*nl)*(1.-.9*drip)*1.6;
     #endif
     // Clear coat: 4 percent straight on, a mirror along the edges.
     float F=.043+.957*f;
-    vec3 env=opaco>.02?mondo(P,h,normalize(mix(R,N,.3*opaco)),cubeTop-mix(6.,3.4,opaco)):nitida(P,h,R,0.,Rx,Ry);
+    vec3 env=opaco>.02?mondo(P,h,normalize(mix(R,N,.3*opaco)),cubeTop-mix(6.,3.4,opaco)):nitida(P,h,R,5.*gesso,Rx,Ry);
     reflection=env;
-    F*=mix(1.,.5,opaco);
+    F*=mix(1.,.5,opaco)*(1.-.55*gesso);
     // Water filling the last of the peel, and a sun the size it has.
     float a1=opaco>.02?mix(.12,.5,opaco):.02;a1=sqrt(a1*a1+min(.05,.35*bend));
     float a2=max(a1,.17);
     float Fs=(.043+.957*pow5(1.-vh))*mix(1.,.6,opaco);
     float sunMirror=ggx(nh,a1)*smithV(nv,nl,a1)*.92+ggx(nh,a2)*smithV(nv,nl,a2)*.08;
+    pigment*=mix(vec3(1.),base/max(top,.02),.6*bagnato);
     sotto=(pigment*(1.-.75*bagnato)+flake*(1.-1.35*bagnato))*(1.-F)*.96;
-    color=sotto+env*F*so+lampo(raggio*nl*Fs*sunMirror,4.)*vivo;
+    color=sotto+cieloSuRosso(env,base)*F*so+lampo(raggio*nl*Fs*sunMirror,4.)*vivo;
   }else{
     float a=max(rough*rough,.02);a=sqrt(a*a+min(.06,.35*bend));
-    vec3 F0=mix(vec3(m==6?.022:.04),base,metal);
+    vec3 F0=mix(vec3(.04*mix(1.,.4,smoothstep(.38,.62,rough))),base,metal),T=vec3(0.);
     float lodR=specchio?lod0:max(lod0,cubeTop+1.2*log2(max(rough,.02))-.6);
     // What is polished holds a picture, what is grained holds a glow. And no
     // black plastic is blue: under a clear sky the eye knows it for grey.
-    vec3 env=rough<.13?nitida(P,h,R,specchio||rough<.08?0.:2.,Rx,Ry):mondo(P,h,rough>.45?normalize(mix(R,N,.35)):R,lodR);
+    vec3 env;
+    if(fibra.w>0.){T=safeNorm(fibra.xyz-N*dot(fibra.xyz,N));env=spazzolata(P,h,V,N,T);if(m==49||m==35)env=mix(vec3(lumen(env)),env,.3);}
+    else env=rough<.13?nitida(P,h,R,specchio||rough<.08?0.:2.,Rx,Ry):mondo(P,h,rough>.45?normalize(mix(R,N,.35)):R,lodR);
     if(metal<.5&&rough>.3)env=mix(vec3(lumen(env)),env,.45);
     reflection=env;
-    vec3 body=base*(1.-metal)*((metal<.5&&rough>.3?mix(vec3(lumen(ambient)),ambient,.6):ambient)*ao+keyLight*nl*shade);
+    vec3 fondo=vec3(0.); // (what shows through a lens)
+    if(vWheel.x<0.&&spenta(m)){fondo=spento(m,P,h,V,N,nv,ambient,px)*mix(.25,1.,occ);base*=.15;}
+    vec3 body=fondo+base*(1.-metal)*((metal<.5&&rough>.3?mix(vec3(lumen(ambient)),ambient,.6):ambient)*ao+keyLight*nl*shade);
     vec3 Fs=F0+(1.-F0)*pow5(1.-vh);
-    color=body+env*envSplit(F0,rough,nv)*so+lampo(raggio*nl*Fs*ggx(nh,a)*smithV(nv,nl,a),5.)*vivo;
+    color=body+env*envSplit(F0,rough,nv)*so+lampo(raggio*nl*Fs*(fibra.w>0.?seta(H,N,T,max(.3*rough,.05),min(1.2*rough,.5))*(m==49?.2:1.):ggx(nh,a))*smithV(nv,nl,a),m==49?.8:fibra.w>0.?.9:5.)*vivo+base*(rinvio*fari_(P));
     if(metal>.5)color+=base*ambient*.1*ao;
   }
   // --- Glass --------------------------------------------------------------
@@ -1267,16 +1592,15 @@ void main(){
         vec4 luogo=fughe[7];
         if(luogo.x<=0.)luogo=vec4(sport?.9:id==7.?1.2:id==6.||id==8.?1.07:id==13.?1.6:.98,sport?.42:.12,sport?9.:1.02,-.62);
         float alto=smoothstep(.98,1.02,luogo.x),dietro_=smoothstep(-.01,.01,vLocal.z-luogo.y-.17)*(sport?0.:1.);
-        inside=abitacolo(vLocal,d,px,ambient,textureLod(probe,-V,cubeTop-5.8).rgb,luogo,luogo.x+mix(.42,.5,alto),mix(.35,1.,alto),step(.5,acceso),fract(plateInfo.x*.61803))
+        inside=abitacolo(vLocal,d,px,ambient,textureLod(probe,-V,cubeTop-5.8).rgb,luogo,luogo.x+mix(.42,.5,alto),mix(.35,1.,alto),step(.5,acceso)*step(.5,chiguida.w),fract(plateInfo.x*.61803))
           *mix(vec3(.43,.46,.465),mix(vec3(.33,.345,.35),vec3(.16,.167,.172),alto),dietro_)+vec3(.0022,.0024,.0027)*(1.+2.*lumen(ambient));
       }
       float velata=rear>.5?glassTint.y:normalize(vFace).z<-.25?glassTint.z:glassTint.x;
       if(velata>=0.)inside*=mix(1.6,.05,sqrt(velata));
+      inside*=1.-.94*fritta;
+      env*=tetto_(normalize(vFace).y,nv,pow5(1.-nv),F);
       if(wheelFinish.w<.5&&lunotto.w>0.&&vFace.y>.75&&vLocal.z>.6)inside=mix(inside,vec3(.05,.03,.019)*(ambient+keyLight*.1),.8*serpentina(vLocal));
-      // On glass the sun stays small and hot; a film of dust spreads a little.
-      float a=.017,Fs=.04+.96*pow5(1.-vh);
-      a=a*a+min(.03,.35*bend);
-      float n2=max(nh*nh,.05),scatto=exp((1.-1./n2)/a)/(3.14159265*a*n2*n2)+.05*ggx(nh,.13);
+      float Fs=.04+.96*pow5(1.-vh);
       // A trace of dust on the outside catches the sun and the sky.
       #ifdef LITE
         const float patina=.42;
@@ -1290,7 +1614,7 @@ void main(){
       #else
         const float dentro=.24;
       #endif
-      color=inside*(1.-F)+env*(F+dentro*F*(1.-F)*(1.-F))*mix(vec3(1.),vec3(.93,.985,1.),.6)*mix(.55,1.,so)+dustGlow+lampo(raggio*nl*2.*Fs*scatto*smithV(nv,nl,.03),4.)*vivo;
+      color=inside*(1.-F)+env*(F+dentro*F*(1.-F)*(1.-F))*mix(vec3(1.),vec3(.93,.985,1.),.6)*mix(.55,1.,so)+dustGlow+soleVetro(raggio,N,H,nv,nl,Fs,bend,120.)*vivo;
       color*=mix(.25,1.,smoothstep(.1,.6,occ));
     }else if(sport&&vLocal.z< -1.54&&abs(vLocal.x)>.38&&vLocal.y>.53){
       // Headlamp: thin optical coating, violet at the outer edge.
@@ -1381,6 +1705,8 @@ void main(){
     vec3 earth=mix(vec3(.15,.135,.115),vec3(.045,.039,.032),sat(moisture))*(ambient*ao+keyLight*nl*shade);
     color=mix(color,earth,grit*(1.-.6*metal));
   }
+  if((m==45||m>54&&m<58)&&vWheel.x<0.)color=coperchio(color,P,h,V,px,shade);
+  color=segni(color,m==0,usura,sat(moisture),ambient*ao+keyLight*nl*shade);
   color*=1.-.95*taglio;
   float leafy=leaves*smoothstep(.6,.88,normalize(vNormal).y)*float(vWheel.x<0.);
   if(leafy>.001&&(m<=3||m==14||m==18)){
@@ -1393,7 +1719,7 @@ void main(){
   // (under a snow cloud light comes from all sides and paint has no glow of its own)
   if(m==0&&vWheel.x<0.)color*=1.-.17*snowCover*rainCloud;
   if(snowCover>.01&&vWheel.x<0.&&m!=6&&!script){
-    vec3 top;float caldo=(m==5||m==17||m==4)&&vLocal.z>1.4&&vLocal.y<.5?1.:m>=7&&m<=10?.75:plated?.7:0.;
+    vec3 top;float caldo=canna(m)||(m==5||m==17||m==4)&&vLocal.z>1.4&&vLocal.y<.5?1.:m>=7&&m<=10?.75:plated?.7:0.;
     vec3 su=normalize(vNormal);if(dot(su,V)<0.)su=-su;
     vec2 manto=neveAuto(vLocal,normalize(vFace),dLx,dLy,occ,rest,caldo,pane||m==1?1.:0.,top)*snowCover;
     if(manto.x+manto.y>.003){
@@ -1406,37 +1732,10 @@ void main(){
   }
   if(vWheel.x>=0.){
     // The wheel code was tuned on grey light; the golden light of a forest
-    // road turned rubber and iron to clay. Feed it a calmer, dimmer fill.
-    bool rubber=m==6||(m==3&&length(vLocal.yz)>wheelFinish.x);
+    // road turned iron to clay. Feed it a calmer, dimmer fill. (Rubber: pneumatici.js, only a torn wall is left to do here.)
+    bool rubber=m==6;
     vec3 fill=mix(vec3(lumen(ambient)),ambient,.45)*(rubber?.42:.85);
-    color=rollingSurface(color*mix(.12,1.,occ),m,fill,reflection,shade);
-    if(rubber)color=mix(vec3(lumen(color)),color,.6)*.8;
-    // The tread has run over a summer of dust: dark grey. The bumper's shade
-    // on it is that of the car as a whole, so half of it stays off.
-    #ifndef LITE
-      if(m==6)color+=vec3(.034,.0332,.032)*(1.-smoothstep(.5,.9,abs(normalize(vFace).x)))*(ambient*mix(.45,1.,occ)+keyLight*nl*shade)*mix(1.,.5,sat(moisture));
-    #endif
-    #ifdef LITE
-    if(rubber){
-      // Rubber that has seen a summer of roads: greyer than black, the sidewall
-      // with its lettering, ribs and rim guard, dust ground into both.
-      float r=length(vLocal.yz),k=sat((r-wheelFinish.x)/(wheelFinish.y-wheelFinish.x)),giro=atan(vLocal.z,vLocal.y),fermo=1.-sat(vWheel.x);
-      float fianco=smoothstep(.45,.85,abs(normalize(vFace).x)),chiaro=1.-smoothstep(.0014,.006,px);
-      float grana=texture2D(fields,vec2(giro*.9+plateInfo.x*.013,k*.35)).g,strisce=texture2D(fields,vec2(giro*3.1,k*.06+.4)).r;
-      float arco=abs(abs(giro)-1.5708),riga=step(abs(k-.55),.105)*step(arco,.62);
-      float lettere=fermo*riga*step(.22,fract(giro*17.))*step(.3,hash21(vec2(floor(giro*17.),3.7)))*step(.25,fract((k-.445)*9.5+.5*step(.5,hash21(vec2(floor(giro*17.),8.1)))));
-      float coste=fermo*step(abs(k-.83),.06)*step(.45,fract(giro*48.));
-      // Tread: four grooves round it, fine cuts across the ribs between them.
-      float corsa=(1.-fianco)*(1.-smoothstep(.0025,.009,px)),u_=vLocal.x/wheelFinish.z;
-      float intagli=1.-.8*corsa*max(1.-smoothstep(.035,.055+px/wheelFinish.z,min(abs(abs(u_)-.2),abs(abs(u_)-.58))),
-        fermo*chiaro*step(.8,fract(giro*22.+sign(u_)*.35*abs(u_)+.37*floor(abs(u_)*2.6+.5))));
-      float solco=1.-.5*exp(-sq((k-.13)/.022))-.35*exp(-sq((k-.73)/.014));
-      float polvere=sat((.026+.08*dusty)*(.35+.9*smoothstep(.35,1.,k)*fianco+.5*(1.-fianco))*(.35+1.1*grana+.5*(strisce-.5)))*(1.-.85*sat(moisture));
-      vec3 gomma=mix(vec3(.0125,.0123,.0122)*mix(1.2,1.,fianco)*(1.+chiaro*fianco*(.55*lettere+.3*coste))*mix(1.,solco,fianco*chiaro),vec3(.092,.082,.069),polvere)*intagli;
-      float volta=1.-.6*smoothstep(.1,.95,vWheel.y/wheelFinish.y);
-      color=color*.55+gomma*(ambient*.62+keyLight*nl*shade)*mix(.3,1.,occ)*volta*mix(1.,.55,sat(moisture));
-    }
-    #endif
+    color=rollingSurface(rubber?color:color*mix(.12,1.,occ),m,fill,reflection,shade);
     if(m==17&&vLocal.x<.051){
       // Lapped iron: the grain runs round the disc, so the sun and the sky
       // stretch into a bow tie through the hub that stays put as it turns.
@@ -1445,13 +1744,11 @@ void main(){
       vec3 steel=vec3(.46,.455,.45)*(fill*.35+reflection*.4);
       color=mix(color,steel,.62)+(beam*exp(-th*th*150.)*.045+fill*exp(-tv*tv*16.)*.55)*vec3(1.,.99,.97)*occ;
     }
-    if(snowCover>.01){
-      // What the road throws up packs into the barrel of the rim and between the blocks of the tread, and dries grey on the sidewall.
-      float r=length(vLocal.yz),giro=atan(vLocal.z,vLocal.y),lato=smoothstep(.45,.85,abs(normalize(vFace).x));
+    if(snowCover>.01&&!rubber){
+      // What the road throws up packs into the barrel of the rim.
+      float r=length(vLocal.yz),giro=atan(vLocal.z,vLocal.y);
       vec4 k1=texture2D(fields,vec2(giro*.63662+plateInfo.x*.013,r*2.3+.2)),k2=texture2D(fields,vec2(giro*2.86479,r*7.1+vLocal.x*5.));
-      float clot=.6*k1.g+.4*k2.b,q;
-      if(rubber)q=mix(.5*smoothstep(.48,.62,clot)*mix(1.,.45,sat(vWheel.x)),.22+.5*smoothstep(.45,.62,clot+.1*(r-wheelFinish.x)/max(.02,wheelFinish.y-wheelFinish.x)),lato);
-      else q=.12+.8*smoothstep(.5,.6,clot+.34*smoothstep(.72,1.,r/max(wheelFinish.x,.05))-.1*sat(vWheel.x)-.06);
+      float clot=.6*k1.g+.4*k2.b,q=.12+.8*smoothstep(.5,.6,clot+.34*smoothstep(.72,1.,r/max(wheelFinish.x,.05))-.1*sat(vWheel.x)-.06);
       if(m==17)q*=.1; // (the discs are warm)
       color=mix(color,neveLuce(P,N,shade,mix(.35,1.,occ))*mix(vec3(.5,.47,.43),vec3(.84,.84,.83),smoothstep(.55,.72,clot)),q*snowCover);
     }
@@ -1522,7 +1819,7 @@ void main(){
         // Each block is a cup: a lit lower lip, a shaded upper one.
         float lip=smoothstep(.6,.95,max(abs(frame.x),abs(frame.y)));
         color*=mix(1.15-.35*frame.y,.35,lip)*(kind<2.5?celle(vLocal.x*.6,look.x,px)*1.3:1.);
-        color=color*.8+ember((.06*running*(.6+.4*body)+stop*(.5*body+2.1*core+.3))*chips);
+        color=color*.8+ember((.06*running*(.6+.4*body)+stop*(.5*body+2.1*core+.3)*(wheelFinish.w==13.||wheelFinish.w==18.?.45:1.))*chips);
         lit=stop;
       }
     }else if(m==7){
@@ -1550,6 +1847,7 @@ void main(){
       }
     }
   }
+  if(m>54&&m<58&&vLocal.z<0.&&vWheel.x<0.)color+=fari(vec3(.88,.94,1.))*(min(acceso,1.)*3.*lamps*dietroVetro(m,V,N));
   if(m==10&&vLocal.z<=.7&&vWheel.x<0.){
     if(vLocal.z< -1.38&&wheelFinish.w<2.5){
       // Narrow forward lobe, a slower roll-off on a raised lamp at
@@ -1563,15 +1861,22 @@ void main(){
       color=.676*min(color,vec3(.53))+bulb*flux*1.1*min(acceso,1.);
     }else{
       float beamOut=pow(sat(-normalize(V*mat3(modelMatrix)).z),6.);
-      color+=fari(vec3(.86,.93,1.))*min(acceso,1.)*(.35+lamps*(1.1+5.*beamOut));
+      // (a car of 1969 has no light on by day)
+      float epoca=wheelFinish.w==16.||wheelFinish.w==19.||wheelFinish.w==20.?0.:1.; // (1969, 1950, 1952)
+      float caldo=conca(m)?ardente(V,px):1.;
+      color+=fari(mix(vec3(1.,.82,.56),vec3(.86,.93,1.),epoca))*min(acceso,1.)*(.35*epoca+lamps*(1.1+5.*beamOut))*caldo;
       // By day the strip is the running light of a car under way, brighter
       // than sunlit paint. The older cars drive on their warm bulbs instead.
       vec3 giorno=mix(vec3(.9,.95,1.),vec3(.6,.48,.33),step(5.5,wheelFinish.w)*step(wheelFinish.w,8.5));
-      color+=fari(giorno)*min(acceso,1.)*(1.-smoothstep(.02,.3,lamps))*(1.3+9.*beamOut);
+      color+=fari(giorno)*(epoca*min(acceso,1.)*(1.-smoothstep(.02,.3,lamps))*(1.3+9.*beamOut)*caldo);
     }
   }
   if(m>=7&&m<=9)color*=1.-.9*taglio;
-  if(m==13&&vWheel.x<0.)color+=vec3(1.,.33,.015)*(.1+.25*min(lamps,1.))*running;
+  if(m==13&&vWheel.x<0.){
+    // The ambers of the later cars are deep lenses: prisms across a dark cup, bright where the lamp stands behind them.
+    if(wheelFinish.w>12.5)color*=mix(.62,.3+.7*(.5+.5*cos(vLocal.x*880.))*(.5+.5*cos(vLocal.y*880.))+.25*nv*nv,1.-smoothstep(.0012,.0035,px));
+    color+=vec3(1.,.33,.015)*(.1+.25*min(lamps,1.))*running*(wheelFinish.w>12.5?.35+.9*nv*nv:1.);
+  }
   #ifdef LITE
     if(m>=7&&m<=10)color*=mix(.25,1.,power);
   #endif
@@ -1579,12 +1884,27 @@ void main(){
   // The mask in alpha keeps a sharp silhouette in the shutter pass and
   // marks a lit lamp for the lens.
   if((m==9||m==8)&&lit>.1)tag+=.116;
-  if(beacon>.5&&(m==7||m==12)&&vLocal.y>1.48){
-    // Slow alternating flash: red on the left half, blue on the right.
-    float phase=fract(clock*.8+(m==12?.5:0.));
-    float on=smoothstep(0.,.06,phase)*(1.-smoothstep(.4,.46,phase));
-    color+=(m==12?vec3(.1,.3,1.):vec3(1.,.07,.04))*on*3.2;
-    tag+=.116*on;
+  // The lamps of the working cars (servizio.js, which throws their light): 1 a trooper parked by the road, slow, red on the left half and blue on the
+  // right; 2 the same on duty; 3 the amber beacons of the plow, turning; 4 and 5 the school bus, amber in turn while it slows down, red once it stands; 6 the pumper's red ones.
+  if(beacon>.5&&vWheel.x<0.&&(m==7||m==12||m==13)){
+    // (red never more than twice a second, all lamps of a car together never more than three times, a tenth of a second to rise and to fall: quicker ones can bring on a fit. A quarter on top of the number: burning steadily, for whoever has asked for less motion.)
+    float on=0.,t=clock+.02;
+    bool calm=fract(beacon)>.2;
+    if(beacon<2.5){
+      if(m!=13&&vLocal.y>1.42){
+        float q=fract(beacon<1.5?clock*.8+(m==12?.5:0.):t*1.3+(m==12?.5:0.));
+        on=calm?.8:beacon<1.5?smoothstep(0.,.06,q)*(1.-smoothstep(.4,.46,q)):smoothstep(0.,.14,q)*(1.-smoothstep(.3,.44,q))*2.;
+      }
+    }else if(beacon<3.5){
+      if(m==13&&(vLocal.y>2.7||vLocal.y>2.35&&vLocal.z>3.)){float a=clock*7.5+(vLocal.x>0.?3.1416:0.);on=calm?.9:.22+2.2*pow(.5+.5*dot(normalize(V.xz+1.e-4),vec2(cos(a),sin(a))),9.);}
+    }else if(beacon>5.5){
+      if(m==7&&vLocal.y>1.35){float q=fract(t+(vLocal.x>0.?.5:0.));on=calm?.8:smoothstep(0.,.12,q)*(1.-smoothstep(.36,.5,q))*1.8;}
+    }else if(vLocal.y>2.64&&vLocal.y<2.86||beacon>4.5&&vLocal.x<-1.2&&vLocal.z>-2.5&&vLocal.z<-1.7){ // (the eight lamps at the edge of the roof, and the two on the stop arm)
+      float q=fract(t*.95+(vLocal.y>2.6?(vLocal.x>0.?.5:0.):vLocal.y>1.5?.5:0.));
+      on=float(m==(beacon<4.5?13:7))*(calm?.8:smoothstep(0.,.11,q)*(1.-smoothstep(.42,.53,q))*1.6);
+    }
+    color+=(m==12?vec3(.1,.3,1.):m==13?vec3(1.,.42,.03):vec3(1.,.07,.04))*on*3.2;
+    tag+=.116*min(on,1.);
   }
   gl_FragColor=vec4(aerial(max(color,vec3(0.)),P),tag);
 #endif

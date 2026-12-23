@@ -24,6 +24,7 @@ for(const [id,least] of Object.entries(roads))test('houses of '+id,()=>{
   assert.ok(r.smoke,'some chimneys smoke')
   // drawn within 200 m, beyond, and within 110 m of a cell. The simple form of
   // the houses past 150 m gave up a third of the detail; the hedges and heaps
-  // on the lawns (real-giardini.js) took a little of it back.
-  const t=r.tri;assert.ok(t.detail<1e6&&t.far<.15e6&&t.near<.95e6&&t['Shrubs and hedges']<1.25e5,'triangle budget '+JSON.stringify(t))
+  // on the lawns (real-giardini.js) took a little of it back. Cornwall-on-Hudson has 441 houses; gutters, vents,
+  // roof pipes and doors with panels (gronde.js, infissi.js) brought its near level from .89 to 1.07 million.
+  const t=r.tri;assert.ok(t.detail<1e6&&t.far<.15e6&&t.near<1.2e6&&t['Shrubs and hedges']<1.25e5,'triangle budget '+JSON.stringify(t))
 })

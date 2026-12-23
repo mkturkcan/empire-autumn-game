@@ -1,14 +1,17 @@
 import * as T from 'three'
+import {quando} from './primo.js'
 import {impactPrograms} from './damage.js'
 import {warmRealBuildings} from './real-buildings.js'
 import {peso,respiro} from './sgombero.js'
 import {darkroom} from './sviluppo.js'
 import {modelsLeft} from './scan.js'
+import {inViaggio} from './vegetation.js'
+import {inCava} from './sassi.js'
 import {ombra} from './impronta.js'
 import {piota} from './piota.js'
 import {lite,snello} from './leggero.js'
-import {relay,isShort,rinuncia,rincorsa} from './staffetta.js'
-import {anticipo,pronto,attendi,resto} from './anticipo.js'
+import {relay,isShort,rinuncia,rincorsa,anzi} from './staffetta.js'
+import {anticipo,pronto,attendi,resto,parte} from './anticipo.js'
 import {dividi,poi} from './poi.js'
 import {machine} from './leggero.js'
 import {prova} from './guardia.js'
@@ -70,7 +73,7 @@ const word=label=>words.find(([re])=>re.test(label))?.[1]
 // Texture upload and program linking are the two steps that can otherwise
 // stall the very first drive. No animation or frame is drawn in this stage.
 const LONG=8e3 // ms, trial draws on a Mac
-export async function warmDevice(g,progress,interior=false){
+export async function warmDevice(g,progress,interior=false,idle=[]){
   const r=g.r,trace=globalThis.__stradaBootTrace
   if(!r.compileAsync)return
   const scene=g.scene
@@ -89,7 +92,7 @@ export async function warmDevice(g,progress,interior=false){
     if(real&&g.rival&&!g.rival.car&&g.car?.data)try{g.rival.create(g.car.data.id);g.rival.car.visible=false}catch(e){console.warn('rival',String(e))}
   }
   if(g.crashes){
-    g.crashes.prepareBodies?.([g.car.data,...(g.trafficData??[])])
+    g.crashes.prepareBodies?.([g.car.data,...(g.trafficData??[])].filter(Boolean))
     g.impactPrograms??=impactPrograms([g.car,g.reflector,...g.livery?[{shell:g.livery}]:[]],g.crashes) // (an opponent gets dents as well)
     // The pages of the tools (LEAN) show whole cars: crumpled sheet, the two dearest programs of all, links there on the first blow. (?wreck=1 as in the game)
     const dents=globalThis.__scan==='half'&&!/[?&]wreck=1/.test(globalThis.location?.search??'')?[]:g.impactPrograms
@@ -123,7 +126,7 @@ export async function warmDevice(g,progress,interior=false){
   // Five more that only the first picture asked for: the turf from above (prato.js), the share of the sun, a face of the mirror, shadows of shrubs and logs.
   if(g.erba&&!lite)main.push(new T.Mesh(g.sky.geometry,piota().material))
   if(g.graffio?.rig.sunTrace.value)main.push(g.graffio.forma(g.optics))
-  if(!lite)main.push(...loose(g.specchio))
+  if(!lite)main.push(...loose(g.specchio),...g.optics.extra?.()??[])
   if(g.erba?.tappeto?.macchia)main.push(g.erba.tappeto.macchia.casters)
   // (the light game: what the first picture does not show is linked after the start, poi.js. Weather 2 rain, 4 snow, 5 storm, 0 changing)
   const sky=g.rig?.weather??0,part=items=>dividi(g,ease(items),interior,sky===2||sky===5||!sky,sky===4||!sky)
@@ -170,7 +173,7 @@ export async function warmDevice(g,progress,interior=false){
   const began=clock(),busy=new Map(),pictures=darkroom().did
   let text='Preparing the light',next='',said=-9
   const share=machine.metal?.5:1
-  let unit=.45,known=4,reached=0,toSend=textures.size,trouble=null,ring=()=>{}
+  let files=0,unit=.45,known=4,reached=0,toSend=textures.size,trouble=null,ring=()=>{}
   const tell=end=>{
     if(!progress)return
     const t=clock()-began,{left,did}=darkroom()
@@ -185,12 +188,17 @@ export async function warmDevice(g,progress,interior=false){
     for(const job of jobs)queue+=effort(job)
     if(!pronto(0)){rest=Math.max(rest,resto());next=word(anticipo.name)??next}
     rest=Math.max(rest,queue*unit/lanes,left*Math.min(1,t/Math.max(1,did-pictures)))+toSend*.02
+    // What only comes over the line (bodies, scans, stones): as long as the others took, so that the bar goes on while nothing else is left to do.
+    const way=modelsLeft()+inViaggio()+inCava();files=Math.max(files,way)
+    if(way)rest=Math.max(rest,way*Math.min(1.5,t/Math.max(1,files-way)))
     reached=end?1:Math.max(reached,Math.min(.985,t/(t+rest+.15)))
     if(next&&next!==text&&t-said>1.6){text=next;said=t}
     const v=end?1:reached*share // (on a Mac the second half belongs to the first draws)
     progress(v,v>.9?'Preparing the light':text,jobs.length?v+(share-v)*.6:share)
   }
   trace?.('ready to link',programs.length,textures.size)
+  // While the page waits for the driver it does what will be wanted next (main.js) and sorts the bodies for a crash. Nobody waits for any of it.
+  ;(async()=>{while(idle.length){await quando();idle.shift()?.()}await g.crashes?.anticipa?.(g)})().catch(e=>console.warn('idle',String(e)))
   // Drivers that report completion asynchronously compile on their own
   // threads: keep about as many programs in flight as the processor has.
   // Each submission restores the render target before yielding.
@@ -198,7 +206,12 @@ export async function warmDevice(g,progress,interior=false){
   // must be fully queried before compiling its next instance variant.
   const owner=new Set()
   const overlap=!!r.extensions?.has?.('KHR_parallel_shader_compile')
-  const lanes=!overlap?1:machine.metal?3:Math.max(2,Math.min(24,(globalThis.navigator?.hardwareConcurrency??4)*3>>2))
+  // (a Mac: three while Apple's compiler works. What it still knows from the last visit is back at once, and then three at a time only waited for the
+  // clock, 190 programs with 10 ms and more each: eight, until one takes its time again)
+  // (?metal=1 on a PC links like a PC: Windows' compiler under this rule took 29 of the 44 s of a first start here, and no Mac has it)
+  let quick=0
+  const mela=machine.metal&&/\bmetal\b|apple/i.test(machine.name)
+  let lanes=!overlap?1:mela?3:Math.max(2,Math.min(24,(globalThis.navigator?.hardwareConcurrency??4)*3>>2))
   trace?.('pipeline',lanes)
   const hand=job=>{
     const [item,target]=job,material=item.material,label=item.name||material.name||'material '+material.id,at=clock(),w=effort(job)
@@ -215,6 +228,7 @@ export async function warmDevice(g,progress,interior=false){
     task.then(()=>{
       trace?.('linked',label)
       const took=clock()-at
+      if(mela&&overlap){quick=took<(lanes>3?.12:.045)?quick+1:0;lanes=quick>5?8:3}
       if(w>2||took>.3)unit+=(took/w-unit)*w/(known+=w)
       // The graphics driver has linked these, but reflection on the first
       // drawn object can still force a synchronous program log query.
@@ -231,13 +245,15 @@ export async function warmDevice(g,progress,interior=false){
   // pictures are there: then it waits for those, 15 s at most.
   let linking=true
   const link=async()=>{
-    let looked=clock(),slice=looked,until=0,quiet=0
+    let looked=clock(),slice=looked,until=0,quiet=0,still=1/0,end=0
     try{
       // The itch.io edition has been compiling these very programs since the page opened (anticipo.js). Once it is through, they are at hand.
       if(!pronto(0)){await attendi(0);trace?.('head start',anticipo.n[0],anticipo.why)}
       for(;;){
         if(trouble)throw trouble
-        const j=busy.size<lanes?jobs.findIndex(([o])=>!owner.has(o.material)):-1
+        if(relay)anzi(g,!jobs.length)
+        // (none is begun any more once somebody has chosen another road: the next page opens only when every program that was begun is finished, anticipo.js)
+        const j=busy.size<lanes&&!parte()?jobs.findIndex(([o])=>!owner.has(o.material)):-1
         if(j>=0){
           hand(jobs.splice(j,1)[0])
           // Each costs the page some milliseconds: let it draw in between.
@@ -251,8 +267,10 @@ export async function warmDevice(g,progress,interior=false){
           if(late.length){programs.push(...late);enlist(late,g.mainTarget);quiet=0;continue}
         }
         if(idle){
-          const coming=darkroom().left+modelsLeft()
+          const coming=darkroom().left+modelsLeft()+inViaggio()+inCava() // (a Mac finishes the programs of the stones at their first draw, and that must not be in the drive; anywhere else a page quicker than the quarry showed the walls of whiteface as bare mortar)
           until||=clock()+15
+          // (a Mac: as long as things keep arriving, a minute more at most. What came later would finish its program in the middle of the drive)
+          if(machine.metal){end||=clock()+75;if(coming<still)until=Math.min(end,clock()+15);still=coming}
           if(coming)quiet=0
           if(coming?clock()>until:quiet++)break
         }
@@ -309,7 +327,7 @@ export async function warmDevice(g,progress,interior=false){
   let rest=[]
   if(machine.metal){const began=performance.now();let all=programs;try{all=generale(g,[...programs,...canvas],main,interior)}catch(e){console.warn('generale',String(e))}
     // (at most LONG for what rain, cockpit, race and crash need; the tools want all of it)
-    rest=await prova(g,all,v=>progress?.(.5+.5*v,v<.5?'Preparing the light':'Lighting the road',1),globalThis.__scan==='half'?Infinity:LONG);trace?.('first draws',all.length-rest.length,Math.round(performance.now()-began),'later '+rest.length)}
+    rest=await prova(g,all,(v,odd)=>progress?.(.5+.5*v,odd?'Adapting to your graphics card':v<.5?'Preparing the light':'Lighting the road',1),globalThis.__scan==='half'?Infinity:LONG);trace?.('first draws',all.length-rest.length,Math.round(performance.now()-began),'later '+rest.length)}
   await warmRealBuildings(g.realBuildings,r,g.camera)
   for(const k of lent)if(u[k].value===far)u[k].value=null
   r.getContext?.().scalo?.close()

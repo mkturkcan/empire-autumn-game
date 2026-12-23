@@ -11,9 +11,10 @@
 //   bark  info = (slot*.1 | birch 1, visibility, shade, flex)
 //   card  info = (2, visibility, shade, flex): 4 points root 0,0 tip .713, or 6
 //   points 0,0 .54,.54 1,1 for a leader; root pair first.
-import {kinds,clamp,smooth,mix,add,sub,dot,cross,len,norm,lerp,UP,jit,random,lightField,curve,builder,tube,card,lontana} from './chioma-base.js'
+import {kinds,clamp,smooth,mix,add,sub,dot,cross,len,norm,lerp,UP,jit,random,lightField,curve,builder,tube,card,lontana,snella,stuoia} from './chioma-base.js'
 import {conifer} from './conifere.js'
 import {rich} from './leggero.js'
+import {QUARTO} from './cambio.js'
 export {kinds,pineForm,habits,firForm,turned,dipped} from './chioma-base.js'
 const {sin,cos,sqrt,abs,min,max,PI,pow,exp,floor,ceil,round,hypot,atan2}=Math
 
@@ -112,7 +113,9 @@ export function broad(slot,seed=seeds[slot]){
     })
     const n=nodes[best],v=norm(sub(q.c,n.p)),L=len(sub(q.c,n.p)),segs=max(3,round(L/.5))
     // low limbs go out level and turn up toward the light, high ones start steeply
-    const h=n.trunk?smooth(k.bole,k.height*.8,n.p[1]):0,out=norm(add(add(v,n.d,.3+.45*h),n.trunk?[v[0]*(1-.7*h),.05+.5*h,v[2]*(1-.7*h)]:UP,.34)),pts=relaxed(curve(n.p,q.c,out,R,k.crook*1.25,segs)),ids=[best]
+    const h=n.trunk?smooth(k.bole,k.height*.8,n.p[1]):0,out=norm(add(add(v,n.d,.3+.45*h),n.trunk?[v[0]*(1-.7*h),.05+.5*h,v[2]*(1-.7*h)]:UP,.34)),pts=relaxed(curve(n.p,q.c,out,R,k.crook*(n.trunk&&!k.airy?2.3:1.25),segs)),ids=[best]
+    // (its own weight bends a long low limb down before the tips rise again)
+    if(n.trunk&&!k.airy)for(let i=1;i<pts.length-1;i++)pts[i][1]-=L*.075*(1-h)*sin(PI*pow(i/(pts.length-1),.8))
     if(n.trunk){limbs.push(0);const h=hypot(v[0],v[2])||1;starts.push([n.p[1],v[0]/h,v[2]/h])}
     for(let i=1;i<pts.length;i++)ids.push(grow(pts[i],ids.at(-1),norm(sub(pts[i],pts[i-1]))))
     // the bough runs on through its mass, a little up and out
@@ -203,8 +206,8 @@ export function broad(slot,seed=seeds[slot]){
   const light=lightField(p=>{const i=[0,1,2].map(j=>min(n3-1,max(0,floor((p[j]-lo[j])/st[j]))));return min(2.2,area[(i[2]*n3+i[1])*n3+i[0]])},lo,hi,n3)
   // --- wood
   const rim=trunk.map(i=>nodes[i].p),knots=branches.filter(b=>b.main).map(b=>{const p=nodes[b.ids[0]].p,q=nodes[b.ids[1]].p;return [p[1],atan2(q[2]-p[2],q[0]-p[0]),rad(nodes[b.ids[1]])]})
-  tube(hero,{pts:rim,rad:boleR,flex:trunk.map(()=>0),order:0,knots},16,code,k,light,1)
-  tube(mid,{pts:rim,rad:boleR,flex:trunk.map(()=>0),order:0,knots},8,code,k,light,1,2)
+  tube(hero,{pts:rim,rad:boleR,flex:trunk.map(()=>0),order:0,knots,verso:rich},16,code,k,light,1)
+  tube(mid,{pts:rim,rad:boleR,flex:trunk.map(()=>0),order:0,knots,piede:rich},8,code,k,light,1,2)
   // As many sides as the girth needs, as far as it has it: a limb as thick as an arm runs
   // out into a twig, and drew its nine sides every 12 cm to the tip (a third of all
   // triangles beside the road).
@@ -223,7 +226,7 @@ export function broad(slot,seed=seeds[slot]){
     const end=pts.length-1
     for(let j=1,a=0;j<=end;j++){
       if(j<end&&nodes[b.ids[j+1]].load===nodes[b.ids[j]].load)continue
-      const by=j===end&&!forks.has(b.ids[end])?.72:.2
+      const by=j===end&&!forks.has(b.ids[end])?.72:k.airy?.2:1-exp(-(nodes[b.ids[j]].s-nodes[b.ids[a]].s)/5.5)
       for(let i=a+1;i<=j;i++)rs[i]=min(rs[i-1],max(.006,rs[i]*(1-by*(i-a)/(j-a))))
       a=j
     }
@@ -233,15 +236,42 @@ export function broad(slot,seed=seeds[slot]){
     // or its sawn end stood beside a steep fork.
     const back=nodes[root.up]
     if(rs[0]>.02&&back){const v=sub(back.p,root.p),L=len(v)||1;pts.unshift(add(root.p,v,min(1,(2.2*rs[0]+.04)/L)));rs.unshift(rs[0]*.8);flex.unshift(flex[0]);o.vento.unshift(o.vento[0])}
-    if(root.trunk)o.skin=p=>{
-      let i=1;while(i<trunk.length-1&&nodes[trunk[i]].p[1]<p[1])i++
-      const a=nodes[trunk[i-1]].p,c=nodes[trunk[i]].p,t=clamp((p[1]-a[1])/(c[1]-a[1]||1)),x=p[0]-mix(a[0],c[0],t),z=p[2]-mix(a[2],c[2],t),d=hypot(x,z)||1,r=mix(boleR[i-1],boleR[i],t)
-      return [[x/d,.08,z/d],.85*smooth(2.1,1.05,d/r)]
-    }
+    if(root.trunk){
+      const presso=p=>{
+        let i=1;while(i<trunk.length-1&&nodes[trunk[i]].p[1]<p[1])i++
+        const a=nodes[trunk[i-1]].p,c=nodes[trunk[i]].p,t=clamp((p[1]-a[1])/(c[1]-a[1]||1)),x=p[0]-mix(a[0],c[0],t),z=p[2]-mix(a[2],c[2],t),d=hypot(x,z)||1
+        return [x/d,z/d,d/mix(boleR[i-1],boleR[i],t)]
+      }
+      o.skin=p=>{const [x,z,q]=presso(p);return [[x,.08,z],.85*smooth(2.1,1.05,q)]};o.nodo=p=>presso(p)[2]
+    }else o.nodo=p=>len(sub(p,root.p))/max(.01,stout)
     stick(o,sh)
     // (the limbs of a birch are thin: with the maple's limit its crown at 60 m
     // hung on a bare pole)
-    if(rs[0]>(k.airy?.0145:.028))tube(mid,k.airy?{...o,rad:rs.map(r=>max(r,.015))}:o,rs[0]>.07?5:rs[0]>.045?4:3,code,k,light,sh,2)
+    // (Every second ring. Out of the pole a limb starts at the fork itself, hidden in the wood: from the point below it the short row of rings ran up along the
+    // pole and turned off half a metre out, like a pipe.)
+    if(rs[0]>(k.airy?.0145:.028)){
+      // (A thick limb takes the curve of the near one: with a straight line from every second point to the next it had elbows, and with five sides it was a beam.)
+      const from=root.trunk&&pts.length>b.ids.length?1:0,q0={...o,pts:pts.slice(from),rad:(k.airy?rs.map(r=>max(r,.015)):rs).slice(from),flex:flex.slice(from),vento:o.vento.slice(from),tondo:rs[0]>.045?.35:0,forca:!root.trunk&&pts.length>b.ids.length},grosso=rich&&rs[0]>.055,q=grosso?{...smoothed(q0),tondo:.3}:q0
+      tube(mid,q,grosso&&rs[0]>.09?6:rs[0]>.055?5:rs[0]>.04?4:3,code,k,light,sh,2)
+    }
+  }
+  // Side branches on the bare inner half of a limb, without leaves, for it is too dark there: a limb that ran to its leaves without a single one was a pipe.
+  const legna=random(seed^0x77e1)
+  if(!k.airy)for(const b of branches){
+    if(!b.main)continue
+    const n=b.ids.map(i=>nodes[i]),L=n.at(-1).s;let at=.5+.6*legna(),side=legna()<.5?1:-1
+    for(let q=0;q<3&&at<min(.6*L,4.4);q++,at+=.75+.95*legna()){
+      const j=n.findIndex(x=>x.s>=at);if(j<1||j>=n.length-2)break
+      const r1=n[j].r??rad(n[j]),g=norm(sub(n[j+1].p,n[j-1].p)),u=norm(cross(g,UP)),l=.8+1.1*legna(),r0=min(.5*r1,.011+.013*l);side=-side
+      const ramo=(p,d,l,r,sides,num,sh,fork)=>{
+        const pts=[p];for(let i=1;i<=num;i++){d=norm(add(add(d,jit(legna,.3)),UP,.07));pts.push(add(pts[i-1],d,l/num))}
+        const o={pts,rad:pts.map((_,i)=>mix(r,.0032,pow(i/num,.8))),flex:pts.map((_,i)=>.3+.3*i/num),order:2,vento:pts.map((_,i)=>bow(n[j],l*i/num)),nodo:fork?null:p=>len(sub(p,n[j].p))/max(.01,r1)}
+        tube(hero,o,sides,code,k,light,sh);return o
+      }
+      const o=ramo(n[j].p,norm(add(add(g.map(x=>x*(.3+.5*legna())),u,side*(.7+.4*legna())),UP,-.25+.8*legna())),l,r0,4,5,.9+.2*legna())
+      if(rich&&r0>.012)tube(mid,{...o,nodo:null},3,code,k,light,1,3)
+      for(const i of [2,3]){const d=norm(sub(o.pts[i+1],o.pts[i-1])),v=norm(cross(d,add(UP,jit(legna,.8)))),s=i&1?1:-1;ramo(o.pts[i],norm(add(add(d,v,s*(.7+.4*legna())),UP,.2)),l*(.3+.25*legna()),o.rad[i]*.62,3,3,.9,true)}
+    }
   }
   for(const a of arms){
     const m=a.pts.length-1
@@ -267,6 +297,8 @@ export function chioma(slot){
   g.userData.middle.userData.lontana=lontana(mid,slot===2?.02:.045)
   g.userData.middle.userData.fronde=mid.fronde
   g.userData.meta=hero.meta
+  if(rich&&slot===4)g.userData.middle.userData.stuoia=stuoia(g.userData.middle,1.6)
+  if(rich&&slot<3)g.userData.snella=snella(hero,.012,QUARTO)
   g.userData.legno=hero.legno // indices of the wood; what follows can be thinned (conifere.js dirada)
   g.userData.counts={masses:(puffs||boughs).length,near:hero.idx.length/3,middle:mid.idx.length/3}
   return g

@@ -12,6 +12,11 @@ import {real} from './route.js'
 import {binary} from './asset.js'
 import {common,skyFunctions} from './light.js'
 import {boscoGLSL,versanteUniforms} from './versante.js'
+import {valleGLSL,valleUniforms,chiamaValle,loadValle} from './valle.js'
+import {lite} from './leggero.js'
+import {schiarisci,Fascio,sottile} from './fascio.js'
+import {distante} from './vicinanza.js'
+import {fette} from './primo.js'
 
 const roads=new Set(['whiteface'])
 const {min,max,floor,hypot,atan2,PI}=Math
@@ -35,30 +40,77 @@ float farLight(vec3 p){return min(farSun(p),cloudShade(p));}
 // the valleys, slides and bare summits. The noise is read at three turned,
 // unrelated scales, or its tile shows as a woven net. A wood is dark: crowns
 // shade each other, most of all where one looks toward the sun.
-// Beyond the last single trees (lontano.js, 4 km) a wood is still made of
-// crowns: rows that hide each other's feet, light at the top, dark below. One
-// cell is a crown as the summit road sees it: 8.5 m across the line of sight
-// and as long on the ground as it takes to look 8 m tall. The cells hang on a
-// point of the road, not on the eye, or they would swim.
-const crowns=real?.id==='whiteface'
-const grain=crowns?/*glsl*/`
-vec2 crownRnd(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
-// x light of the crown (mean 1), y and z two random numbers of it. Columns of
-// crowns on rings that widen by a quarter; every column has its own phase, so
-// that no row runs on like a course of tiles.
-vec3 crownAt(float R,float A,float len,float seed){
-  float ring=floor(log2(R)*3.),m=floor(6.2831853*exp2((ring+.5)/3.)/8.5);
-  float x=(A*.15915494+.5)*m+.32*sin(R/len*1.9+A*m*.37),j=floor(x);
-  float row=R/len+crownRnd(vec2(j+seed*17.,ring*3.7+seed)).x*7.,i=floor(row),y=row-i;
-  vec2 h=crownRnd(vec2(i+seed,j+.5*ring));
-  float u=(2.*(x-j)-1.)*(.85+.4*h.x)+.5*(h.y-.5),top=(.42+.58*sqrt(max(0.,1.-u*u)))*(.6+.4*h.y);
-  return vec3(y<top?mix(.66,1.3,y/top)*(.8+.4*h.x):.56,h);
+//
+// On the real roads the map says what grows there (valle.js), the noise only frays its cells of 30 m and goes on where the map ends; the wood itself
+// is bosco() (versante.js), and what lies open is drawn here: fields, bogs, slides and summits, villages, the strips the roads cut.
+const wind=real?[-.95*Math.cos(real.rot)-.3*Math.sin(real.rot),.95*Math.sin(real.rot)-.3*Math.cos(real.rot)]:[1,0] // from west-north-west, in the axes of the game
+export const ghiaccioGLSL=/*glsl*/`
+// A lake under ice and snow: drifts as the wind drew them out, dark swept ice between them, a trail or two across. lit: the sun past ridges and clouds.
+vec3 ghiaccio(vec3 p,float lit,float wide){
+  vec2 w=vec2(${wind.map(x=>x.toFixed(4)).join(',')}),q=vec2(dot(p.xz,w),dot(p.xz,vec2(-w.y,w.x)));
+  float l=log2(max(1.,wide));
+  vec4 a=textureLod(fields,q*vec2(.00043,.0017)+.31,l-1.7),b=textureLod(fields,q*vec2(.0021,.0098)+vec2(.7,.13),l+.2),c=textureLod(fields,q*vec2(.011,.063)+vec2(.2,.57),l+2.7);
+  float spazzato=smoothstep(.5,.66,a.r+.42*(b.g-.5)+.2*(c.r-.5)),duna=.5*(b.r-.5)+.4*(c.b-.5);
+  // (its shore holds the snow)
+  vec3 v=normalize(p-cameraPosition);
+  vec3 neve=vec3(.74,.775,.83)*(1.+.22*duna),nudo=vec3(.2,.25,.29)*(1.+.5*duna);
+  vec3 col=mix(neve,nudo,.74*spazzato);
+  // trails of sleds: two metres wide, so fainter the farther off
+  float via=0.;
+  for(int i=0;i<3;i++){
+    float f=float(i),s=q.x*(.6+.5*f)+q.y*(.9-.8*f),x=q.y*(.6+.5*f)-q.x*(.9-.8*f);
+    float d=abs(mod(x+90.*sin(s*.0023+f*2.)+31.*sin(s*.0091+f),1900.)-950.);
+    via=max(via,(1.-smoothstep(1.2,2.4+wide,d))*min(1.,2.6/max(wide,1.)));
+  }
+  col*=1.-.3*via;
+  float F=.02+.98*pow(1.-sat(-v.y),5.);
+  vec3 luce=bounce*.97+keyLight*(max(0.,sun.y)*.92+.05*duna)*lit;
+  return mix(col*luce,fogTint(vec3(v.x,max(.02,-v.y),v.z)),spazzato*.55*F);
 }
-`:''
-export const farGroundGLSL=grain+boscoGLSL+/*glsl*/`
+`
+export const farGroundGLSL=(real?boscoGLSL+valleGLSL+ghiaccioGLSL:'')+/*glsl*/`
 // What the caller knows of a point: metres it lies in a hollow, share of conifers (below 0:
 // not mapped), and how much of the open fields and slabs drawn here by chance it wants.
 float gCavo=0.,gPini=-1.,gCampi=1.;
+`+(real?/*glsl*/`
+vec3 farGround(vec3 p,vec3 n,float lit){
+  vec2 r=p.xz-cameraPosition.xz;
+  float E=p.y+dot(r,r)*7.85e-8+${(real?.datum??0).toFixed(1)},steep=1.-n.y,l=log2(max(gWide,.25));
+  vec4 a=textureLod(fields,p.xz*.000107+vec2(.13,.71),0.),
+    b=textureLod(fields,mat2(.857,.515,-.515,.857)*p.xz*.00041,0.),
+    c=textureLod(fields,mat2(.292,.956,-.956,.292)*p.xz*.0013+.37,0.),
+    d=textureLod(fields,mat2(.764,-.645,.645,.764)*p.xz*.0083+vec2(.71,.43),l+1.),
+    e=textureLod(fields,mat2(.41,.912,-.912,.41)*p.xz*.034+vec2(.17,.53),l+3.);
+  // by chance: a few clearings among the mountains, more of them in the plain that begins below 300 m
+  float piana=1.-smoothstep(190.,360.,E),field=smoothstep(.02,.08,.5*(b.g-.5)+.6*(c.b-.5)+.2*(a.r-.5)-mix(.3,.03,piana))*(1.-smoothstep(.02,.07,steep)),share=gPini<0.?mix(.3,.85,smoothstep(800.,1100.,E)):gPini,town=0.,wet=0.;
+  float rock=sat(smoothstep(1300.,1430.,E+130.*(b.g-.5))+.7*smoothstep(.17,.3,steep+.12*(c.r-.5))*smoothstep(700.,1000.,E));
+  // by the map: a wood or none; what lies open is a field where it is level, a slide or a slab where it is steep or high
+  float nudo=smoothstep(.4,.6,1.-gValle.y+.42*(d.r-.5)+.3*(e.g-.5)),roccia=max(nudo*max(smoothstep(.12,.24,steep),smoothstep(1050.,1220.,E)),smoothstep(.34,.46,steep+.12*(c.r-.5)));
+  share=mix(share,gValle.x,gNoto);field=mix(field,nudo*(1.-roccia),gNoto)*gCampi;rock=mix(rock,roccia,gNoto)*gCampi;
+  town=gNoto*gValle.w*gCampi;wet=gNoto*gCampi*smoothstep(.5-max(.06,.012*gWide),.5+max(.06,.012*gWide),gValle.z);
+  // hay, stubble and pasture, parcel by parcel
+  float zolla=vh(floor((p.xz+40.*(d.rg-.5))/vec2(170.,130.)));
+  vec3 col=mix(mix(vec3(.17,.145,.066),vec3(.105,.122,.042),smoothstep(.25,.6,zolla)),vec3(.12,.088,.05),step(.86,zolla))*(.8+.4*e.r);
+  col=mix(col,vec3(.21,.205,.195)*(.72+.56*e.r),rock/max(.001,max(rock,field)));
+  // roofs, walls and asphalt, too small to be seen one by one
+  col=mix(col,mix(vec3(.105,.1,.095),vec3(.34,.33,.32),smoothstep(.52,.68,e.b)),smoothstep(.25,.8,town));
+  if(snowCover>.01){
+    vec3 bianco=vec3(.77,.795,.845)*(.93+.14*d.b);
+    bianco=mix(bianco,vec3(.3,.305,.32),.62*rock*smoothstep(.12,.4,steep+.3*(e.r-.5)));
+    col=mix(col,mix(bianco,vec3(.2,.19,.19),smoothstep(.2,.9,town)*smoothstep(.42,.62,e.b)),snowCover);
+  }
+  col*=1.-.3*rainCloud*(1.-snowCover);
+  float nl=dot(n,sun),open=max(max(field,rock),wet);
+  col*=bounce*(.55+.45*n.y)+keyLight*(.85*max(0.,nl)+.13*smoothstep(-.12,.25,nl))*lit;
+  if(open<.99)col=mix(bosco(p,n,lit,gCavo,share),col,open);
+  if(wet>.004){
+    vec3 v=normalize(p-cameraPosition),q=vec3(.012,.02,.022)*(bounce+keyLight*.12)+(.04+.9*pow(1.-sat(.06-v.y),5.))*fogTint(vec3(v.x,max(.04,-v.y+.08),v.z));
+    if(snowCover>.01)q=mix(q,ghiaccio(p,lit,gWide),snowCover);
+    col=mix(col,q,wet);
+  }
+  return col;
+}
+`:/*glsl*/`
 vec3 farGround(vec3 p,vec3 n,float lit){
   vec2 r=p.xz-cameraPosition.xz;
   float E=p.y+dot(r,r)*7.85e-8+${(real?.datum??0).toFixed(1)};
@@ -70,23 +122,6 @@ vec3 farGround(vec3 p,vec3 n,float lit){
   float age=sat(.5+1.1*(b.r-.5)+.8*(c.g-.5)),late=smoothstep(640.,900.,E+260.*(a.b-.5));
   vec3 col=mix(mix(vec3(.082,.058,.022),vec3(.108,.047,.019),age),vec3(.062,.05,.041),.75*late);
   col=mix(col,vec3(.02,.031,.02),pine)*(.72+.56*c.b);
-`+(crowns?/*glsl*/`
-  {
-    vec2 q=p.xz-vec2(13.,-4242.);
-    // metres of ground under a pixel, across the line of sight and along it: a crown is as
-    // long on the ground as it takes to look round, however flat the slope is seen
-    float R=length(q);vec2 rad=q/max(R,1.),dx=dFdx(p.xz),dy=dFdy(p.xz);
-    float wide=abs(dot(dx,vec2(-rad.y,rad.x))),deep=abs(dot(dy,rad));
-    float k=1.00*(1.-smoothstep(.24,.52,wide/8.5))*(1.-snowCover*.5);
-    if(k>.01){
-      float A=atan(q.y,q.x),sees=clamp(wide/max(deep,1e-3),.02,1.),l=log2(8.0/sees),f=floor(l);
-      vec3 g=crownAt(R,A,exp2(f),f),g2=crownAt(R,A,exp2(f+1.),f+1.);
-      g=fract(l)>g.z?g:g2;
-      vec3 one=g.y<pine?vec3(.019,.03,.02):1.20*mix(mix(vec3(.128,.044,.018),vec3(.15,.088,.022),smoothstep(.35,.65,fract(g.z*7.7))),vec3(.07,.058,.048),step(fract(g.z*3.3),.75*late+.12));
-      col=mix(col,one*g.x*1.1*(.78+.44*c.b),k);
-    }
-  }
-`:'')+/*glsl*/`
   float steep=1.-n.y,field=smoothstep(.66,.76,a.r+.3*(b.g-.5)+.2*(c.b-.5))*(1.-smoothstep(.02,.07,steep))*(1.-smoothstep(600.,760.,E));
   col=mix(col,vec3(.15,.13,.058),.7*field);
   float rock=sat(smoothstep(1300.,1430.,E+130.*(b.g-.5))+.7*smoothstep(.17,.3,steep+.12*(c.r-.5))*smoothstep(700.,1000.,E));
@@ -97,13 +132,11 @@ vec3 farGround(vec3 p,vec3 n,float lit){
   float key=.85*max(0.,nl)+.13*smoothstep(-.12,.25,nl);
   key*=1.-.36*toSun*(1.-rock)*(1.-field);
   col*=bounce*(.55+.45*n.y)+keyLight*key*lit;
-`+(real?`  float open=max(max(.7*field,.8*rock)*gCampi,snowCover);
-  if(prova3.x>.5&&open<.99)col=mix(bosco(p,n,lit,gCavo,gPini<0.?mix(.3,.85,smoothstep(800.,1100.,E)):gPini),col,open);
-`:'')+/*glsl*/`  return col;
+  return col;
 }
-`
+`)
 export function montiUniforms(u){
-  versanteUniforms(u)
+  versanteUniforms(u);valleUniforms(u)
   if(u.montiRect)return u
   const t=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1);t.needsUpdate=true
   u.montiShade={value:t};u.montiRect={value:new T.Vector4(0,0,0,0)}
@@ -123,7 +156,7 @@ void main(){
 const fragment=common+/*glsl*/`varying vec3 P,N;
 `+farSunGLSL+farGroundGLSL+/*glsl*/`
 void main(){
-  ${real?'misura(P);':''}
+  ${real?'misura(P);guarda(P);':''}
   // alpha .97: far ground, no screen-space veil on top of its own air
   gl_FragColor=vec4(aerial(farGround(P,normalize(N),farLight(P)),P),.97);
 }
@@ -143,13 +176,14 @@ void main(){
   gl_Position.z=q.z/q.w*gl_Position.w;
 }
 `
-const waterFragment=common+skyFunctions+farSunGLSL+/*glsl*/`
+const waterFragment=common+skyFunctions+farSunGLSL+ghiaccioGLSL+/*glsl*/`
 uniform vec4 windGust;
 varying vec3 P;
 void main(){
   vec3 v=P-cameraPosition;
   float dist=length(v),epoch=clock/2048.;
   vec3 d=v/dist;
+  if(snowCover>.5){gl_FragColor=vec4(aerial(ghiaccio(P,farLight(P),dist*max(length(dFdx(d)),length(dFdy(d)))),P),.97);return;}
   // Kilometres off no wave is resolved, only its slopes: rough lanes under the
   // breeze, stretched along the wind, and calm water in the lee.
   vec2 q=vec2(dot(P.xz,windGust.xy),dot(P.xz,vec2(-windGust.y,windGust.x)));
@@ -172,6 +206,80 @@ void main(){
   gl_FragColor=vec4(aerial(c,P),.97);
 }
 `
+// The light game: the same three rings with a sixth of the triangles and in one draw (fascio.js), cut until no point lies farther off than a part of
+// a pixel seen from the road. Slope and hollows come out of a picture with one point for each point of the grids.
+const magroVertex=/*glsl*/`
+attribute vec3 giro;
+uniform vec2 montiPunto; // one over the size of the picture
+varying vec3 P;
+varying vec2 vLie;
+void main(){
+  vec3 p=position;
+  vec2 r=p.xz-cameraPosition.xz;
+  p.y-=dot(r,r)*7.85e-8;
+  P=p;vLie=(p.xz/giro.x+giro.yz)*montiPunto;
+  gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(p-cameraPosition),1.);
+}
+`
+const magroFragment=common+/*glsl*/`varying vec3 P;
+varying vec2 vLie;
+uniform sampler2D montiLie;
+`+farSunGLSL+farGroundGLSL+/*glsl*/`
+void main(){
+  misura(P);guarda(P);
+  vec4 t=texture2D(montiLie,vLie);vec3 n=vec3(t.x*2.00787-1.00393,0.,t.y*2.00787-1.00393);n.y=sqrt(max(.0025,1.-dot(n,n)));
+  gCavo=(t.z-.502)*32.;
+  gl_FragColor=vec4(aerial(farGround(P,n,farLight(P)),P),.97);
+}
+`
+const FETTE=24
+function* magro(head,data,centre,u){
+  const L=head.levels,GAP=8,PW=L.reduce((s,l)=>s+l.w+GAP,0),PH=max(...L.map(l=>l.h)),pic=new Uint8Array(4*PW*PH),pos=[],giro=[],idx=[],pieces=[]
+  for(let k=0;k<PW*PH;k++){pic[4*k]=pic[4*k+1]=pic[4*k+2]=128;pic[4*k+3]=255}
+  let right=0
+  const rings=[]
+  for(const l of L){
+    const {x0,z0,step,w,h,count}=l,bits=new Uint8Array(data,l.bits,(w*h+7)>>3),dh=new Int16Array(data,l.data,count),y=new Float32Array(w*h).fill(NaN),q=new Int16Array(1),near=new Float32Array(w*h)
+    for(let k=0,n=0;k<w*h;k++)if(bits[k>>3]>>(k&7)&1){q[0]+=dh[n++];y[k]=q[0]/10}
+    yield
+    // slope over the neighbours that are there, and how deep the point lies among those 100 m around
+    const far=max(1,Math.round(100/step)),at=(i,j)=>i<0||j<0||i>=w||j>=h?NaN:y[j*w+i],deep=1.6/far
+    for(let j=0;j<h;j++){if(!(j&31))yield;for(let i=0;i<w;i++){
+      const k=j*w+i,c=y[k];if(c!==c)continue
+      let a=at(i-1,j),b=at(i+1,j),e=at(i,j-1),f=at(i,j+1)
+      const gx=a===a?b===b?(b-a)/2:c-a:b===b?b-c:0,gz=e===e?f===f?(f-e)/2:c-e:f===f?f-c:0,m=127/hypot(gx/step,1,gz/step),o=4*(j*PW+i+right)
+      a=at(i-far,j);b=at(i+far,j);e=at(i,j-far);f=at(i,j+far);const v=(a+b+e+f)/4-c
+      pic[o]=Math.round(128-gx/step*m);pic[o+1]=Math.round(128-gz/step*m);pic[o+2]=v===v?Math.round(min(255,max(0,128+v*deep*8))):128
+    }}
+    for(let j=0;j<h;j+=8)for(let i=0;i<w;i+=8){const d=max(2000,distante(x0+(i+3.5)*step,z0+(j+3.5)*step)-6*step);for(let b=j;b<min(h,j+8);b++)near.fill(d,b*w+i,b*w+min(w,i+8))}
+    yield
+    const blocks=yield* schiarisci({w,h,z:y,cell:step,near,flip:true,rim:.1}),reach=hypot(w,h)*step*.5,list=Array.from({length:FETTE},()=>[]),own=new Int32Array(w*h).fill(-1)
+    for(const {levels:[{idx:l}]} of blocks)for(let k=0;k<l.length;k+=3){
+      const a=l[k],b=l[k+1],c=l[k+2];if(max(a,b,c)>=w*h)continue // (no skirts: all of one level)
+      const x=x0+(a%w+b%w+c%w)/3*step-centre.x,z=z0+(floor(a/w)+floor(b/w)+floor(c/w))/3*step-centre.z
+      list[min(FETTE-1,floor((atan2(z,x)/PI*.5+.5)*FETTE))].push([hypot(x,z),a,b,c])
+    }
+    const vert=k=>{let v=own[k];if(v<0){v=own[k]=pos.length/3;pos.push(x0+k%w*step,y[k],z0+floor(k/w)*step);giro.push(step,.5-x0/step+right,.5-z0/step)}return v}
+    rings.push({list,vert,step});right+=w+GAP
+  }
+  // The farthest ring first, in every slice the farthest triangles first: past 20 km the depth resolves some 300 m, there the painter decides.
+  for(const {list,vert,step} of rings.reverse())for(const l of list){
+    if(!l.length)continue
+    yield
+    l.sort((a,b)=>b[0]-a[0]);const start=idx.length,lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],spots=new Map(),S=step<100?2000:5000
+    for(const [,...t] of l)for(const k of t){const v=vert(k);idx.push(v);const x=pos[3*v],h=pos[3*v+1],z=pos[3*v+2];lo[0]=min(lo[0],x);hi[0]=max(hi[0],x);lo[1]=min(lo[1],h);hi[1]=max(hi[1],h);lo[2]=min(lo[2],z);hi[2]=max(hi[2],z)
+      const i=floor(x/S),j=floor(z/S),q=spots.get(i*4096+j);if(q)q[3]=max(q[3],h+4);else spots.set(i*4096+j,[(i+.5)*S,(j+.5)*S,S*.75+step*8,h+4])}
+    const sag=step<100?60:step<500?400:1500
+    pieces.push({x:.5*(lo[0]+hi[0]),y:.5*(lo[1]+hi[1])-sag/2,z:.5*(lo[2]+hi[2]),r:.5*hypot(hi[0]-lo[0],hi[1]-lo[1]+sag,hi[2]-lo[2]),levels:[{e:0,start,count:idx.length-start}],spots:step<500?[...spots.values()]:null})
+  }
+  yield
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('giro',new T.Float32BufferAttribute(giro,3));g.setIndex(new T.BufferAttribute(pos.length/3<65536?new Uint16Array(idx):new Uint32Array(idx),1))
+  const tex=new T.DataTexture(pic,PW,PH,T.RGBAFormat,T.UnsignedByteType);tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;tex.generateMipmaps=true;tex.anisotropy=4;tex.name='Monti • slope and hollows';tex.needsUpdate=true
+  u.montiLie={value:tex};u.montiPunto={value:new T.Vector2(1/PW,1/PH)}
+  const m=new Fascio(g,new T.ShaderMaterial({name:'Monti • land',vertexShader:magroVertex,fragmentShader:magroFragment,uniforms:u}),pieces)
+  m.name='Monti • 50 m';m.layers.set(7);m.renderOrder=9.6;m.fixed=true;m.userData.note=`${pieces.length} pieces, ${pos.length/3} corners, ${(idx.length/3e3).toFixed(0)} k triangles`
+  return m
+}
 // One ring: vertices the road can see, triangles sorted far to near (at 20 km
 // the depth buffer resolves 300 m, there the painter decides) in sectors.
 const SECTORS=12
@@ -218,26 +326,43 @@ function lakes(W,data,mat,datum){
 }
 // {root, ready}: the group fills when the file is there; ready never rejects,
 // without the file the land ends in haze as before.
-export function loadMonti(u){
+// Its file, unpacked: on its way while the houses are built (renderer.js), for reading and unpacking go on other threads.
+let file=null
+export function chiama(){
+  chiamaValle()
+  if(!real||!roads.has(real.id)||/[?&]monti=0/.test(location.search))return null
+  if(!file){
+    file=(async()=>{
+      const got=await binary(`./real/${real.id}.monti.bin`);if(!got.ok)throw Error('HTTP '+got.status)
+      return new Response((await got.blob()).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()
+    })()
+    file.catch(()=>{}) // (loadMonti says so)
+  }
+  return file
+}
+// land: what the land hides (orizzonte.js), for the light game.
+export function loadMonti(u,land=null){
   if(!real||typeof document==='undefined')return null
   montiUniforms(u)
-  if(!roads.has(real.id)||/[?&]monti=0/.test(location.search))return null
-  const root=new T.Group();root.name='Monti'
+  const root=new T.Group(),map=loadValle(u);root.name='Monti'
+  if(!roads.has(real.id)||/[?&]monti=0/.test(location.search))return {root,ready:map}
   const ready=(async()=>{
-    const got=await binary(`./real/${real.id}.monti.bin`);if(!got.ok)throw Error('HTTP '+got.status)
-    const raw=await new Response((await got.blob()).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()
+    const raw=await chiama();file=null
     const n=new DataView(raw).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,n))),data=raw.slice(4+n)
     const S=head.shade,rgb=new Uint8Array(data,S.data,S.w*S.h*3),px=new Uint8Array(S.w*S.h*4)
     for(let k=0;k<S.w*S.h;k++){px[4*k]=rgb[3*k];px[4*k+1]=rgb[3*k+1];px[4*k+2]=rgb[3*k+2];px[4*k+3]=255}
     const t=new T.DataTexture(px,S.w,S.h);t.minFilter=t.magFilter=T.LinearFilter;t.name='Monti • ridge shade';t.needsUpdate=true
     u.montiShade.value.dispose();u.montiShade.value=t
     u.montiRect.value.set(S.x0-.5*S.step,S.z0-.5*S.step,1/(S.w*S.step),1/(S.h*S.step))
-    const land=new T.ShaderMaterial({name:'Monti • land',vertexShader:vertex,fragmentShader:fragment,uniforms:u})
     const water=new T.ShaderMaterial({name:'Monti • water',vertexShader:waterVertex,fragmentShader:waterFragment,uniforms:u,side:T.DoubleSide})
     const [L]=head.levels,centre={x:L.x0+(L.w-1)*L.step*.5,z:L.z0+(L.h-1)*L.step*.5}
-    head.levels.forEach((l,i)=>root.add(...ring(l,data,centre,land,9.6-.2*i,[60,400,1500][i])))
+    if(lite&&sottile){const m=await fette(magro(head,data,centre,u));m.land=land;root.add(m)}
+    else{
+      const land=new T.ShaderMaterial({name:'Monti • land',vertexShader:vertex,fragmentShader:fragment,uniforms:u})
+      head.levels.forEach((l,i)=>root.add(...ring(l,data,centre,land,9.6-.2*i,[60,400,1500][i])))
+    }
     root.add(lakes(head.water,data,water,head.datum))
     root.traverse(o=>{o.matrixAutoUpdate=false})
   })().catch(e=>console.warn('Far mountains missing:',e.message??e))
-  return {root,ready}
+  return {root,ready:Promise.all([ready,map])}
 }

@@ -35,6 +35,8 @@ const free=globalThis.scheduler?.yield?()=>globalThis.scheduler.yield():()=>new 
 export async function fette(job,slice=10){
   for(let t=performance.now();;){const r=job.next();if(r.done)return r.value;if(performance.now()-t>slice){await free();t=performance.now()}}
 }
+// Work that nobody waits for: a piece at a time, and only when the page has nothing else to do.
+export const quando=globalThis.scheduler?.postTask?()=>globalThis.scheduler.postTask(()=>{},{priority:'background'}):()=>new Promise(done=>setTimeout(done,4))
 export const intera=job=>{for(;;){const r=job.next();if(r.done)return r.value}}
 // The landscape, too, is built in pieces: between two of them the page answers and the loading bar moves. In one piece (11 s on a fast computer,
 // Dec 22) a browser asks whether to close the page that "does not respond" as soon as somebody presses a key.

@@ -7,6 +7,7 @@ import {Schizzi} from './schizzi.js'
 import {Pennacchio} from './pennacchio.js'
 import {lite} from './leggero.js'
 import {vento,ventoGLSL} from './vento.js'
+import {sgocciola} from './stille.js'
 
 // Pioggia: the shared wet state, the falling rain and the water on the camera.
 //
@@ -565,6 +566,7 @@ export class Pioggia{
     s.thunder=this.storm.thunder // audio.js
     this.inside=inside
     this.splash?.update(s,cam,rain)
+    if(real)sgocciola(cam.position,rain,u.damp.value,u.snowCover?.value??0)
     this.glow?.update()
     this.drums?.update(rain,car,inside)
     const snow=u.snowfall?.value??0
@@ -724,10 +726,10 @@ export class Pioggia{
   }
 }
 
-// Splash crowns on the pavement around the camera: each slot fires a short
-// crown at a fresh random spot every half second or so, on the road plane
+// Splashes on the pavement around the camera: each slot fires a short
+// one at a fresh random spot every half second or so, on the road plane
 // through the car (forward with the grade, across with the bank). Only the
-// first ~25 m read at all; past that a crown is under a pixel.
+// first ~25 m read at all; past that a splash is under a pixel.
 const splashVertex=/*glsl*/`
   uniform float clock,rain,under,splashBend;
   uniform vec3 splashOrigin,splashFwd,splashSide;
@@ -746,11 +748,13 @@ const splashVertex=/*glsl*/`
     float dist=length(rel);
     age=life/.14;
     float live=step(life,.14)*step(seed.w,rain*(1.-under));
-    float size=(.02+.028*fract(seed.w*13.7))*(.6+.6*age);
+    float big=fract(seed.w*13.7+cycle*.31);
+    float size=(.011+.021*big*big)*(.6+.6*age);
     pick=seed.x+cycle*.37;
     vec3 right=normalize(cross(vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]),rel));
-    vec3 P=rel+right*position.x*size+vec3(0.,1.,0.)*(position.y*.5+.5)*size*1.25;
-    fade=(1.-smoothstep(9.,26.,dist))*smoothstep(.8,2.,dist)*live;
+    vec3 P=rel+right*position.x*size+vec3(0.,1.,0.)*(position.y*.5+.5)*size*1.4;
+    // (most are faint, few catch the light: all alike they lay on the road like salt)
+    fade=(1.-smoothstep(9.,26.,dist))*smoothstep(1.,2.1,dist)*live*(.3+.7*pow(fract(pick*7.7),3.));
     gl_Position=live>.5?projectionMatrix*vec4(mat3(viewMatrix)*P,1.):vec4(2.,2.,2.,1.);
     uv0=position.xy;
   }
@@ -761,28 +765,25 @@ const splashFragment=/*glsl*/`
   varying vec2 uv0;
   varying float fade,age,pick;
   void main(){
-    float y=uv0.y*.5+.5;
-    // A ring on the water, a thin cup that opens and sinks back, and a few
-    // drops thrown over its rim on their own arcs.
-    float open=.3+.6*age;
-    float ring=exp(-sq((length(vec2(uv0.x,(y-.09)*4.5))-open)*9.))*step(y,.4);
-    float r=open*(.75+.45*y),tall=.55*(1.-age*age);
-    float wall=exp(-sq((abs(uv0.x)-r)*9.))*(1.-smoothstep(tall*.4,tall,y));
-    float a=max(ring*${real?'.3':'.55'},wall*.5);
+    // It is clear water: what an eye catches is a low ring that opens on the film, a soft knot where the drop came down, and a handful of beads, each on its own arc
+    // and of its own size. (As a cup with two walls, half as bright as paper, they lay on the road like paper clips.) Nothing finer than a point is drawn, only fainter.
+    float y=uv0.y*.5+.5,px=max(abs(dFdx(uv0.x)),abs(dFdy(uv0.y))),bead=max(.07,.8*px);
+    float ring=(length(vec2(uv0.x,(y-.19)*4.8))-.18-.62*age)/max(.09,1.2*px),knot=length(vec2(uv0.x,(y-.1)*1.6))/max(.16,1.2*px);
+    float a=.34*exp(-ring*ring)+.3*exp(-knot*knot)*(1.-smoothstep(.05,.4,age));
     for(int i=0;i<4;i++){
-      float k=fract(sin(float(i)*7.13+pick*41.)*91.7)-.5;
-      vec2 d=vec2(uv0.x-k*(.7+1.1*age),y-(1.6+.8*fract(k*9.7))*age*(1.15-age));
-      a=max(a,exp(-dot(d,d)*420.));
+      float k=fract(sin(float(i)*7.13+pick*41.)*91.7)-.5,m=fract(k*97.3);
+      vec2 d=vec2(uv0.x-k*(.5+1.2*age),y-.04-(1.1+1.3*m)*age*(1.25-1.1*age))/(bead*(.6+.7*m));
+      a+=exp(-dot(d,d))*(.3+.5*m);
     }
-    a*=fade*(1.-age*age);
-    vec3 c=bounce*1.3+keyLight*.12*(1.-rainCloud);
-    gl_FragColor=vec4(c,a*.5);
+    a=min(1.,a)*fade*(1.-age*age)*(1.-smoothstep(.25,1.1,px))*smoothstep(1.,.8,abs(uv0.x));
+    // (no brighter than the sky that it mirrors: grey under a deck)
+    gl_FragColor=vec4(bounce*.95+keyLight*.12*(1.-rainCloud),a*.5);
   }
 `
 export class Splashes{
   constructor(scene,u,quad,preserve,route){
     this.route=route
-    const g=quad(),n=this.count=1400,rnd=rng(5521),seeds=new Float32Array(n*4)
+    const g=quad(),n=this.count=lite?2600:1400,rnd=rng(5521),seeds=new Float32Array(n*4)
     for(let i=0;i<seeds.length;i++)seeds[i]=rnd()
     g.setAttribute('seed',new T.InstancedBufferAttribute(seeds,4))
     this.uniforms={clock:u.clock,rain:u.rain,under:u.under,bounce:u.bounce,keyLight:u.keyLight,rainCloud:u.rainCloud,

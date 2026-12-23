@@ -23,6 +23,7 @@ import {pieno} from './pieno.js'
 import {terraLieve,stradaLieve} from './lieve.js'
 import {stradaRicca} from './ricca.js'
 import {relay} from './staffetta.js'
+import {posti,fermi} from './solchi.js'
 import {zolleGLSL,strataGLSL,footGLSL,spanGLSL,bocche} from './neve.js'
 
 // The cliff relief (vertex displacement), shared with the fragment self-shadow.
@@ -190,10 +191,11 @@ uniform vec4 wetLampAt[8];
 uniform vec3 wetLampTone[8];
 uniform float runPace; // m/s of the car (pioggia.js)
 uniform int wetLampCount;
-vec3 wetLamps(vec3 p,vec3 v,vec3 n,vec3 car,vec3 axis,vec4 bulbs,float brake,float lamps,float a2){
+uniform vec4 lampSeats[7],lampSides[7]; // where the lamps of each car sit (lamp-field.js)
+vec3 wetLamps(vec3 p,vec3 v,vec3 n,vec3 car,vec3 axis,vec4 bulbs,vec4 seat,vec4 wide,float brake,float lamps,float a2){
   bool nose=dot(cameraPosition.xz-car.xz,axis.xz)>0.;
-  vec3 end=car+axis*(nose?2.1:-2.2)+vec3(0.,nose?.64:.76,0.);
-  vec3 side=vec3(-axis.z,0.,axis.x)*.66,ray=nose?axis:-axis;
+  vec3 end=car+axis*(nose?seat.x:-seat.z)+vec3(0.,nose?seat.y:seat.w,0.);
+  vec3 side=vec3(-axis.z,0.,axis.x)*(nose?wide.x:wide.y),ray=nose?axis:-axis;
   vec2 bulb=nose?bulbs.xy:bulbs.zw;
   float power=nose?.05+1.5*lamps:.05+${real?'.42*lamps+.85*brake':'.16*lamps+.34*brake'},sum=0.,nv=max(dot(n,v),.02);
   for(int k=0;k<2;k++){
@@ -691,7 +693,8 @@ void main(){
     const mat2 storto=mat2(.96,.28,-.28,.96);
     vec2 qc=storto*vec2(coord.x,d-200.*floor(d/200.))*.5,qx=storto*dFdx(coord)*.5,qy=storto*dFdy(coord)*.5;
     vec3 grana=textureGrad(snowMap,qc,qx,qy).rgb;
-    float solco,cm=fanghiglia(coord,grana,solco),px=length(fwidth(coord))*.7;
+    float solco,cm=fanghiglia(coord,grana,solco),px=length(fwidth(coord))*.7,apre=lane>2.4?1.-argine(P.xz):0.,bocca=apre*smoothstep(2.4,3.5,lane),fango=0.;
+    if(bocca>0.){vec2 m=imbocco(P.xz,dot(grana,vec3(.3,.59,.11)));cm=mix(cm,m.x,bocca);fango=m.y;solco=mix(solco,.45,bocca);}
     slush=smoothstep(-.2-22.*px,.35+30.*px,cm)*snowCover;
     // What the wheels squeezed out stands up: its slope, along the road and out.
     // (toward the sun, from the same crumbs a step farther on, fixed to the ground and never finer than a pixel. Not from dFdx of the
@@ -703,11 +706,11 @@ void main(){
     // Thin it is grey water with ice in it, thick it is white; beside the tracks and along the edge the spray has browned it.
     float thick=smoothstep(.1,2.6,cm);
     vec4 spr=texture2D(fields,uv*vec2(.47,.083)+.7);
-    float dirt=sat(.95*exp(-solco*solco*9.)+.75*smoothstep(2.75,3.4,lane)*(1.-smoothstep(3.7,4.3,lane)))*(.35+1.1*smoothstep(.3,.7,spr.g));
+    float dirt=sat(.95*exp(-solco*solco*9.)+.75*smoothstep(2.75,3.4,lane)*(1.-smoothstep(3.7,4.3,lane)))*(.35+1.1*smoothstep(.3,.7,spr.g));dirt=mix(dirt,fango,bocca);
     sporco=mix(vec3(.43,.45,.49),vec3(1.),thick)*mix(vec3(1.),vec3(.6,.54,.46),dirt)*(.9+.3*(dot(grana,vec3(.3,.59,.11))-.19));
     if(lane>2.95){
       // What rolled off the bank: single clods, and crumbs out to the wheels.
-      float o=lane*${spanGLSL},line=${footGLSL}+straggle(d,sign(coord.x))+1.8*(1.-argine(P.xz)*(1.-opens)),zn=1.-smoothstep(16.,50.,dist);
+      float o=lane*${spanGLSL},line=${footGLSL}+straggle(d,sign(coord.x))+1.8*(1.-(1.-apre)*(1.-opens)),zn=1.-smoothstep(16.,50.,dist);
       float heap=smoothstep(-.05,.2,o-line);
       if(zn>0.){
         vec2 rim;vec4 z=zolle(d,o,line,rim);
@@ -1099,10 +1102,10 @@ void main(){
     // [pioggia] Tail lamps and headlights stand in the wet road as columns.
     float a2=sq(mix(.095,.021,puddle)+.1*(1.-moisture)*(1.-puddle)),k=max(.5*moisture*(1.-puddle),.8*puddle);
     vec3 up=normalize(norm+(nr-norm)*mix(.22,.6,puddle));
-    vec3 lit=wetLamps(P,v,up,playerPos,playerDir,lampOutput[0],brakePower,lampsOn,a2);
+    vec3 lit=wetLamps(P,v,up,playerPos,playerDir,lampOutput[0],lampSeats[0],lampSides[0],brakePower,lampsOn,a2);
     for(int i=0;i<6;i++){
       vec3 dp=cars[i].xyz-P;
-      if(dot(dp,dp)<16000.)lit+=wetLamps(P,v,up,cars[i].xyz,axes[i],lampOutput[i+1],cars[i].w,lampsOn,a2);
+      if(dot(dp,dp)<16000.)lit+=wetLamps(P,v,up,cars[i].xyz,axes[i],lampOutput[i+1],lampSeats[i+1],lampSides[i+1],cars[i].w,lampsOn,a2);
     }
     float nv=max(dot(up,v),.02);
     for(int i=0;i<wetLampCount;i++)lit+=wetLampTone[i]*wetLampAt[i].w*lampColumn(wetLampAt[i].xyz-P,v,up,nv,a2);
@@ -1626,6 +1629,16 @@ void main(){
       c*=1.-.55*near*check;
     }
     spec=.184;
+  }else if(coord.x>.05&&coord.x<.55){
+    vec2 q=vec2(P.x+P.z,P.y);
+    if(coord.x<.15&&paint.r>2.2*paint.b){
+      // A post of the box beam: the same rusted steel, not one flat brown; dark runs from the top, lighter where the grass rubs it.
+      float mean=max(.02,dot(textureLod(railRust,vec2(.5),14.).rgb,vec3(.3,.59,.11)));
+      c*=mix(1.,dot(texture2D(railRust,q*vec2(.83,.57)).rgb,vec3(.3,.59,.11))/mean,.65)*(.84+.36*texture2D(fields,vec2(q.x*2.7,q.y*.23)).g);
+    }else if(coord.x>.45&&abs(paint.r-paint.b)<.06&&paint.g>.2){
+      // Galvanized: the flowers of the zinc, dull runs, the splashed foot.
+      c*=mix(1.,dot(texture2D(railZinc,q*vec2(.9,.7)).rgb,vec3(.3,.59,.11))/max(.02,dot(textureLod(railZinc,vec2(.5),14.).rgb,vec3(.3,.59,.11))),.7)*(.86+.34*texture2D(fields,vec2(q.x*2.7,q.y*.31)).g);
+    }
   }
   c*=ambientLight(n,P)+(nl+.144)*sh*keyLight;
   c+=spec*(sh*s*keyLight+.27*smoothstep(-.06,.159,dir.y)*bounce);
@@ -1689,6 +1702,12 @@ void main(){
     alb=mix(alb,vec3(.3,.15,.07),rustSpot*streak*.8);
     alb=mix(alb,alb*vec3(1.05,.8,.55),streak*.45);
     vec3 cor=paint*(rt.rgb/max(rm,vec3(.02)))*vec3(.95,.92,1.)*(1.+grain*.15);
+#ifdef RICCO
+    // (the scan is 1024 wide here, not 8192: its finest grain is two millimetres and lies blurred beside the car. Once more at half the size, where the
+    // full size shows its own)
+    // (light and dark only: with its colours the steel turned yellow in patches)
+    if(corten>.5)cor*=mix(1.,dot(texture2D(railRust,vec2(along,h)*.83+vec2(.37,.11)).rgb,vec3(.3,.59,.11))/max(.02,dot(rm,vec3(.3,.59,.11))),.75);
+#endif
     cor*=1.-.4*streak-.15*smoothstep(.55,.8,metal.a)*spangleFade;
     cor=mix(cor,cor*vec3(.8,.72,.78),smoothstep(.55,.8,colour.g)*.6);
     cor=mix(vec3(dot(cor,vec3(.3,.59,.11))),cor,.72);
@@ -1889,6 +1908,7 @@ export function surfaceMaterials(u){
   }
   u.gravelMap??={value:gravel.map}
   u.snowMap??={value:scanTexture('asphalt_snow').map}
+  u.posti??={value:posti};u.fermi??={value:fermi} // (tracks of the parked cars, solchi.js)
   // Guide rail: galvanized zinc and weathering-steel oxide scans.
   u.railZinc??={value:scanTexture('rusty_metal_02').map}
   u.railRust??={value:scanTexture('rust_coarse_01').map}
@@ -1907,13 +1927,14 @@ export function surfaceMaterials(u){
   // after rocks, bridge arches and vegetation have hidden the buried soil.
   // This pass is limited to complete, non-dissolving rows around the car.
   // Real routes: their own ground on the relief mesh (pendio.js, rilievo.js).
-  if(prati)Object.assign(u,{fallMap:mown.fall,herbMap:mown.herb,mownFrame:mown.frame}) // (the thatch under the blades, lieve.js)
+  if(prati)Object.assign(u,{fallMap:mown.fall,herbMap:mown.herb,mownFrame:mown.frame,herbFar:mown.far,herbFrame:mown.wide}) // (the thatch under the blades and the lawn beyond them, lieve.js)
   const slope=code=>new T.ShaderMaterial({vertexShader:pendioVertex,fragmentShader:common+code,uniforms:u,side:T.DoubleSide})
-  const pendio=!!real
+  const pendio=!!real,riflesso=pendio&&rich // (two shorter programs instead of one that Apple's compiler might refuse, guardia.js; specchietto.js puts the second on)
   const bankDepth=pendio?slope('varying vec3 P;void main(){if(P.y<-1.2)discard;gl_FragColor=vec4(0.);}'):mat('void main(){if(P.y<.3)discard;gl_FragColor=vec4(0.);}',true)
   bankDepth.name='Near bank depth'
   bankDepth.colorWrite=false
-  const out={stream:mat(streamFrag),road:mat(glint+(real?rich?stradaRicca:lite?stradaLieve:manto(roadFrag):fondoStrada(roadFrag))),hill:pendio?slope(lite?terraLieve:pendioFrag):mat(groundFrag,true),hard:mat(hardFrag),sign:mat(real?foilFrag:signFrag),bankDepth:lite&&machine.metal?null:bankDepth,rock:crostaMaterial(u)} // (Apple's chips shade no hidden point anyway: there the pass costs a pipeline and gains nothing)
+  const out={stream:mat(streamFrag),road:mat(glint+(real?rich?stradaRicca:lite?stradaLieve:manto(roadFrag):fondoStrada(roadFrag))),hill:pendio?slope(lite?(riflesso?'#define DIRETTO 1\n':'')+terraLieve:pendioFrag):mat(groundFrag,true),hard:mat(hardFrag),sign:mat(real?foilFrag:signFrag),bankDepth:lite&&machine.metal?null:bankDepth,rock:crostaMaterial(u)} // (Apple's chips shade no hidden point anyway: there the pass costs a pipeline and gains nothing)
+  if(riflesso){out['hill mirror']=slope('#define RIFLESSO 1\n'+terraLieve);out['hill mirror'].name='Ground • mirrors'}
   for(const k of ['hill','rock']){const p=pieno(out[k]);if(p!==out[k])out[k+' whole']=p} // (a Mac: pieces that do not dissolve)
   const frangia=frangiaMaterial(u);if(frangia)out.frangia=frangia
   // The programs of the light game first, on a first visit (staffetta.js).

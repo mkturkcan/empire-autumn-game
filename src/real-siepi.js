@@ -45,16 +45,16 @@ export class Siepi{
     }
   }
   // a rounded bush of radius r and height h standing at y
-  cespuglio(x,y,z,r,h,col,seed,{cells=FINE,l=Math.min(.52,.24+.36*r),dense=1.82,low=.35,round=1.47}={}){
+  cespuglio(x,y,z,r,h,col,seed,{cells=FINE,l=Math.min(.52,.24+.36*r),dense=2,low=.35,round=1.78,raso=0}={}){ // (raso: clipped by hand, one round face of leaves)
     if(!this.k)return
     l*=1.5-.5*this.k;dense*=this.k
     const n=Math.ceil((5*r*h+3.1*r*r)*dense/(l*l*.62)),cy=y+h*low
     for(let i=0;i<n;i++){
-      const c=1-(i+.5)/n*round,s=Math.sqrt(Math.max(0,1-c*c)),a=i*2.39996+seed*1.7,q=i+seed*3.1,j=.86+.2*hsh(q,1),dx=s*Math.cos(a),dz=s*Math.sin(a)
-      const N=unit([dx/r,c/(h*(1-low))+.12,dz/r]),up=1-N[1]*N[1],b=hsh(q,2),stand=b<.26?1.25:b<.55?.5:.12
+      const c=1-(i+.5)/n*round,s=Math.sqrt(Math.max(0,1-c*c)),a=i*2.39996+seed*1.7,q=i+seed*3.1,j=raso?.94+.09*hsh(q,1):.86+.2*hsh(q,1),dx=s*Math.cos(a),dz=s*Math.sin(a)
+      const N=unit([dx/r,c/(h*(1-low))+.12,dz/r]),up=1-N[1]*N[1],b=hsh(q,2),stand=(b<.26?1.25:b<.55?.5:.12)*(raso?.35:1)
       const t=up>.08?[-N[0]*N[1],up,-N[2]*N[1]]:[Math.cos(a*1.3),0,Math.sin(a*1.3)],tl=Math.hypot(...t)||1
       const d=unit([t[0]/tl+N[0]*stand+(hsh(q,3)-.5)*.7,t[1]/tl+N[1]*stand+(hsh(q,4)-.5)*.4,t[2]/tl+N[2]*stand+(hsh(q,5)-.5)*.7]),L=l*(.72+.56*hsh(q,6))
-      this.rametto([x+dx*r*j,Math.max(y+L*.3,cy+c*h*(c>0?1-low:low)*j),z+dz*r*j],d,N,L,L*.5,cells[Math.floor(hsh(q,7)*cells.length)],misto(col,q),.3+.62*Math.max(0,c+.34)/1.34,q)
+      this.rametto([x+dx*r*j,Math.max(y+L*.3,cy+c*h*(c>0?1-low:low)*j),z+dz*r*j],d,N,L,L*.5,cells[Math.floor(hsh(q,7)*cells.length)],raso&&hsh(q,61)>.86?col:misto(col,q),raso?.4+.55*Math.max(0,c+.7)/1.7:.3+.62*Math.max(0,c+.34)/1.34,q)
     }
   }
   // one length of clipped hedge: at(along, across, up) gives the points; ends:
@@ -199,6 +199,10 @@ uniform float rain,groundReady,groundGain[10];
 varying vec3 P,N,Ct,I;
 varying vec2 U;
 ${cambioFragment}
+// What the light needs to know of a leaf, a straw or a heap: colour, where its shadow is asked for (scarto off the surface, on the side of verso), the normal for the light of the sky, how much
+// of that arrives, what the sun does to the colour and what it adds as gloss. One lamp at the end of main() for all three: every place that asks for light is written out by Apple's compiler
+// with the whole reading of the sun maps, 35,000 letters each time.
+vec3 tinta,verso,scarto,ombra,chiaro;float resta,lustro;
 // The surface of a heap of raked leaves: two scans of fallen leaves at their true size, relief
 // from their normals, dark where a gap goes down; at the foot the ground shows between the last ones.
 void mucchio(){
@@ -224,10 +228,10 @@ void mucchio(){
   float wet=max(rain,.6*mistLift);c*=1.-.34*wet;
   vec3 n=normalize(N),nl=normalize(n+vec3(g.x,0.,g.y)*1.15*ready);
   float snow=snowCover*smoothstep(.5,.8,nl.y+.25*(h-.5));c=mix(c,vec3(.8,.83,.88),snow);
-  float sh=passId>.5?1.:surfaceLight(P+n*.03,n),ndl=dot(nl,sun);
+  float ndl=dot(nl,sun);
   vec3 V=safeNorm(cameraPosition-P),H=safeNorm(V+sun);
-  vec3 col=c*(ambientLight(nl,P)*mix(1.,.66,sat(f))*(.55+.6*smoothstep(.1,.6,h))+keyLight*sh*(sat(ndl)+.1*sat(.4-ndl)))+keyLight*sh*sat(ndl)*(.012+.1*wet)*pow(sat(dot(nl,H)),mix(9.,60.,wet))*(1.-snow);
-  gl_FragColor=vec4(aerial(col,P),1.);
+  tinta=c;verso=n;scarto=n*.03;ombra=nl;resta=mix(1.,.66,sat(f))*(.55+.6*smoothstep(.1,.6,h));chiaro=vec3(sat(ndl)+.1*sat(.4-ndl));
+  lustro=sat(ndl)*(.012+.1*wet)*pow(sat(dot(nl,H)),mix(9.,60.,wet))*(1.-snow);
 }
 // Heads of a chrysanthemum, 4 cm each, one over the other on a round card: z in heads from
 // its middle. Returns shade, height within the head and share of the yellow heart; x below 0: air.
@@ -265,15 +269,12 @@ void miscanto(){
   float wet=max(rain,.6*mistLift);c*=1.-.34*wet;
   vec3 V=normalize(cameraPosition-P),n=normalize(N);if(dot(n,V)<0.)n=-n;
   float snow=snowCover*smoothstep(.25,.7,n.y)*(.4+.6*open)*.8;c=mix(c,vec3(.8,.83,.88),snow);
-  float sh=passId>.5?1.:surfaceLight(P+vec3(0.,.04,0.),n),ndl=dot(n,sun),back=sat(dot(-V,sun)*.5+.5);
+  float ndl=dot(n,sun),back=sat(dot(-V,sun)*.5+.5);
   vec3 H=safeNorm(V+sun);
-  vec3 col=c*(ambientLight(normalize(n+vec3(0.,.6,0.)),P)*(.22+.78*open)+keyLight*sh*(.12+.88*open)*(sat(ndl)*.85+.06+dietro*(.3*sat(-ndl)+.5*back*back)*(1.-.7*snow)))+keyLight*sh*open*(.03+.12*wet)*pow(sat(dot(n,H)),mix(14.,50.,wet))*(1.-piuma)*(1.-snow);
-  gl_FragColor=vec4(aerial(col,P),1.);
+  tinta=c;verso=n;scarto=vec3(0.,.04,0.);ombra=normalize(n+vec3(0.,.6,0.));resta=.22+.78*open;chiaro=vec3((.12+.88*open)*(sat(ndl)*.85+.06+dietro*(.3*sat(-ndl)+.5*back*back)*(1.-.7*snow)));
+  lustro=open*(.03+.12*wet)*pow(sat(dot(n,H)),mix(14.,50.,wet))*(1.-piuma)*(1.-snow);
 }
-void main(){
-  cambia();
-  if(U.x>30.){mucchio();return;}
-  if(U.x>15.){miscanto();return;}
+void foglia(){
   vec2 uf=fwidth(U);vec3 Px=dFdx(P),Py=dFdy(P);vec2 Ux=dFdx(U),Uy=dFdy(U);
   vec4 a=texture2D(foglie,U,-1.1);
   // small mips thin the leaves out: lower the cut with them, or bushes go bald
@@ -296,17 +297,22 @@ void main(){
   vec3 nl=normalize(n+(vec3(a.r,fract(a.r*7.3+a.g),fract(a.r*13.7+a.g*3.))-.5)*1.1);
   if(mum){float det=Ux.x*Uy.y-Ux.y*Uy.x;vec3 Tt=(Px*Uy.y-Py*Ux.y)*sign(det),Bt=(Py*Ux.x-Px*Uy.x)*sign(det);nl=normalize(n+safeNorm(Tt)*ril.x*1.5+safeNorm(Bt)*ril.y*1.5+(vec3(fi.y,fract(fi.y*7.3),fract(fi.y*13.7))-.5)*.35);}
   // it lies on the leaves that face up; those of a creeper hang and shed it
-  float snow=snowCover*smoothstep(.52,.72,nl.y*.45+n.y*.6)*(.45+.55*open);
+  float snow=snowCover*smoothstep(.52,.72,nl.y*.45+n.y*.6+.34*(I.z-.5))*(.45+.55*open);
   c=mix(c,vec3(.8,.83,.88),snow);
   // sun through the bush itself, as in the crowns of the trees: how open the
   // leaf stands and to which side; leaves glow when the sun is behind them
-  float sh=passId>.5?1.:surfaceLight(P+n*.06,n),sv=sat(open+3.*open*(1.-open)*dot(n,sun)),ndl=dot(nl,sun),back=sat(dot(-V,sun)*.5+.5);
+  float sv=sat(open+3.*open*(1.-open)*dot(n,sun)),ndl=dot(nl,sun),back=sat(dot(-V,sun)*.5+.5);
   vec3 hue=min(c/max(.02,dot(c,vec3(.3,.59,.11))),vec3(2.4));
-  vec3 key=keyLight*sh*sv*(.25+.65*sat(ndl)+mix(vec3(1.),hue,.7)*(1.-wood)*(1.-.7*snow)*(.08+.16*sat(-ndl)+.32*back*back));
+  chiaro=sv*(.25+.65*sat(ndl)+mix(vec3(1.),hue,.7)*(1.-wood)*(1.-.7*snow)*(.08+.16*sat(-ndl)+.32*back*back));
   // the smooth leaves of privet and yew catch the sun one by one
   float lume=pow(sat(dot(nl,safeNorm(sun+V))),26.);
-  vec3 col=c*(ambientLight(n,P)*(.3+.7*open)*(.8+.5*a.g)+key)+keyLight*sh*sv*lume*.05*(1.-wood)*(1.-snow);
-  gl_FragColor=vec4(aerial(col,P),1.);
+  tinta=c;verso=n;scarto=n*.06;ombra=n;resta=(.3+.7*open)*(.8+.5*a.g);lustro=sv*lume*.05*(1.-wood)*(1.-snow);
+}
+void main(){
+  cambia();
+  if(U.x>30.)mucchio();else if(U.x>15.)miscanto();else foglia();
+  float sh=passId>.5?1.:surfaceLight(P+scarto,verso);
+  gl_FragColor=vec4(aerial(tinta*(ambientLight(ombra,P)*resta+keyLight*sh*chiaro)+keyLight*sh*lustro,P),1.);
 }`
 
 // the mesh of one near cell, a child of the cell's near mesh; the gusts travel

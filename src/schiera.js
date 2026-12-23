@@ -6,13 +6,22 @@
 import {WebGLRenderTarget} from 'three'
 import {raceGrid} from './race.js'
 
-export function schiera(game){
+export function schiera(game,resting=()=>true){
   const r=game?.r
   if(!r?.render||!game.racer||!game.trafficData||!game.car?.position)return 0
-  const film=new WebGLRenderTarget(4,4),back=r.getRenderTarget()
+  // Bodies that do not come with the start (fleet.js, tardi) are fetched, and this is done as soon as they are there.
+  // (one after the other, and only while nobody is on the way: in the middle of a drive it would be a long frame)
+  const late=raceGrid.filter(g=>g.order&&!game.trafficData[g.carId]),here=raceGrid.filter(g=>!late.includes(g))
+  if(late.length&&game.lieve)(async()=>{
+    for(const g of late){await game.lieve(g.carId);if(resting())one(game,[g])}
+  })().catch(()=>{})
+  return one(game,here)
+}
+function one(game,list){
+  const r=game.r,film=new WebGLRenderTarget(4,4),back=r.getRenderTarget()
   let n=0
   try{
-    for(const {name,order,tint,carId} of raceGrid){
+    for(const {name,order,tint,carId} of list){
       const car=order&&game.racer({name,order,tint,id:carId,variant:carId})
       if(!car)break
       // Where the player's car stands the lens sees it, whatever the picture is.

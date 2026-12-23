@@ -2,8 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {Vector3,Vector4,Triangle,Box3} from 'three'
-import {Motor,lineup,vehicleData} from '../src/motor.js'
+import {Motor,rimessa,vehicleData} from '../src/motor.js'
 import {PanelDamage} from '../src/damage.js'
+import {sameArray,sameThing} from './uguale.mjs'
 
 // CPU checks against the actual Blender export. No graphics context needed.
 async function load(){
@@ -11,7 +12,7 @@ async function load(){
   globalThis.fetch=async path=>new Response(await readFile(new URL('../public/'+path,import.meta.url)))
   try{
     const cars=[]
-    for(let i=0;i<lineup.length;i++)cars.push([await vehicleData(i),await vehicleData(i,true)])
+    for(const i of rimessa)cars.push([await vehicleData(i),await vehicleData(i,true)])
     return cars
   }finally{globalThis.fetch=original}
 }
@@ -31,9 +32,10 @@ test('All garage choices reuse both linked programs and retain independent wing 
   player[0].updateAero(high)
   assert.ok(pose(player[0])[1]>0)
   for(const car of player.slice(1)){
-    assert.equal(car.material.vertexShader,original.vertexShader)
+    // (a truck with twin tyres has no flexing casing, and so a wheel program of its own)
+    if(!car.data.wheelRear)assert.equal(car.material.vertexShader,original.vertexShader)
     assert.equal(car.material.fragmentShader,original.fragmentShader)
-    assert.equal(car.shell.material.vertexShader,player[0].shell.material.vertexShader)
+    if(!car.data.wheelRear)assert.equal(car.shell.material.vertexShader,player[0].shell.material.vertexShader)
     assert.equal(car.shell.material.fragmentShader,player[0].shell.material.fragmentShader)
     assert.equal(car.updateAero,undefined)
     assert.match(car.material.vertexShader,/if\(wingPose.y==0.\)return;/)
@@ -48,7 +50,7 @@ test('All garage choices reuse both linked programs and retain independent wing 
 test('Only the Corsa player shell receives active aero, without any extra meshes or attributes',()=>{
   for(const data of cars.flat()){
     const car=vehicle(data),source=car.material.vertexShader
-    assert.equal(car.shell.geometry,data.body)
+    sameThing(car.shell.geometry,data.body)
     assert.deepEqual(Object.keys(data.body.attributes).sort(),['finish','normal','position'])
     if(data===corsa){
       assert.equal(typeof car.updateAero,'function')
@@ -214,7 +216,7 @@ test('Front damage preserves lift, a crushed mount jams it, repair restores trav
   car.updateAero(high)
   assert.deepEqual(pose(car),extended)
   damage.dispose()
-  assert.equal(car.shell.geometry,corsa.body)
-  assert.deepEqual(corsa.body.attributes.position.array,original)
+  sameThing(car.shell.geometry,corsa.body)
+  sameArray(corsa.body.attributes.position.array,original)
   car.material.dispose()
 })

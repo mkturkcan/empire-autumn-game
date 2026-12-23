@@ -177,11 +177,13 @@ function paraspruzzi(P,data){
     P.piatto([[-.125,y1],[.125,y1],[.13,y0+.03],[.11,y0],[-.11,y0],[-.13,y0+.03]],(a,b,k)=>[x+a,b,z+.03*(y1-b)/(y1-y0)+k*.003],RUBBER,190)
   }
 }
-const basse=new Set([0,1,2]) // the low sports cars
+const basse=new Set(['0','1','2','rally','volta','fast69','hyper','roadster','trillium','berlina','breakneck']) // the low ones
 // Which pieces fit a body.
 export function partsFor(i){
-  const f=models[i]?.file,truck=f==='pickup'||f==='hauler',low=basse.has(i)
-  const sat=f!=='bus'&&f!=='trooper'
+  const f=models[i]?.file,truck=f==='pickup'||f==='hauler'||f==='crew',low=basse.has(f)
+  const sat=!['bus','trooper','plow','fire','hyper','roadster','shale'].includes(f)
+  if(f==='ridge')return {rack:false,box:false,skis:false,bikes:false,lamps:false,hitch:true,flaps:true} // (it has a rack and lamps of its own up there)
+  if(f==='farm')return {rack:false,box:false,skis:false,bikes:false,lamps:false,hitch:true,flaps:false}
   return {rack:sat&&i!==1,box:sat&&i!==1,skis:sat&&i!==1,bikes:sat&&!low&&!truck,lamps:sat&&!low&&f!=='coupe'&&f!=='sedan',hitch:sat&&!low&&f!=='coupe',flaps:sat&&!low}
 }
 const fatti=new Map()

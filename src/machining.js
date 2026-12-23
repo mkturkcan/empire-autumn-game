@@ -21,66 +21,6 @@ vec3 archLiner(vec3 c,vec3 ambient){
 }
 
 #ifndef COACH_SKIN
-// Six small mould inserts cast the nominal section and aspect ratio on
-// either side of the wheel. An insert is 14 mm wide, with 2.2 mm strokes.
-float sizeStamp(vec2 p,float aa){
-  bool classic=wheelFinish.w>1.5;
-  float cell=floor((p.x+.042)/.014);
-  float x=p.x+.035-cell*.014-p.y*.117;
-  if(cell==3.)return inkBand(x-.37*p.y,0.,.0011,aa);
-  int mask=cell<.5?91:cell<1.5?(classic?109:111):cell<2.5?109:
-           cell<4.5?(classic?102:79):(classic?109:63);
-  int crossbar=abs(p.y)<.00355?64:p.y>0.?1:8;
-  int upright=p.y>0.?(x>0.?2:32):(x>0.?4:16);
-  float a=(mask&crossbar)!=0?abs(p.y-(crossbar==1?.0071:crossbar==8?-.0071:0.)):.02;
-  float b=(mask&upright)!=0?abs(abs(x)-.0043):.02;
-  return inkBand(min(max(a,abs(x)-.0037),b),0.,.0011,aa);
-}
-
-vec3 radialTyre(vec3 c,int m,vec3 ambient,vec3 reflection,float shade,float r,float aa){
-  float lip=wheelFinish.x,radius=wheelFinish.y,width=wheelFinish.z;
-  float wall=smoothstep(.807*width,.978*width,vLocal.x);
-  float wet=sat(.71*damp+.67*rain);
-  vec3 gum=ambient*(.024+.033*wall)+reflection*(.009+.039*wet*wall);
-  float pixel=max(aa,.46*max(fwidth(vLocal.y),fwidth(vLocal.z)));
-  float stopped=1.-smoothstep(.00024,.028,vWheel.x);
-  float detail=stopped*(1.-smoothstep(.0018,.0068,pixel));
-  float raised=float(m==3&&r<radius-.019);
-  // Sipes and lettering have their own physical mesh. Match the rest
-  // of the rubber at speed so tiny strokes don't flicker as they revolve.
-  if(m==3)c+=ambient*.051;
-  float lanes=1.-smoothstep(.66*width,.814*width,abs(vLocal.x));
-  float channel=lanes*(1.-smoothstep(radius-.007,radius-.001,r));
-  c=(c+gum)*(1.-.56*channel-.61*detail*float(m==3)*(1.-raised));
-  if(wall<.001)return c;
-  float centre=.5*(lip+radius-.009);
-  float t=r-centre;
-  float relief=inkBand(r,lip+.014,.0021,aa);
-  float edge=inkBand(abs(t),.0163,.0014,aa)-.86*inkBand(abs(t),.0138,.0013,aa);
-  float shoulder=inkBand(r,radius-.027,.0015,aa)-inkBand(r,radius-.023,.0012,aa);
-  vec3 light=ambient+.095*shade*keyLight;
-  c+=wall*light*(.079*relief+.059*edge+.043*shoulder)*(1.-smoothstep(.0024,.008,aa));
-  if(detail>.001&&abs(t)<.017&&wall>.85){
-    float theta=atan(vLocal.y>=0.?-vLocal.z:vLocal.z,max(abs(vLocal.y),.00001));
-    float u=theta*centre,s=abs(u);
-    // Radial fluting between VELOCE and the two mould-release stamps.
-    float rib=abs(fract((s+.293*t)/.0095)-.5);
-    float panel=inkBand(s,.264,.063,pixel)*inkBand(t,0.,.009,pixel);
-    float hatch=(1.-smoothstep(.07,.38,rib))*panel*(1.-smoothstep(.001,.0035,pixel));
-    float arrow=inkBand(abs(s-.077)+.72*t,.008,.0019,pixel)*inkBand(t,0.,.009,pixel);
-    float mark=0.;
-    if(abs(u-.144)<.042&&abs(t)<.009)
-      mark=sizeStamp(vec2(u-.144,t),pixel)*(1.-smoothstep(.0016,.0038,pixel));
-    // The paint balance dot sits beside the modelled valve stem.
-    float valve=wheelFinish.w==1.?1.3007963:1.1787963;
-    float dotR=length(vec2(u-valve*centre,t));
-    float dotMask=float(vLocal.y>0.)*(1.-smoothstep(.0047-pixel,.0047+pixel,dotR));
-    c+=detail*(light*(.219*raised+.132*arrow+.194*mark+.067*hatch-.021*panel)
-                +reflection*.032*raised+vec3(.263,.145,.024)*dotMask);
-  }
-  return c;
-}
-
 // Local tangent distance to the nearest repeated feature. The phase
 // matches the authored wheel, where the lathe starts at local -Z.
 float pitchOffset(float count,float phase,float r){

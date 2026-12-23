@@ -10,6 +10,9 @@ import {fileURLToPath} from 'node:url'
 import {models,warpOf} from '../src/fleet.js'
 import * as designs from './coach-designs.mjs'
 import {viaCars} from '../src/fughe.js'
+// Every tools/carrozze-<n>.mjs there is. One that does not load at the moment is passed over with a line: nobody waits for somebody else's unfinished text.
+const nuove={}
+for(const f of fs.readdirSync(import.meta.dirname).filter(f=>/^carrozze-\d+\.mjs$/.test(f)).sort())try{for(const [k,v] of Object.entries(await import('./'+f)))if(typeof v==='function'&&!(k in nuove))nuove[k]=v}catch(e){console.error(f+' does not load: '+e.message)}
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const dir=path.join(root,'public','models')
@@ -18,6 +21,8 @@ const dry=process.argv.includes('--dry')
 // (src/fughe.js draws their shut lines). OUT: another folder, for a trial.
 const via=process.env.VIA==='1',outDir=process.env.OUT??dir
 const only=process.argv.slice(2).filter(a=>!a.startsWith('--'))
+// (several people build at the same time, and a body in the making must not come into the game by somebody else's call)
+if(!only.length&&!dry&&!process.env.ALL){console.error('Which bodies? node tools/garage.mjs <file> ...   (ALL=1: every one)');process.exit(2)}
 
 // ---------------------------------------------------------------- packets
 function readCar(file){
@@ -42,7 +47,7 @@ function readCar(file){
 }
 function writeCar(file,car){
   let reach=0
-  for(const g of [car.body,car.wheel])for(const v of g.pos)reach=Math.max(reach,Math.abs(v))
+  for(const g of [car.body,car.wheel,...(car.wheelRear?[car.wheelRear]:[])])for(const v of g.pos)reach=Math.max(reach,Math.abs(v))
   const scale=reach>2.72?Math.ceil(reach/2.72*1000)/1000:1
   const parts=[]
   const head=Buffer.alloc(scale>1?32:28)
@@ -50,7 +55,7 @@ function writeCar(file,car){
   car.header.forEach((v,i)=>head.writeFloatLE(v,4+i*4))
   if(scale>1)head.writeFloatLE(scale,28)
   parts.push(head)
-  for(const g of [car.body,car.wheel]){
+  for(const g of [car.body,car.wheel,...(car.wheelRear?[car.wheelRear]:[])]){ // (a third group: the pair of tyres on a rear axle)
     const n=g.mat.length
     const b=Buffer.alloc(8+n*16+g.idx.length*4)
     b.writeUInt32LE(n,0);b.writeUInt32LE(g.idx.length,4)
@@ -363,7 +368,7 @@ function buildCoach(entry,lite){
   const key=entry.coach
   const ck=key.name+JSON.stringify(key.options??{})+lite
   let d=designCache.get(ck)
-  if(!d){d=designs[key.name]({...(key.options??{}),lite});designCache.set(ck,d)}
+  if(!d){d=((key.name==='bus'&&lite?null:nuove[key.name])??designs[key.name])({...(key.options??{}),lite});designCache.set(ck,d)}
   const body=mesh(d.body),info={}
   let wheelMesh=mesh(d.wheel),header=[...d.header]
   // The light bodies of the real roads keep the wheels of their design, tucked
@@ -386,12 +391,13 @@ function buildCoach(entry,lite){
     }
   }
   else if(d.calipers&&!lite){
-    // Player coaches with their own wheels take the Falco R brakes.
-    const falco=readCar('1.car'),b=mesh(falco.body)
-    appendCalipers(body,splitCalipers(b,falco.header),header,1,1)
+    // Player coaches with their own wheels take the Falco R brakes, smaller where the rim is.
+    const falco=readCar('1.car'),b=mesh(falco.body),k=d.calipers===true?1:d.calipers,n0=body.mat.length
+    appendCalipers(body,splitCalipers(b,falco.header),header,k,1)
+    if(d.pinze!=null)for(let i=n0;i<body.mat.length;i++)if(body.mat[i]===16||body.mat[i]===11)body.mat[i]=d.pinze // (an everyday car has no red calipers with a letter)
   }
   if(d.stripe)info.stripe=d.stripe
-  return {out:{header,body,wheel:wheelMesh},info,box:bounds(body),shapes:d.shapes,rim:entry.wheels==null?d.rim:null}
+  return {out:{header,body,wheel:wheelMesh,wheelRear:d.wheelRear&&mesh(d.wheelRear)},info,box:bounds(body),shapes:d.shapes,rim:entry.wheels==null?d.rim:null}
 }
 function build(entry,lite){
   if(entry.coach)return buildCoach(entry,lite)
@@ -493,12 +499,13 @@ if(via)for(const file of ['3','4','5']){
   console.log((file+'-via.car').padEnd(18),'triangles',before,'to',car.body.idx.length/3)
 }
 
-const shapes={}
+const shapes={},parti={}
 for(const entry of models){
   if(!entry.warp&&!entry.coach)continue
   if(only.length&&!only.includes(entry.file)||via&&!viaCars.has(entry.file))continue
-  const player=models.indexOf(entry)<6&&!via
+  const player=(models.indexOf(entry)<6||entry.player)&&!via
   for(const lite of player?[false,true]:[true]){
+    if(entry.file==='bus'&&lite&&only.length)continue // (its light packet is older than its full one and stays)
     const {out,info,box,shapes:own,rim}=build(entry,lite)
     const file=entry.file+(via?'-via':lite?'-lite':'')+'.car'
     const scale=writeCar(file,out)
@@ -508,16 +515,20 @@ for(const entry of models){
       'width',(2*Math.max(box.hi[0],-box.lo[0])).toFixed(2),'height',box.hi[1].toFixed(2),
       'wb',(h[3]-h[4]).toFixed(3),'radius',h[1].toFixed(3),h[2].toFixed(3),'offset',h[0].toFixed(3),
       Object.keys(info).length?JSON.stringify(info,(k,v)=>typeof v==='number'?+v.toFixed(3):v):'')
-    if(lite)shapes[entry.file]={length:+(box.hi[2]-box.lo[2]).toFixed(3),height:+box.hi[1].toFixed(3),
-      nose:+(-box.lo[2]).toFixed(3),tail:+box.hi[2].toFixed(3),...own,...(rim?{rim}:{})}
+    if(own?.parts)parti[entry.file]=own.parts // (runs of vertices that move or shine by themselves, in the full packet)
+    if(lite!==(entry.file==='bus'))shapes[entry.file]={length:+(box.hi[2]-box.lo[2]).toFixed(3),height:+box.hi[1].toFixed(3),
+      nose:+(-box.lo[2]).toFixed(3),tail:+box.hi[2].toFixed(3),...own,...(rim?{rim}:{}),...(parti[entry.file]?{parts:parti[entry.file]}:{})}
   }
 }
 // Record the measured outline in src/fleet.js for the crash and damage tables.
-if(!dry&&!only.length&&!via){
+// (made alone, a body writes its own line and leaves the others)
+if(!dry&&!via&&Object.keys(shapes).length){
   const fleetPath=path.join(root,'src','fleet.js')
   const src=fs.readFileSync(fleetPath,'utf8')
   const a=src.indexOf('// BEGIN generated garage shapes'),b=src.indexOf('// END generated garage shapes')
   if(a<0||b<0)throw Error('fleet.js shape markers missing')
-  const body='// BEGIN generated garage shapes\nexport const shapes='+JSON.stringify(shapes)+'\n'
-  fs.writeFileSync(fleetPath,src.slice(0,a)+body+src.slice(b))
+  const line=/export const shapes=(.*)/.exec(src.slice(a,b))?.[1],body='// BEGIN generated garage shapes\nexport const shapes='+JSON.stringify({...only.length&&line?JSON.parse(line):{},...shapes})+'\n'
+  const neu=src.slice(0,a)+body+src.slice(b)
+  if(process.env.OUT)fs.writeFileSync(path.join(outDir,'shapes.json'),JSON.stringify(shapes,null,1)) // (a trial: its numbers must not meet the packets that the game has)
+  else if(neu!==src)fs.writeFileSync(fleetPath,neu) // (unchanged: every open page would load again for nothing)
 }

@@ -103,7 +103,8 @@ const vertex=dropLight+timing+/*glsl*/`
     float rise=(position.y*.5+.3)*drawn*1.5;
     vec3 P=rel+right*position.x*drawn+vec3(0.,rise,0.)+lean*(.35+.65*age)*max(0.,rise);
     sort=int(kind);tilt=1./max(.16,toEye.y);
-    float fade=(1.-smoothstep(22.,34.,dist))*(kind==3.?.7:1.)*(1.-.45*canopy);
+    // (right before the lens there are only beads: a ring on an upright card, half of it under the road, looked like a bracket)
+    float fade=(1.-smoothstep(22.,34.,dist))*smoothstep(1.05,1.9,dist)*(kind==3.?.7:1.)*(1.-.45*canopy);
     float own=roll(n,int(b.y),7);
     vec3 C=mat3(viewMatrix)*P;
     // The road runs under it while the shutter is open: drawn out along that way, and thinner for it.
@@ -157,7 +158,7 @@ const fragment=/*glsl*/`
     }else{
       // Four in ten open a low ring and throw their beads out of it; of the others one sees a short glint, no more.
       float ring=(length(p*vec2(1.,tilt))-.1-.5*age)/max(.07,1.1/rows);
-      s=s*faint+(look.w>.6?.3*exp(-ring*ring)*(1.-age):0.); // (brighter it lay in lamp light like a small letter o)
+      s=s*faint+(look.w>.6?.3*exp(-ring*ring)*(1.-age)*smoothstep(2.2,5.,look.y):0.); // (brighter it lay in lamp light like a small letter o)
     }
     float knot=length(p*vec2(1.,.7)-vec2(0.,.08))/max(sort==2?.2:.12,1./rows);
     s+=(sort==2?.25:look.w>.6?.4:.95)*exp(-knot*knot)*(1.-smoothstep(.05,.45,age));

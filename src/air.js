@@ -2,7 +2,8 @@
 // canopy. The rays end at the first visible surface. No baked screen masks.
 import {real} from './route.js'
 import {raggiGLSL} from './raggi.js'
-export const airPass=/*glsl*/`
+import {veloGLSL} from './velo.js'
+export const airPass=veloGLSL+/*glsl*/`
   uniform mat4 viewToLight,viewToPreviousLight;
   uniform sampler2DShadow shadeDepth,shadeLast;
   uniform float shadeHistory;
@@ -155,12 +156,21 @@ ${real?raggiGLSL:''}
     float z=texture2D(zBuffer,uv0).r;
     float linear=meters(z);
     vec3 positionVS=vec3((uv0*2.-1.+viewShift)*viewExtent,-1.)*linear;
-    float seed=fract(noise(gl_FragCoord.xy)+framePhase*.68513);
+    float seed=fract(noise(gl_FragCoord.xy)+framePhase*.625+fract(floor(framePhase*.125)*.618034)*.125); // (eight even turns, then eight between them)
     float ao=0.;
     if(linear<67.&&airQuality>.57)ao=cavity(positionVS,seed);
     if(sunTrace<.5&&linear<34.&&airQuality>.57&&lightView.y>.02&&weatherRain<.6){
       float lit=smoothstep(.12,.45,dot(texture2D(mainColor,uv0).rgb,vec3(.3,.59,.11)));
       ao=max(ao,.5*lit*contact(positionVS,seed));
+    }
+    // Thin bars in a row (a porch, a picket fence: marked .95, real-casa.js) are finer than a point of this small picture. What it found between them
+    // is no shade, and in the large picture it lay over them as grey wool. So next to none around them.
+    if(ao>.01){
+      ao*=libero(positionVS); // (steam is bright and has no depth: the shadows between the leaves behind it lay on it as black dots)
+      ivec2 q=ivec2(uv0*vec2(textureSize(mainColor,0)));
+      float bar=step(abs(texelFetch(mainColor,q,0).a-.95),.006)+step(abs(texelFetch(mainColor,q+ivec2(-2,1),0).a-.95),.006)+step(abs(texelFetch(mainColor,q+ivec2(2,-1),0).a-.95),.006)
+        +step(abs(texelFetch(mainColor,q+ivec2(-4,-1),0).a-.95),.006)+step(abs(texelFetch(mainColor,q+ivec2(4,1),0).a-.95),.006);
+      ao*=1.-.88*min(1.,bar);
     }
     float fog=${real?'raggi':'shafts'}(normalize(positionVS),length(positionVS),seed);
     float depth=encodeDepth(z);
@@ -169,14 +179,17 @@ ${real?raggiGLSL:''}
       vec4 clip=toClip(uv0,z);
       float tag=texture2D(mainColor,uv0).a;
       vec4 prev=z>=1.?skyFlow*clip:worldFlow*clip;
-      if(tag<.39)prev=bodyFlow*clip;
+      if(tag<.39)prev=(abs(tag-.06)<.01?wheelFlow:bodyFlow)*clip;
       vec2 thenUV=prev.xy/max(.00001,prev.w)*.5+.5;
       vec4 before=texture2D(previousAir,thenUV);
       float delta=abs(encodeDepth(prev.z/max(.00001,prev.w)*.5+.5)-before.z);
       float history=carry*(1.-smoothstep(.003,.026,delta));
       vec2 edge=min(thenUV,1.-thenUV);
       history*=smoothstep(.001,.024,min(edge.x,edge.y));
-      now=mix(now,clamp(before.xyw,now-.28,now+.28),vec3(.88,.717,.88)*history);
+      // In a still every sample counts alike: with the newest one ahead an eighth of the pattern of the few probes stayed, as fine ribs on smooth paint. And while
+      // driving the player's car remembers longer than the world, on it nothing moves past anything.
+      bool still=sampleMix>0.,own=tag<.39;
+      now=mix(now,still?before.xyw:clamp(before.xyw,now-(own?.6:.28),now+(own?.6:.28)),history*(still?vec3(1.):own?vec3(1.18,.9,1.18):vec3(.88,.717,.88)));
     }
     gl_FragColor=vec4(now.xy,depth,now.z);
   }

@@ -5,6 +5,7 @@
 // numbers once, one short buffer at a time, while nothing else happens; there
 // are no sound files. sonic-cues.js plays the layers in the space of the car.
 import {clamp,random,smooth} from './route.js'
+import {quando} from './primo.js'
 
 const {PI,abs,ceil,cos,exp,max,min,sin,tanh}=Math
 const TAU=2*PI
@@ -94,6 +95,10 @@ export function scrivi(name,sr,seed=0x6c1){
   return o
 }
 
+// All of them before the first gesture (audio.js open), a piece at a time: afterwards they only have to be copied.
+const scritte=new Map()
+export async function scriviTutte(sr){for(const name of voci){await quando();if(!scritte.has(name+sr))scritte.set(name+sr,scrivi(name,sr))}}
+
 export class Botto{
   // cues: AcousticCues (contact(key,gain,delay,pan,pitch,endPan,cutoff,tail) plays cues.contacts[key])
   constructor(cues){
@@ -105,7 +110,7 @@ export class Botto{
   prepara(name=this.todo[0]){
     const i=this.todo.indexOf(name);if(i<0)return this.todo.length>0
     this.todo.splice(i,1)
-    const {ac,contacts}=this.cues,a=scrivi(name,ac.sampleRate),b=ac.createBuffer(1,a.length,ac.sampleRate);b.getChannelData(0).set(a);contacts[name]=b
+    const {ac,contacts}=this.cues,key=name+ac.sampleRate,a=scritte.get(key)||scrivi(name,ac.sampleRate),b=ac.createBuffer(1,a.length,ac.sampleRate);b.getChannelData(0).set(a);contacts[name]=b;scritte.set(key,null)
     return this.todo.length>0
   }
   suona(name,gain,delay=0,pan=0,pitch=1,endPan=pan,cutoff=0,tail=false){

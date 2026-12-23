@@ -177,13 +177,18 @@ const snowVertex=/*glsl*/`
       vel=mix(vel,windApparent*.72+3.*vec3(cos(t*1.3),cos(t*1.7),-sin(t*1.1)),.8*wake);
     }
     float dist=length(local);
-    vec3 center=mat3(viewMatrix)*local,trace=mat3(viewMatrix)*(vel-windApparent)*.012;
+    // (at speed no longer exposed than the rest of the film, scia.js; it comes in from 15 to 33 mph)
+    float going=smoothstep(6.7,15.,length(windApparent));
+    vec3 center=mat3(viewMatrix)*local,trace=mat3(viewMatrix)*(vel-windApparent)*mix(.012,.006,going);
     float radius=.0055+.0125*size;
     float pix=max(.3,-center.z)/(projectionMatrix[1].y*resolutionY);
     // (the lens is set on the car: what drifts past in front of it is a pale soft disc)
     float blur=.011*max(0.,1.-dist*.32);
     float r=max(radius+blur,pix*1.05);
-    vec2 t=trace.xy;
+    // (in perspective: what comes toward the eye flies apart from the point ahead. Without that every flake was drawn along its own small drift, and at 40 mph they crossed one
+    // another. Never longer than 60 rows of 1080: longer ones read as rain)
+    vec2 t=trace.xy-going*center.xy*trace.z/min(center.z,-.3);
+    t*=mix(1.,min(1.,.111*max(.3,-center.z)/(projectionMatrix[1].y*max(length(t),1.e-5))),going);
     float len=length(t);
     vec2 along=len>1.e-5?t/len:vec2(0.,1.),across=vec2(-along.y,along.x);
     vec2 offs=across*r*position.x+along*(r+.5*len)*position.y;
@@ -257,6 +262,7 @@ export class Snowfall{
       q.x=(q.x+u.vento.value.x*dt)%dims[0];q.z=(q.z+u.vento.value.z*dt)%dims[2]
       mesh.visible=rate>.008
       if(!mesh.visible)continue
+      if(u.near.value)u.entra.value.set(...cam.near<.1?[1.05,1.7]:[.16,.5]) // (from the seat: none this side of the glass, at 60 mph they stood in the cabin as pale smears)
       u.windApparent.value.set(b*v+c*t,grade(s.d)*v,-c*v+b*t)
       u.viewerCell.value.set(p.x%dims[0],p.y%dims[1],p.z%dims[2])
       u.resolutionY.value=h

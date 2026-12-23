@@ -14,7 +14,7 @@
 // Sandstone (NY-23A) uses the same mesh with level beds in place of joints.
 // No DOM, runs in the scenery worker.
 import {real,routeName,CHUNK,PAVE,altitude,heading,roadPoint,sidePoint,landCover,alpine,noise,smooth,clamp,mix} from './route.js'
-import {lite} from './leggero.js'
+import {lite,rich} from './leggero.js'
 import {STONE,REACH,STEP,BACK,bank,station,reach,steepness,share,clear,behind} from './parete.js'
 
 const {abs,min,max,floor,hypot,sqrt,ceil}=Math,imul=Math.imul
@@ -32,7 +32,9 @@ const NI=480,DU=CHUNK/NI,PAD=32,NC=NI+2*PAD+1
 // Rows by height above the road: a hand and a half apart where one drives past,
 // coarser towards the top. Past two heights every second column ends.
 // The light game (leggero.js) has every second column from the ground up and
-// rows twice as far apart: a quarter of the work and of the triangles.
+// rows twice as far apart: a quarter of the work and of the triangles. Not so the strong Mac: there every edge of a block was one cut a foot long,
+// and a recess a box of card. It has the fine mesh, 60000 triangles more in all of a picture (?roccia=0: the coarse one there too).
+export const grosso=lite&&!(rich&&!/[?&]roccia=0/.test(globalThis.location?.search??''))
 const H=[];let GAP=.16,J1=0,J2=0
 const four=v=>4*Math.round(v/4)
 export function sottile(on){
@@ -537,15 +539,15 @@ const grow=(a,n)=>{if(n<a.length)return a;const b=new a.constructor(ceil(n*1.5))
 // and column of it; along the seams all three keep every row, so that chunks of
 // different fineness still close.
 let faces=new Map()
-sottile(lite)
+sottile(grosso)
 export function rupe(start){
   if(!STONE)return null
   nv=0
-  const keep={ledges:[],chips:[],rim:[],foot:[],face:{}},parts=[]
+  const keep={ledges:[],chips:[],rim:[],foot:[],face:{}},parts=[],drops=[]
   for(const s of [-1,1]){
     const nr=relief(start,s);if(!nr)continue
     weather(nr);shade(nr,start,s);cracks(nr)
-    place(nr,start,s);shelves(nr,start,s,keep)
+    place(nr,start,s);shelves(nr,start,s,keep);gocce(nr,start,s,drops)
     const first=nv,part=skin(nr,start,s);verso(nr,first,part);parts.push(part)
   }
   faces.set(start,keep);if(faces.size>48)faces.delete(faces.keys().next().value)
@@ -554,7 +556,7 @@ export function rupe(start){
   for(let l=0;l<3;l++){const a=k;for(const p of parts){index.set(p[l],k);k+=p[l].length}lod.push(a,k-a)}
   const position=vp.slice(0,3*nv),lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let i=0;i<position.length;i++){const a=i%3,v=position[i];if(v<lo[a])lo[a]=v;if(v>hi[a])hi[a]=v}
   const center=lo.map((v,i)=>(v+hi[i])/2);let radius=0;for(let i=0;i<position.length;i+=3)radius=max(radius,hypot(position[i]-center[0],position[i+1]-center[1],position[i+2]-center[2]))
-  return {position,normal:vn.slice(0,4*nv),uv:vu.slice(0,2*nv),pelle:va.slice(0,4*nv),segno:vb.slice(0,4*nv),passo:wp.slice(0,4*nv),norma2:wn.slice(0,4*nv),uv2:wu.slice(0,2*nv),pelle2:wa.slice(0,4*nv),segno2:wb.slice(0,4*nv),index,lod:new Uint32Array(lod),center:new Float32Array(center),radius}
+  return {position,normal:vn.slice(0,4*nv),uv:vu.slice(0,2*nv),pelle:va.slice(0,4*nv),segno:vb.slice(0,4*nv),passo:wp.slice(0,4*nv),norma2:wn.slice(0,4*nv),uv2:wu.slice(0,2*nv),pelle2:wa.slice(0,4*nv),segno2:wb.slice(0,4*nv),index,lod:new Uint32Array(lod),center:new Float32Array(center),radius,...drops.length?{stille:new Float32Array(drops)}:null}
 }
 const frame=new Float32Array(NC*4)
 function place(nr,start,s){
@@ -590,11 +592,18 @@ function skin(nr,start,s){
     return(ID[a]===i)+(ID[b]===i)+(ID[d]===i)+(ID[e]===i)>=2?p:q
   }
   const most=(a,b,c)=>ID[b]===ID[c]?b:a,below=(m,d,e)=>ID[m]!==ID[e]&&ID[m]!==ID[d]&&2*D[m]<=D[d]+D[e],over=(m,d,e)=>ID[m]!==ID[e]&&ID[m]!==ID[d]
+  // At the end of a wall its last corners lie metres behind one another (relief: two and more behind the ground, so that the skin dives into it). Where the
+  // ground falls away there, a flat piece between them stood in the air like a diving board, mossy, with a black shadow under it (ny23a, 6072 m). None of those.
+  const far=(a,b)=>(PX[a]-PX[b])**2+(PY[a]-PY[b])**2+(PZ[a]-PZ[b])**2>2.25
+  const board=(a,b,c)=>{
+    if(CC[a]>=.12||CC[b]>=.12||CC[c]>=.12||!(far(a,b)||far(b,c)||far(c,a)))return false
+    const x1=PX[b]-PX[a],y1=PY[b]-PY[a],z1=PZ[b]-PZ[a],x2=PX[c]-PX[a],y2=PY[c]-PY[a],z2=PZ[c]-PZ[a],y=z1*x2-x1*z2;return abs(y)>.6*hypot(y1*z2-z1*y2,y,x1*y2-y1*x2)
+  }
   const tri=(a,b,c,mine,v)=>{
     if(s>0){const q=b;b=c;c=q}
     if(v===a){a=b;b=c;c=v}else if(v===b){b=a;a=c;c=v}
     const x1=PX[b]-PX[a],y1=PY[b]-PY[a],z1=PZ[b]-PZ[a],x2=PX[c]-PX[a],y2=PY[c]-PY[a],z2=PZ[c]-PZ[a]
-    const x=y1*z2-z1*y2,y=z1*x2-x1*z2,z=x1*y2-y1*x2,l=hypot(x,y,z);if(l<1e-9)return
+    const x=y1*z2-z1*y2,y=z1*x2-x1*z2,z=x1*y2-y1*x2,l=hypot(x,y,z);if(l<1e-9||board(a,b,c))return
     const q=4*(a%NC),out=-(x*frame[q+2]+z*frame[q+3])*s/l,along=(x*frame[q+3]-z*frame[q+2])/l,k=out>.5?0:abs(y/l)>abs(along)?y>0?3:4:along>0?1:2
     for(let n=0;n<3;n++){const i=15*(n?n>1?c:b:a)+3*k;SUM[i]+=x;SUM[i+1]+=y;SUM[i+2]+=z}
     if(mine)tris.push(a,b,c,k)
@@ -633,7 +642,7 @@ function skin(nr,start,s){
   const any=o=>{for(let k=0;k<5;k++)if(MAP[5*o+k]>=0)return MAP[5*o+k];return vert(o,0)}
   const out=[l0]
   for(let k=1;k<3;k++){
-    const r=1<<k,list=[],t=(a,b,c,v=most(a,b,c))=>{if(s>0){const q=b;b=c;c=q}if(v===a){a=b;b=c;c=v}else if(v===b){b=a;a=c;c=v}list.push(any(a),any(b),any(c))}
+    const r=1<<k,list=[],t=(a,b,c,v=most(a,b,c))=>{if(board(a,b,c))return;if(s>0){const q=b;b=c;c=q}if(v===a){a=b;b=c;c=v}else if(v===b){b=a;a=c;c=v}list.push(any(a),any(b),any(c))}
     for(let j=0;j<nr;j+=r){
       const st=stepOf(j)*r,up=stepOf(j+r)*r,q=j*NC,p=(j+r)*NC
       for(let c=PAD;c<PAD+NI;c+=up){
@@ -730,6 +739,28 @@ function shelves(nr,start,s,keep){
     let m=k;while(m<nr&&(bare(m+1)||m+2<=nr&&bare(m+2)))m++
     if(H[m]-H[k]<.8)continue
     const q=min(k+8,nr);keep.foot.push([start+(c-PAD)*DU,s,D[q*NC+c],H[m],ZZ[q*NC+c]/255])
+  }
+}
+// Where water lets go of the rock (stille.js): a wet lip under which the wall stands back. Eight numbers each: the place, how far the drops fall, out to the road (x, z),
+// how much runs there, chance. Down to where the rock comes out again or the ground lies before it. Of all that there are the eighty best. (Under an edge that leans back
+// less than twenty-five degrees the water clings to the rock and runs on: drops from there hung before the middle of a wall.)
+function gocce(nr,start,s,out){
+  const mine=[]
+  for(let c=PAD+1;c<PAD+NI;c+=2){
+    for(let j=2,free=0;j<nr&&H[j]<13;j++){
+      const o=j*NC+at(c,j);if(j<free||CC[o]<.5||WET[o]<.1||h3(c+floor(start),s,71+j)<.15)continue
+      const x=D[o],under=j=>{const q=j*NC+at(c,j);return min(CC[q]>.3?D[q]:99,HILL[q])},gap=min(max(under(j-1),under(j-2))-x,.8);if(gap<.05||under(j-1)-x<.45*(PY[o]-PY[(j-1)*NC+at(c,j-1)])||D[(j+1)*NC+at(c,j+1)]<x-.02)continue
+      let k=j-1;while(k>0&&under(k)>x+.01)k--
+      const y=PY[o]-PY[k*NC+at(c,k)];if(y<.2)continue
+      mine.push([min(y,3)*sqrt(gap)*(.3+WET[o])/(1+.12*max(0,H[j])),o,y,c,j]);free=j+3
+    }
+  }
+  mine.sort((a,b)=>b[0]-a[0]);if(mine.length>80)mine.length=80
+  for(const [,o,y,c,j] of mine){
+    const q=4*(o%NC),put=(n,t,k)=>out.push(mix(PX[o],PX[n],t),mix(PY[o],PY[n],t)-.01,mix(PZ[o],PZ[n],t),y,-s*frame[q+2],-s*frame[q+3],clamp(1.15*WET[o]+.5*(h3(c+k,s,5)-.5),.05,1),h3(c,s,72+k+floor(start)))
+    put(o,0,0)
+    // (where the edge runs on without a step two more let go along it, each on its own side)
+    for(const e of [-1,1]){const n=j*NC+at(c+e,j);if(CC[n]>.5&&abs(PY[n]-PY[o])<.12&&abs(D[n]-D[o])<.1)put(n,.25+.75*h3(c,j,s+e),131*(e+2))}
   }
 }
 const kept=start=>{if(!faces.has(start))rupe(start);return faces.get(start)}

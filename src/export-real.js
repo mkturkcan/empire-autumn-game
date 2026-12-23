@@ -17,6 +17,7 @@
 //
 // Frame: +X UTM 18N grid east, +Y grid north, +Z up, metres, origin at the
 // road centreline at d0 (customLayerData.georef has its UTM and WGS84).
+import {sorteggioGLSL} from './fogliame.js'
 import * as T from 'three'
 import {real,roadPoint,heading,grade,bank,curve,alpine,landCover,terrainHeight,groundPoint,offRoad,LENGTH,PAVE,SPAN,sprints,sections,bridges,towns} from './route.js'
 import {roadSigns} from './sign-sites.js'
@@ -179,14 +180,12 @@ function leafHue(h){
 }
 // A tree picks its second species as the shader does.
 const fr=x=>x-floor(x)
-// Its hash is the sine of a number in the hundred thousands, which in 32 bits
-// every processor rounds its own way: so the graphics card is asked, with the
-// line of vegetation.js, and each tree is of the kind it has in the game.
+// (its number: sorteggio, fogliame.js; the graphics card is asked, with the text the game has)
 function treeHash(r,at){
   const n=at.length,W=1024,H=max(1,Math.ceil(n/W)),geo=new T.BufferGeometry(),q=new Float32Array(n*3);at.forEach(([x,z],i)=>{q[i*3]=x;q[i*3+2]=z})
   geo.setAttribute('position',new T.BufferAttribute(q,3))
   const mat=new T.RawShaderMaterial({glslVersion:T.GLSL3,depthTest:false,depthWrite:false,fragmentShader:'precision highp float;flat in float h;out vec4 o;void main(){o=vec4(h,0.,0.,1.);}',
-    vertexShader:`precision highp float;in vec3 position;flat out float h;void main(){vec3 q=position;h=fract(sin(dot(q.xz,vec2(41.37,17.93)))*4375.85);gl_Position=vec4((vec2(float(gl_VertexID%${W}),float(gl_VertexID/${W}))+.5)/vec2(${W}.,${H}.)*2.-1.,0.,1.);gl_PointSize=1.;}`})
+    vertexShader:`precision highp float;precision highp int;in vec3 position;flat out float h;${sorteggioGLSL}void main(){vec3 q=position;h=sorteggio(q.xz);gl_Position=vec4((vec2(float(gl_VertexID%${W}),float(gl_VertexID/${W}))+.5)/vec2(${W}.,${H}.)*2.-1.,0.,1.);gl_PointSize=1.;}`})
   const p=new T.Points(geo,mat),s=new T.Scene(),was=r.getRenderTarget(),px=new Float32Array(W*H*4)
   const rt=new T.WebGLRenderTarget(W,H,{type:T.FloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:false})
   p.frustumCulled=false;s.add(p);r.setRenderTarget(rt);r.render(s,new T.Camera());r.readRenderTargetPixels(rt,0,0,W,H,px);r.setRenderTarget(was);rt.dispose();geo.dispose();mat.dispose()

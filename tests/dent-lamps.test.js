@@ -5,6 +5,7 @@ import {Vector4} from 'three'
 import {LampDamage,lightSlot} from '../src/dent-lamps.js'
 import {DamageJobs,PanelDamage,contactFrame} from '../src/damage.js'
 import {Motor,vehicleData} from '../src/motor.js'
+import {indexOf} from '../src/fleet.js'
 import {common,LightRig} from '../src/light.js'
 import {collectLamps,lampField} from '../src/lamp-field.js'
 
@@ -17,7 +18,7 @@ async function bodies(){
     for(let id=0;id<6;id++){
       if(id<3)models.push(await vehicleData(id))
       // Original local bodies sit after the six player cars in the catalog.
-      models.push(await vehicleData(id<3?id:id+3,true))
+      models.push(await vehicleData(id<3?id:indexOf(String(id)),true))
     }
     return models
   }finally{globalThis.fetch=original}
@@ -99,7 +100,7 @@ test('A weaker follow-up blow worsens the fault without making the crack jump',(
 test('Late snapshots, worker fallback and a pooled Motor cannot resurrect a dead cluster',async()=>{
   const rig=new LightRig({})
   // The original crossover (catalog index 7).
-  const model=models.find(m=>m.variant===7)
+  const model=models.find(m=>m.variant===indexOf('4'))
   const a=new Motor(model,rig.u,common,0),b=new Motor(model,rig.u,common,4)
   const jobs=new DamageJobs()
   jobs.worker={postMessage(){},terminate(){}}

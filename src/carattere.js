@@ -229,12 +229,13 @@ export function letterPath(text,{h=10,lean=.17,x=0,even=0}={}){
   }
   return {d,x}
 }
-export function officinaFile(h=5.1,weight=400){
+// only: just these letters (index.html carries what its first picture needs, tools/invito.mjs).
+export function officinaFile(h=5.1,weight=400,only=''){
   const k=700/(98+2*h),foot=99+h,glyphs=[],all={...instrumentGlyphs().standard,...officina}
   // stems end where the flat strokes do
   const trim=s=>s.replace(/([ML])(-?[\d.]+) (-?[\d.]+)/g,(m,c,x,y)=>c+x+' '+(y<=1.5&&y>=-2?1-h:y>=99.5&&y<=106?foot:y>=24&&y<=26?28-h:y>=-4&&y<-2?-2-h:y))
   for(const key of Object.keys(all)){
-    if(key===' '||key.length>1)continue
+    if(key===' '||key.length>1||only&&!only.includes(key))continue
     const [w,d]=all[key]
     // only strokes that end upright are lengthened: a closed path keeps its corners
     const cs=d?d.split(/(?=M)/).flatMap(s=>outlines(/Z/.test(s)?s:trim(s),h,1-h,foot)):[]
@@ -250,8 +251,10 @@ export let lettering=null
 export function layType(){
   if(lettering||typeof FontFace==='undefined'||!globalThis.document?.fonts?.add)return lettering
   const add=(name,make,weight,style='normal')=>{try{const f=new FontFace(name,make(),{weight,style,display:'block'});document.fonts.add(f);return f.load().catch(()=>{})}catch{}}
+  // (index.html carries the titles' cut: then it is not built again)
+  const there=[...document.fonts].find(f=>/Empire/.test(f.family))
   return lettering=Promise.all([
-    add('Empire',()=>empireFile(),'100 900'),
+    there?there.load().catch(()=>{}):add('Empire',()=>empireFile(),'100 900'),
     add('Officina',()=>officinaFile(4.7,400),'100 499'),
     add('Officina',()=>officinaFile(6.7,600),'500 900')])
 }

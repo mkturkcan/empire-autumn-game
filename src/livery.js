@@ -5,7 +5,7 @@ export const finishes=['Gloss','Satin','Pearl']
 export const rims=['Factory','Silver','Bronze','Graphite']
 export const designOptions=[liveries,finishes,rims]
 // The numerals are painted per cockpit base, so later cars repeat theirs.
-export const raceNumbers=['24','68','82','24','24','24']
+export const raceNumbers=['24','68','82','24','24','24','12','44','88','69','31','18','60','50','52','77','16','33','66','22','64','75','46','91','38']
 // Indexed by the starting slot, never by the live running order. The
 // two Falcos and the two Corsas each have different stripe layouts.
 const gridDesigns=[
@@ -161,8 +161,8 @@ float segno(vec2 q,vec2 gx,vec2 gy,float h,float w,int ch){
 float numerale(vec2 q,vec2 gx,vec2 gy,float h,float grasso){
   int n=int(disegno[0].y+.5);
   float w=h*.5*grasso,passo=w*1.24;
-  if(n<10)return segno(q,gx,gy,h,w,n);
-  return max(segno(q+vec2(passo*.5,0.),gx,gy,h,w,n/10),segno(q-vec2(passo*.5,0.),gx,gy,h,w,n%10));
+  if(n>9){if(q.x>0.){q.x-=passo*.5;n=n%10;}else{q.x+=passo*.5;n=n/10;}} // (left of the middle the tens, right of it the ones: between them is only the margin of both)
+  return segno(q,gx,gy,h,w,n);
 }
 const int SCRITTA[6]=int[6](14,22,25,18,27,14); // EMPIRE
 float scritta(vec2 q,vec2 gx,vec2 gy,float h){
@@ -352,6 +352,7 @@ vec3 officinaMat(inout int m,inout float rough,inout float metal){
     m=2;rough=.09;metal=0.;return vec3(.0095,.01,.0115);
   }
   if(m==26){rough=.58;metal=0.;return vec3(.017,.0175,.0185);}
+  // (from 27 on: materia.js)
   float r=length(vLocal.yz);
   if(m==24){ // bolts and cap: the cap is black with a bright ring
     rough=.24;metal=1.;

@@ -12,9 +12,9 @@ const LANES=Math.max(2,Math.min(10,(globalThis.navigator?.hardwareConcurrency??4
 // itch.io: where memory is short a worker may never answer (seen on Dec 22, the bar stood at 57 % for ever). Its picture goes to another one.
 const PATIENCE=pacco?45e3:0
 const idle=[],queue=[],waiting=new Map()
-let made=0,next=0,rest=0,broken=false,did=0
+let made=0,next=0,rest=0,broken=false,did=0,later=0
 // For the loading stage: pictures still on their way, and those that are done.
-export const darkroom=()=>({left:queue.length+waiting.size,did})
+export const darkroom=()=>({left:queue.length+waiting.size+later,did})
 // Workers with nothing to do for a while go home: each keeps a decoded picture's worth of memory.
 const close=()=>{for(const w of idle.splice(0)){w.terminate();made--}}
 function hire(){
@@ -56,6 +56,19 @@ function advance(){
   if(idle.length&&idle.length===made)rest=setTimeout(close,8000)
 }
 // (__sviluppato: the list that tools/itch-probe.mjs reads to learn which picture is used in which size)
-export const develop=(kind,job)=>new Promise((resolve,reject)=>{globalThis.__sviluppato?.push([kind,job.url??job.base,job.size??(job.max<4096?job.max:0)]);queue.push({id:next++,kind,job,resolve,reject});advance()})
+export const develop=(kind,job)=>{
+  globalThis.__sviluppato?.push([kind,job.url??job.base,job.size??(job.max<4096?job.max:0)])
+  return ancora(()=>new Promise((resolve,reject)=>{queue.push({id:next++,kind,job,resolve,reject});advance()}))
+}
+// A picture that could not be decoded (memory is short for a moment) or read is asked for again, twice, each time after a longer pause: whoever did without it
+// did so for the whole session, and one layer of the ground took asphalt, rock and earth with it. (A name that is not there stays away. In the itch.io edition
+// every source has had its own tries already, sviluppo-bagni.js: once more is enough.)
+export async function ancora(once,tries=pacco?2:4,pause=600){
+  for(let k=1;;k++)try{return await once()}catch(e){
+    if(k>=tries||/ 404$/.test(String(e?.message??e)))throw e
+    console.info('once more',String(e))
+    later++;try{await new Promise(r=>setTimeout(r,pause*3**(k-1)))}finally{later--}
+  }
+}
 // Workers resolve addresses against their own file, not against the page.
 export const address=path=>new URL(path,globalThis.document?.baseURI??globalThis.location?.href??'http://localhost/').href

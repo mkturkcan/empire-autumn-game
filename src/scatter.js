@@ -28,6 +28,7 @@ import './podere.js' // house lots and lawns in the land cover (GRASS)
 import {libera} from './lastrico.js' // nothing stands on pavement (GRASS)
 export {cuts}
 export const STRIDE=20
+export const CESPO=60 // and 61, 62: the three forms of a shrub at the wood's edge (cespo.js; nature.js draws them in the light game of a strong Mac, everybody else leaves them out)
 // (real roads: the fir card holds four habits, the widest 8.4 m across)
 export const crown=[[17.37,19.37],[18.54,19.09],[16.42,22.58],[11.125,22.224],[real?8.6:3.957,16.827]]
 const firstTrees=[
@@ -829,6 +830,70 @@ export function scatter(index){
         if(vr()>.25+a/120||nearWall(p.x,p.z,4)||plaza(d,l))continue
         tree(d,l,pk<.55?0:pk<.7?1:pk<.82?2:3,h,yaw,a>40,true)
       }
+    }
+  }
+  // The brush at the edge of the wood: where light comes in from the side it stands in front of the first trunks and between them, thinner with every row.
+  // Without it each trunk of the light game stood on bare soil like a post. Seeds of its own, after everything else: nothing moves.
+  if(real){
+    const edge=random(index*431+1709),first=[[],[]],piedi=[[],[]]
+    for(let i=0;i<treeSites.length;i+=3){const s=treeSites[i+1]>0?1:0,q=Math.floor((treeSites[i]-start)/8),a=Math.abs(treeSites[i+1]);if(!(first[s][q]<a))first[s][q]=a;if(a<PAVE+8.5&&treeSites[i+2]>.5)piedi[s].push(treeSites[i],a)}
+    // (a grown trunk in the first metres has roots of its own, radici.js: every second shrub that would stand right before one goes a step aside, so that one sees some of the feet too)
+    const copre=(d,l)=>{const P=piedi[l>0?1:0],a=Math.abs(l);for(let i=0;i<P.length;i+=2){const e=P[i+1]-a;if(e>.2&&Math.abs(P[i]-d)<1.1+.35*e)return true}return false}
+    // (stanno: where one stands already. fitto: one of the groups that close the gaps, see below)
+    const stanno=new Map(),cella=(d,l)=>Math.floor(d/2.4)*1000+Math.floor(l/2.4),libero=(d,l,r)=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const q of stanno.get(cella(d+i*2.4,l+j*2.4))??[])if((q[0]-d)**2+(q[1]-l)**2<r*r)return false;return true}
+    const brush=(d,l,size,yaw,b,fitto=0)=>{
+      if(copre(d,l)&&siteHash(d,l,41)<.5)d+=siteHash(d,l,43)<.5?-1.7:1.7
+      if(fitto&&!libero(d,l,fitto))return
+      if(n>records.length-STRIDE*60||d<start-4||d>end+4||ranges(d,towns,7)||ranges(d,tunnels,14)||ranges(d,bridges,5)||plaza(d,l)||onWall(d,l+2*Math.sign(l)))return
+      const p=ground(d,l,-.05)
+      if(p.wall||p.y+real.datum>860||!offRoad(p.x,p.z,2.3)||inWater(p.x,p.z,.6)||cleared(p.x,p.z)||sosta(p.x,p.z,1.3)||nearBuilding(p.x,p.z)||sommerso(p.x,p.z)||sink(p.x,p.z)>1||pendenza(p.x,p.z)>1.25||signPocket(d,l,1.3,1.3)>.01)return
+      // (the strip that the map calls built or lawn along every road counts as the wood behind it, as for the trees; on bare rock nothing grows)
+      const cover=landCover(p.x,p.z),c=cover&15;if(c===4)return
+      if((c===1||c===2||c===6)&&!(fitto&&cover>>4>5)){const q=ground(d,l+Math.sign(l)*32),e=landCover(q.x,q.z);if((e&15)!==0&&(e&15)!==7&&!(fitto&&e>>4>5))return}
+      const faggio=fitto&&size>.8&&siteHash(d,l,51)>.8 // (a young beech among them, twice as high)
+      const h=Math.min(size,(tetto(d,l)-p.y)/(faggio?2.95:1.9));if(h<.62)return
+      // (Half of them are saplings of the wood itself and have its colours, only that their red is deep, down to rust, not the scarlet of a crown in the sun: in the shade
+      // that was salmon pink. The others are kinds of their own, five metres of one kind and single ones between: sumac and blueberry, hobblebush, witch hazel and
+      // striped maple, honeysuckle that stays green.)
+      const at=n,x=siteHash(d,l,53),y=siteHash(d,l,57),kin=faggio?0:x<.35?x/.35:siteHash(Math.floor(d/5.5)+.5,Math.floor(l/7)+.5,59);let code=fallCode(d,l,faggio?0:1,p.y,roadPoint(d).y)*17.7778,hue=code%1,level=Math.min(3,Math.floor(code))
+      if(kin>.92){hue=.08+.13*y;level=0}
+      else if(kin>.76){hue=.3+.12*y;level=y>.7?1:0}
+      else if(kin>.62){hue=.72+.2*y;level=y>.5?4:3}
+      else if(kin>.5){hue=.86+.12*y;level=0}
+      else if(!faggio&&hue>.6){hue=.8+.42*(hue-.6);level=Math.max(level,Math.floor(3.6*y))}
+      if(fitto&&siteHash(d,l,47)<.05)level=7 // (bare already)
+      heap=true;put(CESPO+(faggio?1:0),p,h*(.9+.5*edge()),h,h*(.9+.5*edge()),yaw,b,1);heap=false
+      if(n>at){records[at+7]=0;records[at+11]=(level+.985*hue)/17.7778;const q=cella(d,l);stanno.has(q)?stanno.get(q).push([d,l]):stanno.set(q,[[d,l]])}
+    }
+    for(let i=0,m=treeSites.length;i<m;i+=3){
+      const d=treeSites[i],l=treeSites[i+1],s=Math.sign(l),a=Math.abs(l),q=Math.floor((d-start)/8),F=first[s>0?1:0],deep=a-Math.min(F[q-1]??99,F[q]??99,F[q+1]??99)
+      for(let j=0;j<3;j++){
+        const u=edge(),v=edge(),w=edge(),z=edge(),yaw=edge()*TAU,b=edge()
+        if(deep>17||a>58||u>(j?.34:.62)*(1-deep/21))continue
+        // (one before the foot of the trunk as the road sees it, the others beside it)
+        brush(d+(v-.5)*(j?6:1.7),s*Math.max(PAVE+3.3,a+(j?4.5*w-2.2:-.55-1.1*w)),.68+.62*z*z+(j?.12:0),yaw,.84+.26*b)
+      }
+    }
+    // (and along the edge itself, in clumps: on a slope with few trunks it is the brush that closes the wood)
+    for(const s of [-1,1])for(let k=0;k<84;k++){
+      const u=edge(),v=edge(),w=edge(),z=edge(),yaw=edge()*TAU,b=edge(),d=start+(k+u)*CHUNK/84,q=Math.floor((d-start)/8),F=first[s>0?1:0],a=Math.min(F[q-1]??99,F[q]??99,F[q+1]??99)
+      if(a>52||noise(d*.09,s*5.3+w)+.5<.42+.3*w)continue
+      brush(d,s*Math.max(PAVE+3.3,a-2.6+13*w*w),.6+.6*z*z,yaw,.84+.26*b)
+    }
+    // What these leave open is closed by groups of five to fifteen metres, highest in the middle, lower and looser between them: a wood that begins with a row of bare trunks is a park.
+    const folto=(d,l)=>smooth(-.34,.46,noise(d*.098,(l>0?31.7:57.1)+Math.abs(l)*.055)+.6*noise(d*.29,(l>0?11.3:83.9)+Math.abs(l)*.17))
+    for(let i=0,m=treeSites.length;i<m;i+=3){
+      const d=treeSites[i],l=treeSites[i+1],s=Math.sign(l),a=Math.abs(l),q=Math.floor((d-start)/8),F=first[s>0?1:0],deep=a-Math.min(F[q-1]??99,F[q]??99,F[q+1]??99)
+      for(let j=0;j<3;j++){
+        const u=edge(),v=edge(),w=edge(),z=edge(),yaw=edge()*TAU,b=edge(),D=d+(w-.5)*(j?7:2),A=Math.max(PAVE+3.3+2.2*z,a+(j?5*u-2.4:-.6-1.2*u)),G=folto(D,s*A)
+        if(deep>17||a>58||v>(j?.7:.9)*(.05+.95*G)*(1-deep/18))continue
+        brush(D,s*A,.62+(.2+.62*z*z)*G,yaw,.8+.26*b,1.75)
+      }
+    }
+    for(const s of [-1,1])for(let k=0;k<140;k++){
+      const u=edge(),v=edge(),w=edge(),z=edge(),yaw=edge()*TAU,b=edge(),d=start+(k+u)*CHUNK/140,q=Math.floor((d-start)/8),F=first[s>0?1:0],a=Math.min(F[q-1]??99,F[q]??99,F[q+1]??99),A=Math.max(PAVE+3.3+2.2*z,a-2.8+12*w*w),G=folto(d,s*A)
+      if(a>52||v>(A-a<5?.13+.76*G:.03+.8*G))continue
+      brush(d,s*A,.62+(.2+.62*z*z)*G,yaw,.8+.26*b,1.75)
     }
   }
   underplant(index,ground,put)

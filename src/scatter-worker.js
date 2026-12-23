@@ -12,8 +12,8 @@ function keep(index,items){
   return supports.get(index)
 }
 
-if(typeof self!=='undefined')self.onmessage=({data:{kind,index,lite}})=>{
-  if(kind==='lite'){sottile(lite);senza(lite)} // (a worker cannot see which game the page plays)
+if(typeof self!=='undefined')self.onmessage=({data:{kind,index,lite,grosso}})=>{
+  if(kind==='lite'){sottile(grosso);senza(lite)} // (a worker cannot see which game the page plays)
   else if(kind==='soil'){
     const data=soilTile(index,k=>supports.get(k)??keep(k,fuori(scatter(k))))
     self.postMessage({kind,index,data},[data.pixels.buffer])

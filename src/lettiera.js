@@ -15,6 +15,7 @@ import {scanFlora,mown} from './flora.js'
 import {altiGLSL} from './terreno.js'
 import {cluster} from './masso.js'
 import {real} from './route.js'
+import {lite,rich} from './leggero.js'
 
 const TAU=Math.PI*2
 function rand(seed){
@@ -34,6 +35,76 @@ export function slots(geo,count,seed){
   g.setAttribute('shape',new T.InstancedBufferAttribute(b,4))
   g.boundingSphere=new T.Sphere(new T.Vector3(),1e9)
   return g
+}
+// How many of its pieces a carpet may show is the preset's budget (tappeto.js writes it into userData.quota). It used to cut the number drawn itself, after the
+// choice below had been made: logs in sight went missing until the next choice, once a second. A strong Mac has room for all logs, stumps and twigs, now that only
+// those in sight are sent; a small machine for twice as many loose leaves as when it sent them all.
+const quota=(m,much)=>{const q=m.userData.quota??1;return much&&rich?1:lite&&!rich?Math.min(1,much?Math.max(.4,q):2.2*q):q}
+// Each of these carpets is a square laid round the eye again and again (nearest), and most of it lies behind the eye, beside the picture or beyond its reach:
+// the vertex program threw those pieces out one by one, half a million triangles of them in every picture. So the pieces are sorted by the 64 fields of the
+// square, and only fields in sight go to the card (graphics). reach: how far they are drawn, r: how far a piece sticks out of its field (metres).
+const FIELDS=8
+function vicini(mesh,tile,reach,r){
+  let geo=null,A,B,S,H,first,share=1,seen=NaN,other=NaN
+  const size=tile/FIELDS,rad=size*.7072+r+.3,on=new Uint8Array(FIELDS*FIELDS)
+  const sorted=(g,a,b)=>{
+    const n=Math.round(a.length/4*share),at=i=>Math.min(FIELDS-1,Math.floor(a[i*4+1]*FIELDS))*FIELDS+Math.min(FIELDS-1,Math.floor(a[i*4]*FIELDS))
+    const row=Array.from({length:n},(_,i)=>i).sort((i,j)=>at(i)-at(j)||i-j);S=new Float32Array(n*4);H=new Float32Array(n*4);first=new Uint32Array(FIELDS*FIELDS+1)
+    row.forEach((i,k)=>{for(let c=0;c<4;c++){S[k*4+c]=a[i*4+c];H[k*4+c]=b[i*4+c]}first[at(i)+1]++})
+    for(let k=0;k<FIELDS*FIELDS;k++)first[k+1]+=first[k]
+    for(const k of ['seed','shape'])g.attributes[k].setUsage(T.DynamicDrawUsage)
+  }
+  return (cam,gone)=>{
+    if(!mesh.layers.mask)return // (others stand for it, tappeto.js)
+    const q=quota(mesh)
+    if(mesh.geometry!==geo){geo=mesh.geometry;A=geo.attributes.seed.array.slice();B=geo.attributes.shape.array.slice();share=-1}
+    if(share!==q){share=q;sorted(geo,A,B);seen=NaN}
+    const e=cam.matrixWorld.elements,l=Math.hypot(e[8],e[10])||1,fx=-e[8]/l,fz=-e[10]/l,steep=Math.abs(e[9])>.6
+    const half=Math.atan(Math.tan(cam.fov*Math.PI/360)*cam.aspect/Math.max(.35,Math.sqrt(1-e[9]*e[9])))+.05,c=Math.cos(half),s=Math.sin(half)
+    const sight=(x,z)=>{const d=x*fx+z*fz;return x*x+z*z<(reach+rad)**2&&(steep||d>-rad&&Math.abs(x*fz-z*fx)*c-d*s<rad)}
+    const wrap=(q,o)=>{const d=(q+.5)*size-o;return d-tile*Math.round(d/tile)},over=v=>Math.abs(v)+size*.5+.3>tile/2?v-tile*Math.sign(v):0
+    let lo=0,hi=0
+    if(!gone)for(let k=0;k<on.length;k++){
+      // (a field on the seam of the square has pieces on both sides of the eye)
+      const x=wrap(k%FIELDS,e[12]),z=wrap(k/FIELDS|0,e[14]),x2=over(x),z2=over(z)
+      if(on[k]=sight(x,z)||x2&&sight(x2,z)||z2&&(sight(x,z2)||x2&&sight(x2,z2))?1:0)k<32?lo+=2**k:hi+=2**(k-32)
+    }
+    if(lo===seen&&hi===other)return
+    seen=lo;other=hi;let n=0
+    const a=geo.attributes.seed,b=geo.attributes.shape
+    if(!gone)for(let k=0;k<on.length;k++)if(on[k]){const i=first[k]*4,j=first[k+1]*4;a.array.set(S.subarray(i,j),n);b.array.set(H.subarray(i,j),n);n+=j-i}
+    geo.instanceCount=n/4
+    if(n)for(const q of [a,b]){q.clearUpdateRanges();q.addUpdateRange(0,n);q.needsUpdate=true}
+  }
+}
+// Large pieces, or few of them (logs, stumps, twigs, moss, fallen branches), are chosen one by one, by the same tests as in the vertex program: near enough, and in
+// sight. The choice holds until the eye has gone a step or turned a little, so much is added at the edges. mesh.userData.oltre: a mesh with a coarser form of
+// them, which takes over beyond userData.presso metres.
+const PASSO=.7,GIRO=.02
+export function sparsi(mesh,tile,reach,r,much=false){
+  let geo=null,had=null,S,H,share=0,X=1e9,Z=0,FX=0,FZ=0,C=0
+  const w=mesh.userData,put=(g,n)=>{g.instanceCount=n;if(n)for(const k of ['seed','shape']){const q=g.attributes[k];q.clearUpdateRanges();q.addUpdateRange(0,4*n);q.needsUpdate=true}}
+  w.quota??=1
+  return cam=>{
+    const g=mesh.geometry,q=quota(mesh,much),e=cam.matrixWorld.elements,l=Math.hypot(e[8],e[10])||1,fx=-e[8]/l,fz=-e[10]/l,steep=Math.abs(e[9])>.6
+    const half=Math.atan(Math.tan(cam.fov*Math.PI/360)*cam.aspect/Math.max(.35,Math.sqrt(1-e[9]*e[9])))+.05,c=steep?2:Math.cos(half),s=Math.sin(half)
+    if(g!==geo){geo=g;S=g.attributes.seed.array.slice();H=g.attributes.shape.array.slice();X=1e9;for(const k of ['seed','shape'])g.attributes[k].setUsage(T.DynamicDrawUsage)}
+    if(had!==w.oltre){had=w.oltre;X=1e9;if(had)for(const k of ['seed','shape'])had.geometry.attributes[k].setUsage(T.DynamicDrawUsage)}
+    if(!mesh.layers.mask||share===q&&Math.abs(e[12]-X)<PASSO&&Math.abs(e[14]-Z)<PASSO&&fx*FX+fz*FZ>1-GIRO*GIRO/2&&Math.abs(c-C)<.01)return
+    share=q;X=e[12];Z=e[14];FX=fx;FZ=fz;C=c
+    const R=(reach+1.5*PASSO)**2,b=r+PASSO+GIRO*reach,edge=tile/2-PASSO,close=w.oltre?w.presso**2:1e9,a=[g.attributes.seed.array,g.attributes.shape.array],f=w.oltre&&[w.oltre.geometry.attributes.seed.array,w.oltre.geometry.attributes.shape.array]
+    const sight=(x,z)=>{const d=x*fx+z*fz;return x*x+z*z<R&&(steep||d>-b&&Math.abs(x*fz-z*fx)*c-d*s<b)}
+    let n=0,m=0
+    for(let i=0,to=Math.round(S.length/4*share)*4;i<to;i+=4){
+      let x=S[i]*tile-X,z=S[i+1]*tile-Z;x-=tile*Math.round(x/tile);z-=tile*Math.round(z/tile)
+      // (on the seam of the square a piece may lie on either side of the eye by the time it is drawn)
+      const x2=Math.abs(x)>edge?x-tile*Math.sign(x):x,z2=Math.abs(z)>edge?z-tile*Math.sign(z):z
+      if(!(sight(x,z)||x2!==x&&sight(x2,z)||z2!==z&&(sight(x,z2)||x2!==x&&sight(x2,z2))))continue
+      const far=f&&x*x+z*z>close,o=far?f:a,p=4*(far?m++:n++)
+      for(let k=0;k<4;k++){o[0][p+k]=S[i+k];o[1][p+k]=H[i+k]}
+    }
+    put(g,n);if(f)put(w.oltre.geometry,m)
+  }
 }
 function build(spine,rim,bend,part,idx){
   const g=new T.BufferGeometry()
@@ -669,7 +740,8 @@ function fitLog(src){
   g.scale(1/s.x,1/s.x,1/s.x)
   // The vertex shader looks at the ground nine times per vertex: a third of
   // the scan's vertices does, its normal map keeps the bark.
-  return [real?cluster(g,72):g,Math.max(s.y,s.z)/s.x*.5,1]
+  // (farther off a coarser one: half of its corners move by one centimetre, and that is one point of the picture at 4K)
+  return [real?cluster(g,72):g,Math.max(s.y,s.z)/s.x*.5,1,real&&cluster(g,36)]
 }
 function fitStump(src){
   // Centred on its axis, standing on y=0, unit radius.
@@ -679,7 +751,7 @@ function fitStump(src){
   g.translate(-c.x,-g.boundingBox.min.y,-c.z)
   const r=Math.max(s.x,s.z)*.5
   g.scale(1/r,1/r,1/r)
-  return [g,1,s.y/r]
+  return [g,1,s.y/r,real&&cluster(g,15)]
 }
 
 export function forestFloor(u){
@@ -717,11 +789,11 @@ export function forestFloor(u){
   }
   // Swap in the scanned logs and stumps once they have loaded; the
   // procedural ones stand in until then (and wherever loading fails).
-  const swap=(name,id,kind,tile,count,seed,fit)=>scanModel(id).then(({geometry,material})=>{
-    const [geo,radius,height]=fit(geometry)
-    const m=meshes[name],nor=geo.attributes.normal
+  const swap=(name,id,kind,tile,count,seed,fit,presso)=>scanModel(id).then(({geometry,material})=>{
+    const [geo,radius,height,coarse]=fit(geometry),m=meshes[name]
     // (logs and stumps share a program: with normals in the same format they share its pipeline too, of which a Mac keeps 128)
-    if(nor&&!(nor.array instanceof Float32Array))geo.setAttribute('normal',new T.Float32BufferAttribute(Float32Array.from({length:nor.count*3},(_,i)=>nor.getComponent(i/3|0,i%3)),3))
+    const even=g=>{const nor=g.attributes.normal;if(nor&&!(nor.array instanceof Float32Array))g.setAttribute('normal',new T.Float32BufferAttribute(Float32Array.from({length:nor.count*3},(_,i)=>nor.getComponent(i/3|0,i%3)),3))}
+    even(geo)
     const arm=material.roughnessMap||material.aoMap||material.metalnessMap
     m.geometry.dispose()
     m.geometry=slots(geo,count,seed)
@@ -730,11 +802,19 @@ export function forestFloor(u){
         scanFit:{value:new T.Vector2(radius,height)},woodMap:{value:material.map},woodNormal:{value:material.normalMap},
         woodArm:{value:arm}},
       vertexShader:woodVertex,fragmentShader:common+scanWoodFragment})
+    if(coarse){
+      even(coarse);const o=new T.Mesh(slots(coarse,count,seed),m.material)
+      o.name=m.name+' oltre';o.frustumCulled=false;o.layers.mask=m.layers.mask;o.renderOrder=m.renderOrder;o.geometry.instanceCount=0
+      m.userData.oltre=o;m.userData.presso=presso;root.add(o)
+    }
   }).catch(e=>console.warn('scan wood',id,String(e)))
   if(typeof fetch==='function'){
-    swap('Tronchi','dead_tree_trunk',1,64,real?130:90,79,fitLog)
-    swap('Ceppi','tree_stump_01',2,64,36,83,fitStump)
+    swap('Tronchi','dead_tree_trunk',1,64,real?130:90,79,fitLog,16)
+    swap('Ceppi','tree_stump_01',2,64,36,83,fitStump,8)
   }
-  scanFlora(shared,root)
-  return {root}
+  const list=real?[['Foglie',22,10.6,.2],['Foglie sparse',46,23,.2]].map(([n,...a])=>[vicini(meshes[n],...a),true]):[]
+  if(real)for(const [n,...a] of [['Rametti',22,10.6,2.6],['Tronchi',64,38,4.5],['Ceppi',64,38,1.2]])list.push([sparsi(meshes[n],...a,true),false])
+  scanFlora(shared,root,real?(m,...a)=>list.push([sparsi(m,...a),false]):null)
+  // (once per picture. Under fresh snow no leaf shows: leafVertex)
+  return {root,vedi(cam){if(cam?.isPerspectiveCamera){const buried=(u.snowCover?.value??0)>.999;for(const [f,leaf] of list)f(cam,leaf&&buried)}}}
 }

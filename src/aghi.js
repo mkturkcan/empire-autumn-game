@@ -13,7 +13,7 @@ const {sin,cos,abs,min,max,pow,floor,hypot,round}=Math
 // How much more than on a valley road the snow holds to the boughs: a little everywhere, a lot where rime grows on Whiteface.
 const CARICO=(globalThis.__route??new URLSearchParams(globalThis.location?.search??'').get('route'))==='whiteface'?.3:.14
 // (Whiteface: from 830 m on the load grows, at 1160 m a tree is more white than green)
-const PESO=CARICO>.2?'(.3+.4*smoothstep(150.,480.,P.y))':CARICO.toFixed(2)
+export const PESO=CARICO>.2?'(.3+.4*smoothstep(150.,480.,P.y))':CARICO.toFixed(2)
 
 // row, col: first of four atlas cells: 0, 1 shoots, 2, 3 boughs (hemlock and pine one
 // pattern in each, fir and spruce two in one). shoot, bough: metres
@@ -248,6 +248,7 @@ float uscita(vec3 p,vec3 s,float slot){
   return q<0.?0.:max(0.,(-b+sqrt(q))/a);
 }
 float uscita(vec3 p,vec3 s,float wide,float high,float slot){vec3 g=vec3(wide,high,wide);return uscita(p/g,s/g,slot);}
+float carico=0.; // how far snow bends the boughs down, per metre squared of their reach
 vec3 porta(vec3 p,int v,vec4 z,vec2 cs,float morto,float qui){
   p.xz=vec2(p.x*cs.x-p.z*cs.y,p.x*cs.y+p.z*cs.x);
   vec4 A=formaA[v],C=formaC[v];float t=clamp(p.y/(v<8?20.5:14.92),0.,1.),arm=max(1e-4,length(p.xz)),w=float(v)*1.9;
@@ -255,22 +256,36 @@ vec3 porta(vec3 p,int v,vec4 z,vec2 cs,float morto,float qui){
   f*=1.-C.w*(1.-smoothstep(.4,1.,abs(t-C.x)/C.y))*smoothstep(-.1,.6,dot(p.xz,vec2(cos(C.z),sin(C.z)))/arm);
   // a dead bough: mostly broken off short, hanging, no two at the same slope
   f*=mix(1.,.1+.95*z.w*z.w,morto)*qui;
-  return vec3(p.x*f,p.y-(A.z*arm*arm*(1.-.6*t)-arm*((z.z-.5)*mix(v>3&&v<8?.34:.16,.8,morto)-.16*morto))*qui,p.z*f);
+  return vec3(p.x*f,p.y-((A.z+carico)*arm*arm*(1.-.6*t)-arm*((z.z-.5)*mix(v>3&&v<8?.34:.16,.8,morto)-.16*morto))*qui,p.z*f);
 }
+vec2 stortura; // which way storm and snow have bent the leader of this tree, and how far
 vec3 cima(vec3 p,int v){
+  if(v>7){float e=max(0.,p.y-10.8)/4.1;p.xz+=stortura*e*e;p.y-=.45*length(stortura)*e*e*e;}
   if(v<4){float e=max(0.,(p.y-18.3)/2.2);p+=vec3(.6,-.35,0.)*e*e;}
   else if(v<8)p.y+=${PINO.toFixed(3)}*max(0.,p.y-1.3); // white pines stand above the wood
   return p;
 }
+#ifndef PRESTO
+#define PRESTO(d,mis) (d)
+#endif
 // A vertex in its place, from tree space to tree space; cam: the eye there, mis: size of
 // the tree. False: this bough, or this species, is not on this tree.
 bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool card,vec3 cam,float mis){
   hub=p-lato;faccia=vec3(0.,1.,0.);
   int v=varieta(slot,pick,mis);float cut=rotto(slot,pick);
+  // Where the far card takes over, this tree has to be the one that was painted on it.
+  // Until then its boughs go over, slowly, into the lengths and gaps of that tree.
+  float m=0.,mt=0.,sv=float(v); // mt: the same for the tips, over a longer way, because there the boughs change by more
+  #ifndef DEPTH
+  if(passId<.5){float lontano=PRESTO(length(playerPos.xz-instanceMatrix[3].xz),mis)/woodRange.y;m=smoothstep(.5,.97,lontano);mt=clamp((lontano-.3)/.67,0.,1.);}
+  #endif
+  carico=.028*snowCover*(1.-mt)*(.6+.8*fract(pick*41.3));
+  float r0=fract(pick*67.7),r1=6.283*fract(pick*23.9);stortura=(1.-mt)*1.00*r0*r0*r0*vec2(cos(r1),sin(r1));
   if(!card&&info.w<.0001){
     // (splinters where the top was)
     if(p.y>cut){float an=atan(p.z,p.x);p.y=cut+min(p.y-cut,(.5+.42*sin(an+pick*70.)+.2*sin(an*3.+pick*40.)+.14*sin(an*7.+pick*90.))*min(1.4,length(p.xz)*8.));}
-    p=cima(p,v);return true;
+    // (the crown is the mirror image on every second tree, its leader has to bend the same way)
+    float lat=fract(pick*31.9)<.5?-1.:1.;p.x*=lat;p=cima(p,v);p.x*=lat;return true;
   }
   float id=floor(vento.z+.0001),s=pick*61.;
   if(v<8&&(id>199.5)!=(v>3))return false;
@@ -278,13 +293,7 @@ bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool car
   bool capo=id<.5||id>299.5,folto=info.x<2.;
   float y=quota(v,id);
   if(capo?cut<98.:y>cut||tipo==2&&v<12)return false;
-  // Where the far card takes over, this tree has to be the one that was painted on it.
-  // Until then its boughs go over, slowly, into the lengths and gaps of that tree.
-  float m=0.,sv=float(v);
-  #ifndef DEPTH
-  if(passId<.5)m=smoothstep(.5*woodRange.y,.97*woodRange.y,length(playerPos.xz-instanceMatrix[3].xz));
-  #endif
-  vec4 z=sorte(id,s);float morto=0.,qui=1.,parte=1.; // dead, there at all, share of this picture on it
+  vec4 z=sorte(id,s);float morto=0.,qui=1.,parte=1.,lungo=1.,sottile=1.; // dead, there at all, share of this picture on it, length and width of its sprays
   if(!capo){
     // (young ones are green to the ground)
     morto=y<formaB[v].z*(.65+.7*fract(s*.377))*mix(.25,1.,smoothstep(.25,.6,mis))||chi(id,s+40.)<.03?1.:0.;
@@ -293,6 +302,12 @@ bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool car
       float m1=y<formaB[v].z*(.65+.7*fract(sv*.377))||chi(id,sv+40.)<.03?1.:0.;
       qui=mix(qui,step(m1>.5?.3:formaA[v].w,chi(id,sv+24.)),m);morto=mix(morto,m1,m);z=mix(z,sorte(id,sv),m);
     }
+    // Toward the top no two boughs are alike: many stop short, a few reach out, here and there one is missing and the sky shows through. (All of one length
+    // they made a post with a saw's edge against the sky.) None of it is on the painted card: it is gone (mt) where that takes over.
+    float punte=(1.-morto)*smoothstep(.35,.85,y/(v<8?20.5:14.92))*(v>3&&v<8?.5:1.)*mix(.45,1.,smoothstep(.3,.8,mis)),caso=2.*z.y-1.;
+    if(chi(id,s+48.)<0.20*punte)qui*=mt;
+    punte*=1.-mt;z.y=.5+.5*caso*(1.+punte*(caso<0.?1.6:.6));
+    lungo=1.+punte*caso*(caso<0.?0.95*(1.-.25*caso*caso):0.55);sottile=1.-0.36*punte;
     if(card)parte=tipo==1?morto:1.-morto;
     if(qui<.02||parte<.02)return false;
     // (side twigs of a dead bough: every second one has broken off, no two boughs alike)
@@ -314,7 +329,7 @@ bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool car
     vec3 o=folto?(id>.5?porta(p,v,z,cs,morto,qui):p)-h:vec3(lato.x*cs.x-lato.z*cs.y,lato.y,lato.x*cs.y+lato.z*cs.x);
     vec3 n=vec3(asse.x*cs.x-asse.z*cs.y,asse.y,asse.x*cs.y+asse.z*cs.x);
     h=cima(h,v);
-    float L=max(length(o),1e-6),w=max(length(n),1e-6),cade=0.;o/=L;n/=w;
+    float L=max(length(o),1e-6),w=max(length(n),1e-6),cade=0.;o/=L;n/=w;L*=folto?1.:lungo;w*=sottile;
 #ifdef RICCO
     // (conifere.js: near by a bough is a dozen small sprays, .25, farther off its one ribbon, .5: from one to the other by their width, bough by bough)
     if(folto&&vento.w>.2){
@@ -356,7 +371,7 @@ bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool car
     if(v==12&&folto){if(sg*r.y<0.)giu=${TENDA[2].toFixed(2)}*ws*abs(r.y);ws*=mix(1.,sg*r.y<0.?${TENDA[0].toFixed(2)}:${TENDA[1].toFixed(2)},abs(r.y));}
     // (a hand in front of the wood it grows from)
     p=h+o*(L-giu)+r*(sg*ws)+cross(e,r)*(L*max(0.,corto-l))+e*(folto?0.:.018);
-    vFusto=vec3(dot(n,e),sg,cade>.02?2.+cade:l);faccia=n; // (above 2: how far it hangs, for the snow)
+    vFusto=vec3(dot(n,e),sg,cade>.02?2.+cade:clamp(folto&&abs(vento.w-.25)>.1?r.y*sg*ws:p.y-h.y,-1.5,1.5));faccia=n; // (for the snow: metres above the twig it grows from; above 2: how far it hangs)
     if(v>11)coord.x+=.125;
   }
   hub=h;
@@ -433,6 +448,55 @@ vec3 aghiLuce(vec3 c,float a,vec3 nb,vec3 nl,float inner,float sh,vec3 V,float f
   return key+inside+amb+gloss;
 }
 `
+export const neveAghiGLSL=/*glsl*/`
+// Snow does not keep to the single spray. It lies over the whole top of a bough as one long cushion, a hand thick, thicker out near the tip, broken off here and there; the ends
+// of the shoots look out at its sides, and on the needles between lies powder. How high a point stands over the twig (alto, metres, from the vertex stage; above 2: how far it
+// hangs) says where the top and the foot of the cushion are, the same for all sprays side by side: so its light runs over them without a seam. (Before, every spray had a white
+// rim of its own: a thousand hard chips of one size, near black between them, and against a white slope the dark ones alone were left, as dots.)
+// neveCima: how high in its cushion a point lies, 1 on top, 0 at its foot; nevePolvere: powder on the needles
+float neveCima=1.,nevePolvere=0.;
+// (Written short on purpose, numbers that end soon included: the translated text of a tree's program is near the length that is proven on Macs.)
+#ifdef FARWOOD
+#define RAMO vec3(1.,0.,.06)
+#else
+#define RAMO vFusto
+#endif
+vec2 neveSu(vec2 c1,vec2 c2,vec3 e1,vec3 e2,vec3 F){ // the way up in the picture, as long as the cushion is thick
+  vec3 r1=cross(e2,F),r2=cross(F,e1);float q=dot(e1,r1);
+  vec2 s=(r1.y*c1+r2.y*c2)*(q/max(q*q,1e-24)*${CARICO>.2?.05:.0375});return s*min(1.,.018/max(length(s),1e-6));
+}
+// How much of it a point can hold: by its height over the twig (what hangs holds next to nothing), its slope (y), the noise of the place (u), the load of the road, more out at
+// the tips and from above. The wind sweeps the leader and the last whorls: they carry little.
+float neveQuota(float y,float u){return min(min(8.*RAMO.z,1.125),3.5-1.75*RAMO.z)-1.5*smoothstep(.6875,1.,vTree.z)+.75*y+1.75*u+1.125*${PESO}+.75*vMode.y+.375*RAMO.x-1.125;}
+// How far it closes the gaps between the needles and stands above them. The depth program cuts by this, so every program that cuts needles asks it here.
+float neveColmo(vec2 uv,vec2 s,float y,float lod,float u){
+  return smoothstep(-.125,.6875,neveQuota(y,u))*smoothstep(.3125,.625,textureLod(foglie,uv-s,max(1.75,lod+.25)).a+.375*u)*smoothstep(.03125,.15625,textureLod(foglie,uv,max(3.,lod+1.5)).a);
+}
+// s: neveSu, T: which way the needles look, g: light and dark of the picture, ago: its cover
+float neveCuscino(vec2 uv,vec2 s,vec3 T,float u,float g,float ago,float lod){
+  lod=max(2.5,lod+.625);g-=.5;
+  // (its foot winds along the bough and has gaps)
+  float giu=textureLod(foglie,uv-s,lod).a,su=textureLod(foglie,uv+s,lod).a,x=neveQuota(T.y,u)+.75*(giu-su)+1.5*textureLod(fields,P.xz*.375+P.y*vec2(.125,.1875),0.).b-.8125;
+  neveCima=smoothstep(-.1875,2.25,x+.5*(giu-su)+.375*g);
+  nevePolvere=(.28125+.4375*smoothstep(-1.375,.3125,x))*sat(.5+.5*T.y+1.125*g);
+  return max(smoothstep(-.3125,.625,x+.75*g)*smoothstep(.125,.4375,.8125*giu+.1875*su+.25*u),(1.-smoothstep(.0625,.1875,ago))*smoothstep(-.625,0.,x)); // (where the picture has no needle one sees nothing but snow)
+}
+#define NEVETONO(g) (mix(vec3(.296875,.375,.59375),vec3(.796875,.828125,.96875),neveCima)*(.875+.25*(g)))
+// Snow on a painted crown. Boughs hold it in pads, one above the other from the top to the foot, dark gaps between. The picture does not say where a bough
+// is, so they are laid by height and droop, wandering and torn by noise, and they end shoot by shoot (seed: the number of the leaf); where they get too
+// small to see, their mean stays. The middle holds most: the wind sweeps the leader, and the foot stands among its neighbours. (By the way the dome of the card looks up alone: white tops,
+// bare feet and a ruler's edge between them close beside the road, and on the far slopes of Whiteface a curtain of white candles, paler than the ground they stood on.)
+float neveRami(vec2 uv,bool small,float pick,float lod,float seed){
+  vec2 h=vec2(fract(uv.x*8.)-.5,fract(uv.y*8.)),t=h*vec2(1.,2.)*(small?8.5:11.);
+  vec4 n=textureLod(fields,t*vec2(.07,.06)+pick*vec2(7.5,3.125),lod+1.625); // (three times as fine as the crown itself)
+  // The mean over the point, in closed form (w: half a point, in pads; I: the area under the rise of a pad). Every pad ends in a hard rim, and where one is only
+  // two or three points high the rims of a whole wood flickered while the car crept by: twice as much as the same picture with its points averaged.
+  float f=(t.y+.5625*abs(t.x)+1.75*(n.r-.5))*1.5625+pick*5.,w=max(.02,.04*exp2(lod)),b=clamp(1.125*n.g-.5625,-.5,.125)+.875*seed-.4375*smoothstep(.6875,1.,h.y)-${CARICO>.2?.5625:.59375}; // (the noise may take a pad away, but not close the gap to the next)
+  vec4 u=vec4(fract(f+w),fract(f-w),1.,0.)+b,k=clamp((u-.34375)*2.5,0.,1.),I=.40625*k*k*k*(1.-.5*k)+max(vec4(0.),u-.75);
+  neveCima=mix(smoothstep(.3,.9375,fract(f)+.40625*(seed-.5)),.59375,smoothstep(1.75,3.75,lod));
+  return sat(((I.z-I.w)*(floor(f+w)-floor(f-w))+I.x-I.y)/(2.*w));
+}
+`
 export const aghiFrag=/*glsl*/`
   {
     bool far=LONTANA,folto=!far&&vMode.x<1.95;
@@ -451,33 +515,19 @@ export const aghiFrag=/*glsl*/`
     if(passId>.5&&passId<1.5)aHash=0.;
     vec3 V=normalize(cameraPosition-P),faceN=normalize(cross(dFdx(P),dFdy(P)));
     faceN*=dot(faceN,V)<0.?-1.:1.;
-    float lod=texelLod(tc),pad=0.,ombra=1.;
+    float lod=texelLod(tc),pad=0.;
 #ifndef FARWOOD
     // Across the spray, -1 to 1, and its round body: which way the needles there look.
     float ax=far?0.:vFusto.y;
     vec3 across=vec3(0.);
     if(!far){vec3 q1=dFdx(P),q2=dFdy(P);float g1=dFdx(vFusto.y),g2=dFdy(vFusto.y);across=safeNorm(cross(q2,faceN)*g1+cross(faceN,q1)*g2);across*=dot(q1*g1+q2*g2,across)<0.?-1.:1.;}
     vec3 tondo=safeNorm(faceN*sqrt(max(.05,1.-ax*ax*.9))+across*ax*.95);
-    if(snowCover>.01&&!far){
-      // Snow lies in pads on whatever looks up, over the gaps between the needles too;
-      // here and there it has slid off. Below it the needles stay dark.
-      float body=textureLod(foglie,coord,max(2.6,lod+1.2)).a,heap=textureLod(fields,P.xz*1.1+P.y*vec2(.6,.8),0.).g+.6*textureLod(fields,P.xz*.37,0.).b-.8;
-      // (boughs of a mountain spruce stand steep: it sticks to their storm side as well; up on Whiteface rime has grown over it)
-      float peso=${PESO},su=mix(tondo.y,max(tondo.y,.1-.25*vFusto.x*sat(-tondo.y)),smoothstep(.16,.6,peso));
-      // Farther off a whole bough is one card. There snow is the white upper rim of every spray, a hand deep, and the needles under it stay dark.
-      float alto=smoothstep(1.3,2.5,lod),rim=1.;
-      if(alto>0.){
-        vec3 e1=dFdx(P),e2=dFdy(P),r1=cross(e2,faceN),r2=cross(faceN,e1);float q=dot(e1,r1);
-        vec2 s7=(r1.y*dFdx(coord)+r2.y*dFdy(coord))/(abs(q)>1e-12?q:1e-12)*(.05+.06*peso);s7*=min(1.,.02/max(length(s7),1e-6));
-        rim=textureLod(foglie,coord-s7,max(1.6,lod)).a-textureLod(foglie,coord+s7,max(1.6,lod)).a;
-        ombra=mix(1.,smoothstep(-.35,.25,rim),alto);
-        // (one shoot in four has shed its load)
-        if(folto)rim-=.55*smoothstep(.3,.18,turno(textureLod(foglieN,coord,max(0.,lod-.5)).a,vMode.z+.37,vTree.w))*(1.-smoothstep(.2,.6,peso));
-      }
-      // (a hanging twig carries next to nothing: its snow lies on the bough above)
-      su-=.44*max(0.,vFusto.z-2.);
-      pad=mix(1.,smoothstep(-.06,.26,rim+.9*max(0.,tondo.y-.3)+.6*(peso-.14)),alto)*smoothstep(.12,.42,su+(.75+.5*peso)*heap+.35*(vFusto.x-.4)+peso+.32*sat(dot(tondo.xz,vec2(-.887,-.462))))*smoothstep(kind==1.?.08:.2,kind==1.?.25:.42,body)*step(vMode.x,2.415)*snowCover;
-      fa.a=max(fa.a,pad*smoothstep(kind==1.?.12:.22,kind==1.?.32:.45,body));
+    if(snowCover>.01&&!far&&vMode.x<2.415){
+      float u=textureLod(fields,P.xz*1.1+P.y*vec2(.6,.8),0.).g-.5;
+#ifndef PREPASS
+      pad=snowCover*neveCuscino(coord,neveSu(dFdx(coord),dFdy(coord),dFdx(P),dFdy(P),faceN),tondo,u,fa.g,fa.a,lod);
+#endif
+      fa.a=max(fa.a,snowCover*neveColmo(coord,neveSu(dFdx(coord),dFdy(coord),dFdx(P),dFdy(P),faceN),faceN.y,lod,u));
     }
 #endif
     float edge=leafCut(fa.a,lod,aHash,1.);
@@ -528,20 +578,21 @@ export const aghiFrag=/*glsl*/`
     // twigs brown, beard lichen pale grey green (painted as light wood)
     c=mix(c,mix(vec3(.09,.08,.068)*(.5+fa.g*1.3)*(far?mix(.42,.95,smoothstep(.3,.7,a)):1.),vec3(.2,.225,.175)*(.35+fa.g*.9),smoothstep(.56,.72,fa.g)),wood);
     if(snowCover>.01){
-      if(far){float g=textureLod(fields,P.xz*.31+P.y*vec2(.23,.17),0.).r;pad=snowCover*smoothstep(.36,.62,(.55+.45*nl.y)*sat(a+3.*a*(1.-a)*nb.y)*1.15+.35*(g-.5)+.16*seed+.4*${PESO});}
-      c=mix(c,vec3(.79,.825,.97)*mix(vec3(.7,.76,.86),vec3(1.),smoothstep(.1,.7,inner+.2))*mix(vec3(.56,.66,.85),vec3(1.),ombra),pad*.93);
-      inner=mix(inner,.55+.45*inner,pad);
+      if(far)pad=snowCover*neveRami(coord,kind==1.,vTree.w,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y));
+      if(!far){c=mix(c,vec3(.36,.385,.42)*(.45+1.1*fa.g),snowCover*nevePolvere*(1.-wood));
+      c=mix(c,NEVETONO(fa.g),pad*.95);inner=mix(inner,.72+.28*inner,pad);}
+      else{c=mix(c,vec3(.79,.825,.97)*mix(vec3(.7,.76,.86),vec3(1.),smoothstep(.1,.7,inner+.2))*mix(vec3(.5,.6,.78),vec3(1.),neveCima),pad*.93);inner=mix(inner,.3+.7*inner,pad);}
     }
     shadeLite=true;
     float sh=surfaceLight(P+sun*vTree.y,vec3(0.,.6,0.));
     float near=far?0.:1.-smoothstep(2.2,4.,lod);
 #ifndef FARWOOD
-    if(!far)nl=normalize(mix(nl,safeNorm(tondo+vec3(0.,.5,0.)),pad));
+    if(!far)nl=normalize(mix(nl,safeNorm(tondo*.55+vec3(0.,1.5*neveCima-.45,0.)),pad));
 #endif
     vec3 sole=far?SOLEC[riga]:folto?SOLEF[riga]:vec3(1.,0.,0.);float verso=dot(V,sun);
     col=aghiLuce(c,a,nb,nl,inner,sh,V,1.-near,pari.z,sole.x+verso*(sole.y+verso*sole.z));
     // Snow on the ground sends the light up again: the shaded side of a bough is a cold grey green then, not black.
-    if(snowCover>.01)col+=c*(1.-pad)*snowCover*(bounce*vec3(.84,1.,1.2)*(.8-.25*nl.y)+keyLight*.02)*(.25+.75*inner)*(.4+.6*a);
+    if(snowCover>.01)col+=c*(1.-pad)*snowCover*(bounce*vec3(.84,1.,1.2)*(.8-.25*nl.y)+keyLight*.02)*(far?(.25+.75*inner)*(.4+.6*a):(.5+.5*inner)*(.65+.35*a));
     col+=c*airToward*(.45*dusk*dusk*smoothstep(.2,.95,vTree.z)*(.4+.6*sat(.5+.5*dot(nb,normalize(vec3(sun.x,.3,sun.z)))))*(.35+.65*inner));
     float soak=damp*rainCloud*(1.-snowCover);
     col*=1.-.2*soak*(1.-pad);

@@ -4,19 +4,20 @@
 // read once, nothing smears, and the film is looked up (lastra.js).
 import * as T from 'three'
 import {clamp,mix,smooth} from './route.js'
+import {rich} from './leggero.js'
 export const cortoUniforms={corto:{value:Array.from({length:5},()=>new T.Vector4())}}
 export const cortoGLSL=/*glsl*/`
   uniform sampler2D localAir;
   uniform vec4 corto[5];
   varying float seen0; // how much of the sun's disc is seen
-  vec3 crisp(vec2 uv,vec3 c,float amount){
+  vec3 crisp(vec2 uv,vec3 c,float amount,float quick){
     const vec3 L=vec3(.25,.5,.25);
     vec2 h=vec2(displayPixel.x,0.),v=vec2(0.,displayPixel.y);
     float g=gain0*1.6,own=max(dot(c,L),1e-5),C=own/(1.+own*g);
     vec4 a=vec4(dot(texture2D(accumulated,uv+v).rgb,L),dot(texture2D(accumulated,uv-v).rgb,L),dot(texture2D(accumulated,uv+h).rgb,L),dot(texture2D(accumulated,uv-h).rgb,L));
     a/=1.+a*g;
     float lo=min(C,min(min(a.x,a.y),min(a.z,a.w))),hi=max(C,max(max(a.x,a.y),max(a.z,a.w))),span=hi-lo,contrast=span*g;
-    float s=smoothstep(.11,.46,contrast),o=C+(C-dot(a,vec4(.25)))*amount*(1.-.84*s),room=span*(.3-.28*s);
+    float s=smoothstep(.11,.46,contrast),o=C+(C-dot(a,vec4(.25)))*amount*(1.-.84*s),room=span*(.3+.1*quick-.28*s);
     o=clamp(o,max(lo-room,0.),min(hi+room,.995/g));
     return c*(o/(max(1.-o*g,1e-3)*own));
   }
@@ -26,7 +27,12 @@ export const cortoGLSL=/*glsl*/`
     float code=sm.a,mask=texture2D(mainColor,at).a;
     // Contact shade, light in the air, light thrown back by what stands near.
     vec3 medium=aperture.x>0.?vec3(0.):texture2D(localAir,at).xyw*.98;
-    vec3 c=crisp(uv,sm.rgb,.62+.81*max(0.,1.-displayPixel.y/px.y));
+    // (the smaller the scene, the more. On a strong Mac more again from 40 m on, all of it beyond 100 m: there the history of six pictures (reconstruct.js) takes
+    // the finest detail along with the glimmer. Nearer by, bright leaves would only get wrong edges.)
+    // (Ground nearer than 17 m, all of it below 9 m: while the car drives each point there lives for a picture or two, and two thirds of the grain of the road were
+    // gone, at 5 m/s as at 20. At rest nothing is missing there. The player's car never moves in the picture.)
+    float quick=corto[0].w*smoothstep(.2,.28,code)*step(.39,mask);
+    vec3 c=crisp(uv,sm.rgb,.62+max(0.,1.-displayPixel.y/px.y)*(1.-smoothstep(.5,.9,sampleMix))*${rich?'(2.16-1.35*smoothstep(.084,.133,code)+2.59*quick)':'(.81+2.59*quick)'},quick); // (at rest it goes: with ten pictures in a point the scene's size no longer shows)
   #ifdef PIOGGIA
     c=lensShade(rainSheets(c,uv,code),uv);
   #endif
@@ -36,6 +42,8 @@ export const cortoGLSL=/*glsl*/`
     float back=smoothstep(.525,.877,y)*air;
     // Under a closed cloud there is no sun in the air: then none of this is worked out.
     if(corto[1].x+corto[1].z>0.){
+    // (what is left of the grain of the rays goes in the mean of four reads, one point of that small picture out)
+    vec2 h=smallPixel;aura.a=.25*(texture2D(veil,uv+h).a+texture2D(veil,uv-h).a+texture2D(veil,uv+vec2(h.x,-h.y)).a+texture2D(veil,uv+vec2(-h.x,h.y)).a);
     // No veil on the far hills, they bring their own air.
     float land=1.-(1.-smoothstep(.004,.008,abs(mask-.97)))*(1.-smoothstep(.028,.042,code));
     float beams=aura.a*(corto[1].x+corto[1].y*air)*(.3+.7*max(dusk,woods*(1.-air)))*(1.-.782*back)*(1.-air*(1.-.75*near))*(.3*dusk+1.11*near);
@@ -58,10 +66,10 @@ export const cortoGLSL=/*glsl*/`
 `
 // The numbers of the frame, as optics.js works them out at every pixel.
 const A=new T.Vector3(),B=new T.Vector3(),low3=new T.Vector3()
-export function cortoFrame(u){
+export function cortoFrame(u,speed=0){
   const [bounce,fog,knee,tone,leaf]=u.corto.value,dusk=u.dusk.value,dawn=u.dawn.value,woods=u.woods.value,rain=u.weatherRain.value,wet=u.wetAir.value,mist=u.mistLift.value,t=u.sunHue.value
   const out=(1-u.inside.value),dry=1-smooth(.3,.62,rain),low=smooth(.5,1,dusk)
-  const k=out*(1-.4*dusk);bounce.set(mix(.62,.3,rain)*k,mix(.4,.3,rain)*k,mix(.2,.3,rain)*k,0)
+  const k=out*(1-.4*dusk);bounce.set(mix(.62,.3,rain)*k,mix(.4,.3,rain)*k,mix(.2,.3,rain)*k,smooth(2,10,speed))
   const f=(.165+.29*woods)*out*(.72+.28*dusk)*dry*(1+.75*wet*(1-rain)+.6*dawn)*.4*1.36*mix(.6,1,dusk)
   fog.set(mix(.23,.62,woods)*f,(.77-.39*woods)*f,(.112+.78*woods)*(1-.25*dusk+.4*dawn)*dry*(1+.6*wet*(1-rain)),.35*woods*woods)
   const most=mix(mix(.13,.33,dawn),.17,low),still=(1-smooth(.3,.7,mist))*(1-low)

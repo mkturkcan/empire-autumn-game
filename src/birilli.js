@@ -7,6 +7,7 @@ import * as T from 'three'
 import {advance,ballistic,release} from './debris.js'
 import {clamp,smooth} from './route.js'
 import {foglie as autunno} from './schianto.js'
+import {centro} from './quartiere.js'
 
 const {abs,ceil,hypot,max,min,random:rnd}=Math
 const V=T.Vector3,Q=T.Quaternion,MOST=30
@@ -19,11 +20,11 @@ const bianco=[[.86,.85,.8],[.8,.78,.7],[.7,.75,.82]],acqua=[[.8,.88,.92],[.7,.8,
 export function ritaglia(pezzi,c){
   const first=pezzi[0].mesh.geometry,names=Object.keys(first.attributes),parts=[]
   let nv=0,ni=0
-  for(const {mesh,a,b} of pezzi){
+  for(const {mesh,a,b,da} of pezzi){
     const g=mesh.geometry;if(mesh.material!==pezzi[0].mesh.material&&names.some(k=>!g.attributes[k]))continue
     const idx=g.index.array;let lo=1e9,hi=-1;for(let t=a;t<b;t++){const i=idx[t];if(i<lo)lo=i;if(i>hi)hi=i}
     if(hi<0)continue
-    parts.push({mesh,a,b,lo,n:hi-lo+1,at:nv});nv+=hi-lo+1;ni+=b-a
+    parts.push({mesh,a,b,da,lo,n:hi-lo+1,at:nv});nv+=hi-lo+1;ni+=b-a
   }
   if(!nv||nv>24000)return null
   const out=new T.BufferGeometry(),index=nv>65535?new Uint32Array(ni):new Uint16Array(ni);let k=0
@@ -35,7 +36,7 @@ export function ritaglia(pezzi,c){
   }
   const pos=out.attributes.position.array
   for(const p of parts){
-    const e=p.mesh.matrixWorld.elements,idx=p.mesh.geometry.index.array
+    const e=p.da??p.mesh.matrixWorld.elements,idx=p.mesh.geometry.index.array
     for(let i=p.at*3;i<(p.at+p.n)*3;i+=3){pos[i]+=e[12]-c.x;pos[i+1]+=e[13]-c.y;pos[i+2]+=e[14]-c.z}
     for(let t=p.a;t<p.b;t++)index[k++]=idx[t]-p.lo+p.at
   }
@@ -43,8 +44,8 @@ export function ritaglia(pezzi,c){
 }
 // Boards and posts one by one: triangles that follow each other and touch.
 function assicelle(q){
-  const out=[]
-  for(const {mesh,a,b} of q.pezzi){
+  const out=[],grosso=q.pezzi.filter(p=>p.mesh.name==='detail')
+  for(const {mesh,a,b} of grosso.length?grosso:q.pezzi.filter(p=>!p.da)){ // (the finer levels show the same boards again)
     const g=mesh.geometry,pos=g.attributes.position.array,idx=g.index.array;let r=null
     for(let t=a;t<b;t+=3){
       const i=idx[t]*3,j=idx[t+1]*3,k=idx[t+2]*3,x0=min(pos[i],pos[j],pos[k]),x1=max(pos[i],pos[j],pos[k]),y0=min(pos[i+1],pos[j+1],pos[k+1]),y1=max(pos[i+1],pos[j+1],pos[k+1]),z0=min(pos[i+2],pos[j+2],pos[k+2]),z1=max(pos[i+2],pos[j+2],pos[k+2]),e=.004
@@ -58,9 +59,9 @@ function assicelle(q){
 // The triangles of a thing that are neither straw, leaves nor pumpkin.
 function resti(o){
   const out=[]
-  for(const {mesh,a,b} of o.pezzi){
+  for(const {mesh,a,b,da} of o.pezzi){
     const g=mesh.geometry,i=g.attributes.info?.array,x=g.index.array;let r=null;if(!i)continue
-    for(let t=a;t<b;t+=3){const c=i[x[t]*4];if(c===50||c===46||c===47)r=null;else if(r)r.b=t+3;else out.push(r={mesh,a:t,b:t+3})}
+    for(let t=a;t<b;t+=3){const c=i[x[t]*4];if(c===50||c===46||c===47)r=null;else if(r)r.b=t+3;else out.push(r={mesh,a:t,b:t+3,da})}
   }
   return out
 }
@@ -88,6 +89,19 @@ export class Birilli{
     this.attesa.push({o,hit});s.event?.('smash',{kind:o.tipo??o.kind,what:o.what,speed:hit.v,mass:min(400,o.m),x:this.pan(hit)})
   }
   pan(hit){return clamp((hit.body?.[0]??0)*.6,-.8,.8)}
+  // The third level (minuta, real-buildings.js), what one sees from the pavement only, is not read by forme.js: what of it lies in the box of a thing goes with it.
+  finezze(o){
+    if(o.fine||!o.pezzi)return;o.fine=true
+    const w=this.fx.world,L=this.minuti??=((w?.realBuildings??w?.luoghi)?.userData.meshes??[]).filter(m=>m.name==='Close fittings'||m.name==='close'),r=(o.r??hypot(o.hx,o.hz))+.14
+    for(const mesh of L){
+      const g=mesh.geometry,pos=g.attributes.position.array,idx=g.index.array,q=mesh.ball,m=mesh.matrixWorld.elements,da=q?{12:centro.x,13:centro.y,14:centro.z}:{12:m[12],13:m[13],14:m[14]}
+      const cerca=(a,b)=>{let i0=-1;for(let t=a;t<=b;t+=3){let si=false
+        if(t<b){const i=idx[t]*3,x=pos[i]+da[12]-o.x,z=pos[i+2]+da[14]-o.z,y=pos[i+1]+da[13];si=x*x+z*z<r*r&&y>o.y0-.2&&y<o.y1+.2&&(!o.hx||abs(x*o.c+z*o.s)<o.hx+.14&&abs(z*o.c-x*o.s)<o.hz+.14)}
+        if(si&&i0<0)i0=t;else if(!si&&i0>=0){o.pezzi.push({mesh,a:i0,b:t,da});i0=-1}}}
+      if(q)for(let i=0;i<mesh.r.length;i++){if(hypot(q[4*i]-o.x,q[4*i+2]-o.z)<q[4*i+3]+r)cerca(mesh.at[i],mesh.at[i+1])}
+      else{const s=g.boundingSphere;if(s&&hypot(s.center.x+da[12]-o.x,s.center.z+da[14]-o.z)<s.radius+r)cerca(0,idx.length)}
+    }
+  }
   // Out of the merged mesh; kept so that a new start puts it back.
   togli(o){
     const old=[]
@@ -97,7 +111,7 @@ export class Birilli{
   lancia(pezzi,o,hit,k){
     // one body: middle, outline, weight
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9
-    for(const {mesh,a,b} of pezzi){const g=mesh.geometry,pos=g.attributes.position.array,idx=g.index.array,e=mesh.matrixWorld.elements;for(let t=a;t<b;t++){const i=idx[t]*3,x=pos[i]+e[12],y=pos[i+1]+e[13],z=pos[i+2]+e[14];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}}
+    for(const {mesh,a,b,da} of pezzi){const g=mesh.geometry,pos=g.attributes.position.array,idx=g.index.array,e=da??mesh.matrixWorld.elements;for(let t=a;t<b;t++){const i=idx[t]*3,x=pos[i]+e[12],y=pos[i+1]+e[13],z=pos[i+2]+e[14];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}}
     if(!(x1>=x0))return
     const c=new V((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),g=ritaglia(pezzi,c);if(!g)return
     const hx=(x1-x0)/2,hy=(y1-y0)/2,hz=(z1-z0)/2,src=pezzi[0].mesh,mesh=new T.Mesh(g,src.material)
@@ -187,7 +201,7 @@ export class Birilli{
   }
   step(s,dt,field){
     // (first cut out of the mesh what flies, then empty the place: the other way round everything that broke was gone)
-    if(this.attesa.length){for(const e of this.attesa){this.mostra(e,s);if(!e.soft)this.togli(e.o)}this.attesa.length=0}
+    if(this.attesa.length){for(const e of this.attesa){if(!e.soft)this.finezze(e.o);this.mostra(e,s);if(!e.soft)this.togli(e.o)}this.attesa.length=0}
     if(dt<=0)return
     for(const b of this.volanti){
       if(b.settled)continue

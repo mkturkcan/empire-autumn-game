@@ -71,10 +71,10 @@ test('Worker retains the visible corridor plus at least one full chunk in both d
 test('What the open menu page leads to is made after the scenery around the car, and is there when the car jumps',()=>{
   const stream=new Landscape(),made=[],there=50
   stream.configure(profiles.at(-1))
-  stream.worker={postMessage:job=>made.push(job)}
+  stream.worker={jobs:new Map(),postMessage:job=>made.push(job)} // (jobs: what is under way with it, landscape.js)
   stream.warm(3)
   stream.expect([there*CHUNK+5,3*CHUNK])
-  while(stream.busy){const j=made.at(-1);stream.busy--;stream[j.kind].set(j.index,{});stream.advance()}
+  while(stream.busy){const j=made.at(-1);stream.busy--;stream.worker.jobs.delete(j.kind+j.index);stream[j.kind].set(j.index,{});stream.advance()}
   const first=made.findIndex(j=>j.kind==='road'&&j.index===there)
   for(let i=3-stream.rear;i<=3+stream.ahead;i++)assert.ok(made.findIndex(j=>j.kind==='road'&&j.index===i)<first)
   // The menu closes a frame before the car is moved.

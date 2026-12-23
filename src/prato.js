@@ -95,7 +95,7 @@ float gustAt(vec2 p){return ventoAt(p).y;}
 // The field as a surface: blades stand upright with random azimuth. Over
 // azimuth the share of lit faces turned to the eye and of lit faces seen
 // through is a closed form in the angle between eye and sun.
-const fieldGLSL=/*glsl*/`
+export const fieldGLSL=/*glsl*/`
 vec3 strawTint(float hue,float r){
   vec3 c=mix(vec3(.36,.3,.175),vec3(.34,.245,.115),smoothstep(.15,.6,hue+.3*(r-.5)));
   return mix(c,vec3(.29,.155,.075),smoothstep(.55,1.,hue+.35*(r-.5)));
@@ -234,6 +234,15 @@ void main(){
     float edge=smoothstep(3.3,3.95,l+.5*w),lies=mix(lane*(.5+1.6*smoothstep(-.12,.16,w)),.16+.9*smoothstep(-.14,.12,w+.3*(big.g-.5)),edge);
     lies*=trees*mix(1.,.45,smoothstep(4.5,5.4,l))*(1.-${altiGLSL('g.r')});
     oA.a=sqrt(sat(lies));
+    // The shoulder beside the slab has the colour of the verge, or the map would mix black into the blades at the edge, and weeds stand in it: single tufts, burnt and short,
+    // none where a walk or a yard runs along the road.
+    if(l>4.1){
+      vec4 w1=textureLod(fields,xz*.41+.13,0.),w2=textureLod(fields,xz*1.3+.7,0.);
+      // (only within half a metre of the true edge: the gravel of a pull-off is of the same mesh, three times as wide, and was a lawn)
+      float orlo=0.;for(int i=0;i<8;i++){float a=.7854*float(i);orlo=max(orlo,step(1.,texelFetch(capM,ij+ivec2(round(2.2*vec2(cos(a),sin(a)))),0).g));}
+      float ciu=orlo*smoothstep(.53,.62,.6*w1.g+.4*w2.r+.3*(min(l,4.6)-4.45))*smoothstep(4.2,4.3,l)*(1.-smoothstep(.02,.15,textureLod(maskM,gl_FragCoord.xy/frame.w,2.8).r))*step(.5,fine);
+      oA.r=.6*ciu;oA.g=(.035+.075*w2.b)/1.6;oA.b=.55;oB=vec4(sqrt(mix(vec3(.082,.104,.036),vec3(.1,.115,.042),w1.b)*2.5),.42);
+    }
     return;
   }
   float y=g.r,lat=floor(g.g)/32.,F=fract(g.g);
@@ -330,7 +339,7 @@ void main(){
   vec4 rB=textureLod(fields,xz*.049+vec2(.53,.19),0.),rC=textureLod(fields,xz*.31+vec2(.11,.7),0.);
   float sod=smoothstep(${(4.75*SPAN).toFixed(2)},${(5.5*SPAN).toFixed(2)},lat+.7*(rB.r-.5)+.3*(rC.r-.5));
   dens*=max(edge*mix(1.,.5,burnt),.5*smoothstep(.35,.85,sod))*(1.-step(.12,m.r))*(1.-step(.3,m.g))*(1.-step(.1,m.b));
-  dens*=(1.-.45*rim)*smoothstep(.55,.7,n.y+.05*(n1.a-.5));
+  dens*=(1.-(lat<5.6?1.:.45)*rim)*smoothstep(.55,.7,n.y+.05*(n1.a-.5)); // (none where a drive or a street meets the road: that is no edge)
   // Cobbles, not turf, on the last step down to a lake (battigia.js).
   if(shore>0.&&all(lessThan(abs(xz-lakeBox.xy),lakeBox.zw)))dens*=smoothstep(.1,.5,y-lakeLevel+.45*(n3.g-.5));
   // Where woods stand round a lake its bank is dark wet earth, roots and stones (pendio.js, riva) and
@@ -351,13 +360,18 @@ void main(){
   dens*=1.-smoothstep(118.,142.,lat+14.*(n10.g-.5));
   // From some 33 degrees up a bank holds single tufts, not a closed sward.
   dens*=mix(1.,smoothstep(.47,.6,.55*n1.g+.45*n3.a),.9*smoothstep(.16,.3,steep+.08*(n3.r-.5))*(1.-mown)*(1.-.7*behind));
-  vec2 t=xz*soilFrame.z-soilFrame.xy;float foot=0.,collar=0.;
+  vec2 t=xz*soilFrame.z-soilFrame.xy;float foot=0.,collar=0.${prati?',ciuffo=0.':''};
   if(t.x>1.&&t.y>1.&&t.x<430.&&t.y<430.){
     vec2 sc=textureLod(soilMap,(t+.5)*soilFrame.w,0.).ba;
     // sc: x contact with trunks and stones, y stones alone. The sod grows right
     // up to a stone, longer where no mower reaches; at a trunk it thins out.
     foot=smoothstep(.12,.6,sc.y);collar=smoothstep(.1,.7,sc.x)*(1.-smoothstep(.02,.25,sc.y));
-    dens*=(1.-smoothstep(.28,.75,sc.x)*.5*(1.-smoothstep(.02,.25,sc.y)))*(1.-smoothstep(.79,.84,sc.x+.02*(n1.b-.5))*smoothstep(.8,.95,sc.y));
+${prati?`    // Round a stem on a lawn the turf gives way: the roots take the water, boots and the wheels of the mower the rest. A ragged ring of packed earth with old leaves in it (lieve.js paints
+    // that where hardly a blade stands), and in the ring and at its rim tufts no mower gets at, twice as long as the lawn.
+    float vic=sc.x*(1.-smoothstep(.02,.25,sc.y)),turf=max(lawn,max(.8*mown,.5*meadow))*(1.-under);
+    ciuffo=smoothstep(.53,.61,.55*n1.b+.45*n1.r)*smoothstep(.1,.24,vic)*turf;
+    dens*=1.-.95*turf*(1.-ciuffo)*smoothstep(.2,.42,vic+.36*(n1.g-.5)+.34*(n3.b-.5));
+`:''}    dens*=(1.-smoothstep(.28,.75,sc.x)*.5*(1.-smoothstep(.02,.25,sc.y))${prati?'*(1.-ciuffo)':''})*(1.-smoothstep(.79,.84,sc.x+.02*(n1.b-.5))*smoothstep(.8,.95,sc.y));
   }
   float wear=fine>.5?worn(xz,gl_FragCoord.xy/frame.w,lat):0.;dens*=1.-.9*wear;
   // At the foot of a rock wall, in the chips that have come down: single tufts, half dry.
@@ -377,7 +391,7 @@ void main(){
   h=mix(h,mix(.32,.68,smoothstep(.25,.75,.6*n3.b+.4*n10.g)),behind*(1.-alpine));
   h*=1.+.8*foot*max(mown,lawn)*n3.g;
   // Round a trunk nothing tall: its roots lie open there, moss and low sprigs between them (radici.js).
-  h=mix(h,min(h,.035+.045*n1.r),smoothstep(.08,.45,collar));
+  ${prati?'h=mix(h,min(h,.035+.045*n1.r),smoothstep(.08,.45,collar)*(1.-ciuffo));h=mix(h,max(h,.12+.1*n1.a),ciuffo);':'h=mix(h,min(h,.035+.045*n1.r),smoothstep(.08,.45,collar));'}
   h*=1.-.35*rim;if(below>.5){h=min(h,.075);dens*=.6;}
   // Regrowth after the last cut: some fields stand short and green.
   float regrow=smoothstep(.52,.62,n50.b+.15*(n24.g-.5));
@@ -513,11 +527,6 @@ void main(){
     vec3 q=p+vec3(i<2?o.x:-o.x,0.,i==1||i==2?o.y:-o.y)+sun*.12;
     s+=staticShadow(q)/max(.15,cloudShade(q));
   }
-#ifdef RULLO
-  // (On a slope along which the light runs every tuft stands in the shade of the one above it, and the ground is dark: tufts in full sun on it looked lit from within.)
-  vec3 m=vec3(g.b-8.*floor((g.b+4.)*.125),0.,g.a-4.*floor((g.a+2.)*.25));m.y=sqrt(max(1e-4,1.-dot(m.xz,m.xz)));
-  s*=smoothstep(-.1,.5,dot(m,sun)/max(.05,sun.y));
-#endif
   oE=vec4(sat(top/1.6),sat(s*.25)*(1.-under*.993),texelFetch(mapD,ij,0).b,fine>.5&&g.g>=1.?worn(xz,uv,floor(g.g)/32.):0.);
 }`
 
@@ -618,7 +627,8 @@ void main(){
   ${shape<2?`// (The map carries the sod one cell into the asphalt: where the edge really runs its four neighbours say.)
   vec2 cp=uv*frame.w-.5,cf=fract(cp);ivec2 ci=ivec2(floor(cp));
   vec4 on=step(1.,vec4(texelFetch(capM,ci,0).g,texelFetch(capM,ci+ivec2(1,0),0).g,texelFetch(capM,ci+ivec2(0,1),0).g,texelFetch(capM,ci+ivec2(1,1),0).g));
-  if(mix(mix(on.x,on.y,cf.x),mix(on.z,on.w,cf.x),cf.y)<.5){cull();return;}`:'if(G.g<1.){cull();return;}'}
+  if(mix(mix(on.x,on.y,cf.x),mix(on.z,on.w,cf.x),cf.y)<.5&&A.r<.05){cull();return;} // (but for the weeds on the shoulder)
+  `:'if(G.g<1.){cull();return;}'}
   vec4 B=textureLod(mapB,uv,0.),C=textureLod(mapC,uv,0.),E=textureLod(mapE,uv,0.);
   vec3 r1=u01(pcg3(hs.yzx)),r2=u01(pcg3(hs.zxy^uvec3(0x9e3779b9u)));
   float lawn=C.r,meadow=C.g,wet=C.b,wood=C.a;
@@ -1089,9 +1099,9 @@ export class Prato{
     this.sheets=new T.Group();this.sheets.name='Prato • sward';this.root.add(this.sheets)
     this.sheetOf=new Map()
     // The fern beds and shrubs of flora.js keep off what is cut here.
-    mown.map.value=N.bake.textures[3];mown.frame.value=N.frame;mown.fall.value=N.bake.textures[0];mown.leaf.value=N.leaf.texture;mown.hard.value=N.mask.texture;mown.herb.value=N.bake.textures[1]
+    mown.map.value=N.bake.textures[3];mown.frame.value=N.frame;mown.fall.value=N.bake.textures[0];mown.leaf.value=N.leaf.texture;mown.hard.value=N.mask.texture;mown.herb.value=N.bake.textures[1];mown.far.value=F.bake.textures[1];mown.wide.value=F.frame
     // Goldenrod, aster, milkweed above the uncut grass.
-    this.steli=new Steli(u,maps(N),this.own,windGLSL+pcgGLSL+wakeGLSL)
+    this.steli=new Steli(u,maps(N),this.own,(prati?'#define VENTO_PRATO 1\n':'')+windGLSL+pcgGLSL+wakeGLSL)
     this.root.add(this.steli.root)
     // Shrubs, ferns, fallen leaves.
     this.tappeto=new Tappeto(u,{...maps(N),maskM:{value:N.mask.texture}},{...maps(F),maskM:{value:F.mask.texture}},this.own,windGLSL,nature,understory)
@@ -1172,7 +1182,7 @@ export class Prato{
     this.renew(r,game,eye)
     if(this.ciuffi){this.lame?.update(cam,eye,r,this.near);this.ciuffi.update(cam,eye,this.lame?.conta)}
     else{this.sheetsFor(game);this.scatter(cam,eye,dens,range,D0)}
-    this.steli.update(cam,prati?.85:range,this.near) // (35 m of goldenrod, asters and straws with heads on a strong Mac, none in the plain light game)
+    this.steli.update(cam,prati?.85:range,this.near,this.lame?.conta) // (35 m of goldenrod, asters and straws with heads on a strong Mac, none in the plain light game)
     this.tappeto.update(game,s)
   }
   // Shrubs in the near sun map (renderer.js, shadow()).
@@ -1231,8 +1241,9 @@ export class Prato{
     // Patches outside the horizontal view cone go first, by one cross product;
     // looking steeply up or down the full frustum decides alone.
     const e=cam.matrixWorld.elements,S=this.seen
-    // Its margins allow for .4 m and half a degree.
-    if(S.fov===cam.fov&&S.range===range&&S.dens===dens&&Math.abs(eye.x-S.x)+Math.abs(eye.z-S.z)+Math.abs(eye.y-S.y)<.4&&Math.abs(e[8]-S.a)+Math.abs(e[9]-S.b)+Math.abs(e[10]-S.c)<.009)return
+    // Its margins allow for .4 m and half a degree. The angle of view breathes with the speed, a hundredth of a degree in every picture: compared to the last digit it had this
+    // list and those of ciuffi, fili, foglie, lame, macchia and radici made anew in every picture (Dec 23). Half a per cent is a tenth of the margin.
+    if(Math.abs(S.fov-cam.fov)<.005*cam.fov&&S.range===range&&S.dens===dens&&Math.abs(eye.x-S.x)+Math.abs(eye.z-S.z)+Math.abs(eye.y-S.y)<.4&&Math.abs(e[8]-S.a)+Math.abs(e[9]-S.b)+Math.abs(e[10]-S.c)<.009)return
     if(S.range!==range||S.dens!==dens){this.rings=D0<6?LEAN:D0<7?MID:RINGS;this.shares=shares(range,D0,this.rings)}
     S.fov=cam.fov;S.range=range;S.dens=dens;S.x=eye.x;S.y=eye.y;S.z=eye.z;S.a=e[8];S.b=e[9];S.c=e[10]
     const fl=Math.hypot(e[8],e[10]),fx=-e[8]/fl,fz=-e[10]/fl,steep=Math.abs(e[9])>.55

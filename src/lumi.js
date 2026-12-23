@@ -58,8 +58,27 @@ export function addLamp({x,y,z,color,power=1,radius,kind='post',dir=null}){
   return lamp
 }
 export function clearLamps(){lamps.length=0;revision++}
+// The feet of things. What stands on the ground takes part of the sky from it: a dark seam along a wall, a ring round a post, dusk under a parked car. The sun's maps know
+// nothing of that, and hydrants, lamp posts and pumpkins stood in the villages like cuttings on a photograph.
+//   addFeet(list)   once at load, as often as you like; nine numbers for each thing:
+//   x,z     its middle, world metres          y  height of the ground at its foot
+//   dx,dz   unit vector of its long side (1,0 for a round thing)
+//   a,b     HALF length and HALF width in metres; b negative: round
+//   h       height of the thing, metres       k  how dark it is right at its edge, 0..1: a wall .5, a post .6, a parked car .6 (under it, it goes on getting darker)
+// All of them round the car are drawn from above into one more sheet, twice: as far as FEET.wide with 17 cm a point, and close by with 5. groveLight() reads it for whatever looks up
+// and lies no more than .8 m above that foot; one read, two where the fine one ends. clearFeet() empties the list (tests).
+const feet=new Map(),PATCH=32;let stood=0
+export function addFeet(list){
+  for(let i=0;i+9<=list.length;i+=9){
+    if(!(Number.isFinite(list[i])&&Number.isFinite(list[i+1])&&Number.isFinite(list[i+2])))continue
+    const k=Math.floor(list[i]/PATCH)*65536+Math.floor(list[i+1]/PATCH);let c=feet.get(k);if(!c)feet.set(k,c=[])
+    for(let j=0;j<9;j++)c.push(list[i+j])
+  }
+  stood++
+}
+export function clearFeet(){feet.clear();stood++}
 
-export const SPAN=230,SIZE=384,HALOS=12,CAR=768,REACH=2.9
+export const SPAN=230,SIZE=384,HALOS=12,CAR=768,REACH=2.9,FEET={wide:128,near:40,round:5}
 // How far the lamps are switched on: 0 in sunshine, 1 at sunset.
 export const lampLevel=(dusk,rain)=>Math.min(1,Math.max(dusk>=.9?1:dusk*.9,.62*Math.min(1,Math.max(0,(rain-.35)/.4))))
 
@@ -72,36 +91,59 @@ export const lumiUniforms=()=>({
   lightTile:{value:new T.Vector2(1,.25)},
   // Lamp map: world x,z of its corner, 1/span, level (0 = lamps off), and its
   // place in the atlas (offset, size). Height that alpha is measured from.
+  // The feet: corner and 1/side of the wide and of the fine window, 1 if there are any; share of the sheet, its number, height that they count from.
+  footRect:{value:new T.Vector4(0,0,1/FEET.wide,0)},footNear:{value:new T.Vector4(0,0,1/FEET.near,0)},footSpot:{value:new T.Vector4()},
   lumiRect:{value:new T.Vector4(0,0,1/SPAN,0)},lumiSpot:{value:new T.Vector4()},lumiBase:{value:0},
   // The car from the sun: world to atlas uv, and depth in metres; strength.
   autoVP:{value:new T.Matrix4()},autoSpot:{value:new T.Vector4()},autoOn:{value:0},
   // The player's headlamps: middle of the front, intensity; way they point.
-  beamAt:{value:new T.Vector4()},beamAim:{value:new T.Vector3(0,0,-1)},beamHue:{value:new T.Vector3(1,.87,.68)}
+  beamAt:{value:new T.Vector4()},beamAim:{value:new T.Vector3(0,0,-1)},beamHue:{value:new T.Vector3(1,.87,.68)},
+  // The flashing lamps of the player's car (servizio.js): where and how strong, and their colour at this moment to the left and to the right.
+  giroAt:{value:new T.Vector4()},giroL:{value:new T.Vector3()},giroR:{value:new T.Vector3()}
 })
 // For light.js common, after terrainLightMap: lamp light on a surface at p
 // with normal n, and the shade of the player's car at p.
 export const lumiGLSL=/*glsl*/`
-uniform vec4 lumiRect,lumiSpot,autoSpot,beamAt;
-uniform vec3 beamAim,beamHue;
+uniform vec4 lumiRect,lumiSpot,autoSpot,beamAt,giroAt,footRect,footNear,footSpot;
+// What the things that stand on the ground leave of the sky beside their feet (addFeet()); up: how far the surface looks up.
+#ifdef LITE
+#define piede(p,up) 1. // (the car's paint has a darkening of its own towards the ground)
+#else
+float piede(vec3 p,float up){
+  vec4 t=vec4((p.xz-footRect.xy)*footRect.z,(p.xz-footNear.xy)*footNear.z),e=min(t,1.-t),m;vec2 w=smoothstep(vec2(0.),vec2(.07,.12),min(e.xz,e.yw)),y;
+  if(footRect.w*w.x*(up-.3)<=0.)return 1.;
+  m=vec4(0.);if(w.y<1.)m.xy=textureLod(terrainLightMap,vec3(t.xy*footSpot.xy,footSpot.z),0.).rg;if(w.y>0.)m.zw=textureLod(terrainLightMap,vec3(t.zw*footSpot.xy,footSpot.z),0.).ba;
+  y=p.y-footSpot.w-m.yw;y=m.xz*smoothstep(-2.5,-1.2,y)*(1.-smoothstep(.45,.9,y));
+  return 1.-mix(y.x*w.x,y.y,w.y)*smoothstep(.3,.6,up);
+}
+#endif
+uniform vec3 beamAim,beamHue,giroL,giroR;
 uniform mat4 autoVP;
 uniform float lumiBase,autoOn;
+vec3 giroLight(vec3 p,vec3 n){
+  if(giroAt.w<.002)return vec3(0.);
+  vec3 q=p-giroAt.xyz;
+  float r2=dot(q,q)+.3,r=sqrt(r2);
+  return mix(giroL,giroR,smoothstep(-.55,.55,dot(q.xz,vec2(-beamAim.z,beamAim.x))/r))*(giroAt.w*40./(40.+r2)*exp(-r2*.0005)*(.35+.65*sat(-dot(n,q)/r)));
+}
 vec3 lampLight(vec3 p,vec3 n){
-  if(lumiRect.w<.004)return vec3(0.);
+  vec3 giro=giroLight(p,n); // (once, not at each way out: a compiler writes a function out wherever it is called)
+  if(lumiRect.w<.004)return giro;
   // Read a little way out along the normal: the wall that faces a lamp sees
   // more of its light than the wall turned away.
   vec2 t=(p.xz+n.xz*1.3-lumiRect.xy)*lumiRect.z;
   vec2 e=min(t,1.-t);
   float edge=smoothstep(0.,.08,min(e.x,e.y));
-  if(edge<=0.)return vec3(0.);
+  if(edge<=0.)return giro;
   vec4 m=textureLod(terrainLightMap,vec3(t*lumiSpot.xy,lumiSpot.z),0.);
   float w=max(m.r,max(m.g,m.b));
-  if(w<.0005)return vec3(0.);
+  if(w<.0005)return giro;
   // Mean height of the lamps that light this spot, above this point.
   float up=m.a/w+lumiBase-p.y;
   // Level ground was assumed: walls take more, surfaces above the lamp less.
   float height=up>0.?1./(1.+.02*up*up):exp(-up*up*.16);
   float face=mix(1.1-.25*abs(n.y),sat(n.y*sign(up)),step(.55,abs(n.y)));
-  return m.rgb*(lumiRect.w*edge*height*max(face,.12));
+  return m.rgb*(lumiRect.w*edge*height*max(face,.12))+giro;
 }
 // Low beams on whatever stands ahead: verge, trees, walls, cars (the road has
 // its own, sharper lamp pools in surface.js). A wide warm-white fan with the
@@ -193,6 +235,41 @@ void main(){
   vec3 c=vGlow.rgb*e;
   gl_FragColor=vec4(c,max(c.r,max(c.g,c.b))*vHeight.x);
 }`
+// The feet from above. Red and blue: the share of the sky that is gone, green and alpha: the height of the ground there. The greater of two things counts.
+const footVertex=/*glsl*/`
+attribute vec4 posto; // x, z, height of the foot, how dark at its edge
+attribute vec4 asse;  // long side, half length, half width
+attribute vec2 alto;  // height; 1: in the fine window
+uniform vec4 footView[2]; // corner x,z, 1/side
+varying vec2 q;
+varying vec4 vForma;
+varying vec4 vPeso;
+void main(){
+  float r=min(${FEET.round.toFixed(1)},.35+1.1*alto.x);
+  vec2 b=vec2(asse.z,abs(asse.w));
+  q=position.xy*(b+r);
+  vForma=vec4(b,asse.w<0.?min(b.x,b.y):min(.04,min(b.x,b.y)),r);vPeso=vec4(posto.w,posto.z,alto);
+  vec4 view=alto.y>.5?footView[1]:footView[0];
+  vec2 t=(posto.xy+asse.xy*q.x+vec2(-asse.y,asse.x)*q.y-view.xy)*view.z;
+  gl_Position=vec4(t*2.-1.,0.,1.);
+}`
+const footFragment=/*glsl*/`
+varying vec2 q;
+varying vec4 vForma;
+varying vec4 vPeso;
+void main(){
+  vec2 c=abs(q)-vForma.xy+vForma.z,u=max(c,0.);
+  float l=length(u),d=l+min(max(c.x,c.y),0.)-vForma.z,o=max(d,0.),h=vPeso.z,e=min(o/vForma.w,1.);
+  // Beside a high wall half of the sky is gone, one height of it away a sixth. A post hides only the little that it is wide: what counts is how wide a thing stands across the way to it
+  // (a wall drawn as a thin box has its length to one side, its thickness to the other).
+  float m=dot(vForma.xy,(l>1.e-4?u/l:vec2(.7071)).yx),k=vPeso.x*.6366*atan((m+.04)/(o+.02))*(1.-o/sqrt(o*o+h*h+1.e-4));
+  // In the last hand's width it is darkest: there the light that goes to and fro between ground and wall has died away too.
+  k=(1.-(1.-k)*(1.-.5*vPeso.x*exp(-9.*o)))*(1.-e*e)*(1.-e*e);
+  // (below it, as under a car, it goes on getting darker)
+  if(d<0.)k=mix(k,1.,.85*smoothstep(0.,.8,-d));
+  vec2 v=vec2(k,k>.003?vPeso.y:0.);
+  gl_FragColor=vPeso.w>.5?vec4(0.,0.,v):vec4(v,0.,0.);
+}`
 const plain=/*glsl*/`varying vec2 t;void main(){t=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`
 
 export class Lumi{
@@ -215,6 +292,16 @@ export class Lumi{
     // The nearest lamps for the halos in the air: world xyz + size, rgb + reach.
     this.halos={count:{value:0},at:{value:Array.from({length:HALOS},()=>new T.Vector4())},tone:{value:Array.from({length:HALOS},()=>new T.Vector4())}}
     this.x=this.z=1e9;this.seen=-1
+    const most=this.crowd=1200,f=this.outline=new T.InstancedBufferGeometry()
+    f.setAttribute('position',g.getAttribute('position'));f.setIndex(g.getIndex())
+    this.posto=new T.InstancedBufferAttribute(new Float32Array(most*4),4);this.asse=new T.InstancedBufferAttribute(new Float32Array(most*4),4);this.alto=new T.InstancedBufferAttribute(new Float32Array(most*2),2)
+    for(const [n,a] of [['posto',this.posto],['asse',this.asse],['alto',this.alto]]){a.setUsage(T.DynamicDrawUsage);f.setAttribute(n,a)}
+    this.floor={footView:{value:[new T.Vector4(),new T.Vector4()]}}
+    this.standing=new T.Scene()
+    const base=new T.Mesh(f,new T.ShaderMaterial({name:'Lumi / feet',uniforms:this.floor,vertexShader:footVertex,fragmentShader:footFragment,transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide,
+      blending:T.CustomBlending,blendEquation:T.MaxEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquationAlpha:T.MaxEquation,blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneFactor}))
+    base.frustumCulled=false;this.standing.add(base)
+    this.fx=this.fz=1e9;this.stood=-1
     // The atlas is copied once, in the first picture. (Here and not in #compose, so that warmup.js finds it and links it with all the others.)
     this.copia=new T.ShaderMaterial({uniforms:{png:{value:null},tile:{value:new T.Vector2(0,1)}},vertexShader:plain,depthTest:false,depthWrite:false,
       fragmentShader:'uniform sampler2D png;uniform vec2 tile;varying vec2 t;void main(){gl_FragColor=texture2D(png,vec2(t.x,(t.y+tile.x)*tile.y));}'})
@@ -223,21 +310,21 @@ export class Lumi{
     this.sunCam=new T.OrthographicCamera(-REACH,REACH,REACH,-REACH,.5,40)
     this.auto=new T.ShaderMaterial({name:'Lumi / car from the sun',side:T.DoubleSide,depthTest:false,depthWrite:false,transparent:true,
       vertexShader:'varying float z;void main(){vec4 q=modelViewMatrix*vec4(position,1.);z=-q.z;gl_Position=projectionMatrix*q;}',
-      fragmentShader:'varying float z;void main(){gl_FragColor=vec4(z,0.,0.,1.);}',
+      fragmentShader:'varying float z;void main(){gl_FragColor=vec4(z,20.-z,0.,1.);}', // (green: the part nearest the sun, for the car's own shadow on itself, propria)
       blending:T.CustomBlending,blendEquation:T.MaxEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquationAlpha:T.MaxEquation,blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneFactor})
   }
   // The sheets: the baked PNG (w x tiles*h) copied once, a tile to a sheet, and one each for the maps.
   #compose(r,png){
     const u=this.u,tiles=u.lightTiles.value,w=png.image.width,h=png.image.height/tiles,W=Math.max(w,CAR),tall=Math.max(h,CAR)
     this.target?.dispose()
-    const t=this.target=new T.WebGLArrayRenderTarget(W,tall,tiles+2,{type:T.HalfFloatType,depthBuffer:false,stencilBuffer:false,
+    const t=this.target=new T.WebGLArrayRenderTarget(W,tall,tiles+3,{type:T.HalfFloatType,depthBuffer:false,stencilBuffer:false,
       minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false})
     t.texture.name='Lumi / terrain light, lamps, car'
     const copy=new T.Mesh(new T.PlaneGeometry(2,2),this.copia);this.copia.uniforms.png.value=png
     copy.frustumCulled=false
     const old=r.getRenderTarget(),tone=r.getClearColor(new T.Color()),alpha=r.getClearAlpha()
     r.setClearColor(0,0)
-    for(let i=0;i<tiles+2;i++){
+    for(let i=0;i<tiles+3;i++){
       const map=i<tiles;t.viewport.set(0,0,map?w:W,map?h:tall)
       r.setRenderTarget(t,i);r.clear()
       if(map){this.copia.uniforms.tile.value.set(i,1/tiles);r.render(copy,this.camera)}
@@ -249,6 +336,7 @@ export class Lumi{
     this.lampAt=tiles;this.autoAt=tiles+1
     u.lumiSpot.value.set(SIZE/W,SIZE/tall,this.lampAt,0)
     u.autoSpot.value.set(0,0,this.autoAt,0)
+    this.footAt=tiles+2;u.footSpot.value.set(CAR/W,CAR/tall,this.footAt,0);this.fx=1e9
     this.png=png;this.x=1e9
   }
   // Every frame, before the scene. png: the road's baked light once loaded.
@@ -257,6 +345,7 @@ export class Lumi{
     const u=this.u,level=u.lumiRect.value.w
     if(!png?.image)return
     if(this.png!==png)this.#compose(r,png)
+    this.#stand(r,eye,dir)
     if(level<.004||!lamps.length){u.lumiRect.value.w=0;this.halos.count.value=0;return}
     // The map leads the car: more of it ahead than behind.
     const cx=eye.x+dir.x*SPAN*.18,cz=eye.z+dir.z*SPAN*.18
@@ -295,6 +384,32 @@ export class Lumi{
       k++
     }
     this.halos.count.value=k
+  }
+  // The feet of all that stands round the car, from above, anew after every three metres; most of both windows lies ahead.
+  #stand(r,eye,dir){
+    const u=this.u,R=u.footRect.value,N=u.footNear.value
+    if(!feet.size){R.w=0;return}
+    if(this.stood===stood&&Math.hypot(eye.x-this.fx,eye.z-this.fz)<3)return
+    this.fx=eye.x;this.fz=eye.z;this.stood=stood
+    const base=eye.y-32,{posto,asse,alto}=this,any=R.w
+    let n=0
+    for(const fine of [1,0]){
+      const side=fine?FEET.near:FEET.wide,texel=side/CAR,to=side*(fine?.24:.22),x0=Math.round((eye.x+dir.x*to-side/2)/texel)*texel,z0=Math.round((eye.z+dir.z*to-side/2)/texel)*texel
+      ;(fine?N:R).set(x0,z0,1/side,1);this.floor.footView.value[fine].set(x0,z0,1/side,0)
+      for(let i=Math.floor(x0/PATCH)-1;i<=Math.floor((x0+side)/PATCH)+1;i++)for(let j=Math.floor(z0/PATCH)-1;j<=Math.floor((z0+side)/PATCH)+1;j++){
+        const c=feet.get(i*65536+j);if(!c)continue
+        for(let o=0;o<c.length&&n<this.crowd;o+=9){
+          const w=Math.hypot(c[o+5],c[o+6])+FEET.round,y=c[o+2]-base
+          if(c[o]+w<x0||c[o]-w>x0+side||c[o+1]+w<z0||c[o+1]-w>z0+side||y<1||y>63)continue
+          posto.setXYZW(n,c[o],c[o+1],y,c[o+8]);asse.setXYZW(n,c[o+3],c[o+4],c[o+5],c[o+6]);alto.setXY(n++,c[o+7],fine)
+        }
+      }
+    }
+    R.w=n?1:0;u.footSpot.value.w=base
+    if(!n&&!any)return
+    for(const a of [posto,asse,alto]){a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true}
+    this.outline.instanceCount=n
+    this.#draw(r,this.footAt,CAR,n?this.standing:null,this.camera)
   }
   // The player's lamps: car is the posed model, level their brightness 0..1.
   beams(car,level){

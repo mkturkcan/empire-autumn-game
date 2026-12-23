@@ -24,8 +24,12 @@ const {asked,sheets,jobs,files,users,cache,site,work,root,pub,say,mb,ROADS,poste
 import {roadCards} from '../src/road-cards.js'
 import {shrink} from './itch-filter.mjs'
 import {plain as licences} from '../src/licenze.js'
+import {film} from '../src/invito.js'
+import {files as films,nomi} from '../src/prologo.js'
 const out=path.join(root,'play/itch/empire-autumn-itch.zip'),PACK=7e6,HEAD='EAPACK1\n'
 const sha=b=>crypto.createHash('sha1').update(b).digest('hex').slice(0,8),read=f=>fs.readFileSync(path.join(pub,f)),hold=f=>fs.readFileSync(path.join(cache,f))
+// width and height of a WebP file as a canvas writes it
+const wide=b=>{const t=b.toString('latin1',12,16);if(t==='VP8X')return [1+b.readUIntLE(24,3),1+b.readUIntLE(27,3)];if(t==='VP8 ')return [b.readUInt16LE(26)&16383,b.readUInt16LE(28)&16383];throw Error('a file of another kind: '+t)}
 const put=(name,data)=>{const f=path.join(site,name);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,data);return data.length}
 
 // ---- The code ----
@@ -38,7 +42,7 @@ say('code',mb(fs.readdirSync(path.join(site,'assets')).reduce((a,f)=>a+fs.statSy
 const first=new Set();for(const {seen} of Object.values(asked))for(const [n,[when]] of Object.entries(seen))if(when==='start')first.add(n)
 // [name, bytes, roads, needed at the start, order]
 const items=[],later=[],list={},add=(name,data,roads,start,order)=>items.push({name,data,roads:[...roads].sort().join(),start,order})
-let fineBytes=0,fineFiles=0
+let fineBytes=0,fineFiles=0,midBytes=0
 for(const {name,id,roads,src} of jobs){
   const s=sheets[name],o=list[name]={},starts=Object.values(src).some(f=>first.has(f.replace(/^\/public\//,'')))
   if(s.stub){o.stub=s.stub;continue}
@@ -48,6 +52,9 @@ for(const {name,id,roads,src} of jobs){
     add(name+'#'+k,hold(e.s),roads,starts,/^real/.test(name)?0:/^surface/.test(name)?2:3)
     const row=o[k]=[e.planes,...e.size]
     if(e.f){const b=hold(e.f),to=`f/${id}-${k}-${sha(b)}.webp`;row.push(to,put(to,b));fineBytes+=b.length;fineFiles++}
+    // (what the strong Mac shows: side, address, bytes, how many grey pictures lie in it)
+    const big=e.f?hold(e.f).length:0,worth=f=>f&&hold(f).length>0&&hold(f).length<big-1e5,mid=(f,k)=>{const b=hold(f),to=`f/${id}-${k}-m-${sha(b)}.webp`,[w,h]=wide(b);midBytes+=b.length;fineFiles++;return [e.mid,to,put(to,b),w>h?Math.round(w/h):0]}
+    if(worth(e.h))o.h=[1,...e.size,'',0,...mid(e.h,'h')];else if(worth(e.m))row.push(...mid(e.m,k))
   }
 }
 // The meshes of scanned things: the reduced copy, or for cut-out plants the whole glTF merged into one (scan.js would do the same at the start).
@@ -86,10 +93,10 @@ function merged(id,g){
 const alone={}
 for(const f of files){
   if(/^scan\//.test(f)||list[f])continue
-  if(/\.(plate|card)\.jpg$|^(sound|invito)\//.test(f)){put(f,read(f));continue}
+  if(/\.(plate|card)\.jpg$|^(sound|invito|intro)\//.test(f)){put(f,read(f));continue}
   let data=read(f)
   // Packed inside already: open it, sorted numbers get smaller than that (these three are read either way).
-  if(/^models\/(cockpit|ivy|cronometro)\.bin$/.test(f)&&data[0]===31){data=gunzipSync(data);if(data[0]===31)throw Error(f)}
+  if(/^models\/(cockpit|ivy|cronometro|abitacolo|salotto-[\w-]+)\.bin$/.test(f)&&data[0]===31){data=gunzipSync(data);if(data[0]===31)throw Error(f)}
   add(f,data,users.get(f),first.has(f),/^real\//.test(f)?0:/^models\/(0|\w+-via)\.car$|cockpit/.test(f)?1:/^models/.test(f)?1.5:2.5)
 }
 
@@ -186,12 +193,12 @@ all.forEach((f,i)=>{
 })
 const twice=new Map();for(const f of all){const l=f.toLowerCase();if(twice.has(l))faults.push('same name but for the case: '+f);twice.set(l,f)}
 for(const m of (html+shell).matchAll(/(?:src|href)="(\/[^"]*|https?:[^"]*)"/g))faults.push('address in a page is not relative: '+m[1])
-for(const need of [...ROADS.flatMap(r=>[`real/${r}.plate.jpg`,`real/${r}.card.jpg`]),...['neve','pioggia','oro','dopo'].flatMap(v=>['','-s','-w'].map(k=>`invito/${v}${k}.webp`)),'licenses.txt','game.html','check.html'])if(!all.includes(need))faults.push('missing: '+need)
+for(const need of [...ROADS.flatMap(r=>[`real/${r}.plate.jpg`,`real/${r}.card.jpg`]),...['neve','pioggia','oro','dopo'].flatMap(v=>['','-s','-w'].map(k=>`invito/${v}${k}.webp`)),...(film?[...Object.values(films),nomi].map(v=>v.src.replace('./','')):[]),'licenses.txt','game.html','check.html'])if(!all.includes(need))faults.push('missing: '+need)
 const body=[],centre=[];let at=0
 const when=new Date(),stamp=((when.getFullYear()-1980)<<25|(when.getMonth()+1)<<21|when.getDate()<<16|when.getHours()<<11|when.getMinutes()<<5|when.getSeconds()>>1)>>>0
 fs.mkdirSync(path.dirname(out),{recursive:true});const fd=fs.openSync(out+'.part','w'),write=b=>{fs.writeSync(fd,b);at+=b.length}
 for(const f of all){
-  const data=fs.readFileSync(path.join(site,f)),name=Buffer.from(f,'utf8'),less=/\.(webp|jpg|mp3|bin)$/.test(f)?null:deflateRawSync(data,{level:9}),packed=less&&less.length<data.length?less:data,crc=crc32(data)
+  const data=fs.readFileSync(path.join(site,f)),name=Buffer.from(f,'utf8'),less=/\.(webp|jpg|mp3|mp4|bin)$/.test(f)?null:deflateRawSync(data,{level:9}),packed=less&&less.length<data.length?less:data,crc=crc32(data)
   const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50,0);h.writeUInt16LE(20,4);h.writeUInt16LE(0x800,6);h.writeUInt16LE(packed===data?0:8,8);h.writeUInt32LE(stamp,10);h.writeUInt32LE(crc,14);h.writeUInt32LE(packed.length,18);h.writeUInt32LE(data.length,22);h.writeUInt16LE(name.length,26)
   const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50,0);c.writeUInt16LE(0x0314,4);c.writeUInt16LE(20,6);h.copy(c,8,6,28);c.writeUInt16LE(name.length,28);c.writeUInt32LE((0o100644<<16)>>>0,38);c.writeUInt32LE(at,42)
   centre.push(c,name);write(h);write(name);write(packed)

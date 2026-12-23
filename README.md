@@ -11,9 +11,9 @@ rebuilt at full size from OpenStreetMap and the laser height survey of the USGS
 
 Empire Autumn is an adaptation of [Strada](https://github.com/Leonxlnx/Strada)
 by Leonxlnx and the Strada contributors (MIT). Strada's fictional mountain road,
-its cars, its physics, its sounds and two songs are the base. New here are the
-six real roads, weather, forests, villages, signs, races and events, the garage,
-three more cars and the export for Isaac Sim.
+its cars, its driving model, its sounds and two songs are the base. New here are
+the six real roads, weather, forests, villages, signs, a driving model with four
+wheels, sprints and events, the garage, more cars and the export for Isaac Sim.
 
 [Start](#start) · [The six roads](#the-six-roads) · [Controls](#controls) · [Playing](#playing) · [Graphics](#graphics) · [How the roads are built](#how-the-roads-are-built) · [Tools](#tools) · [Limits](#limits) · [License](#license)
 
@@ -66,13 +66,26 @@ Every road has three times of day, with the sun where it stands over that road
 on October 15, and five kinds of weather: dry, after rain, rain, thunderstorm and
 snow. The road of the original game is still there under `?route=strada`.
 
-**The front page** shows four featured drives: *Snow* on NY-431 below the summit
-of Whiteface, *Rain* on NY-73 at Upper Cascade Lake, *First light* on NY-218 above
-the Hudson, and *After the rain* on NY-23A near Bastion Falls. Each has its own
-hour and its own car. A click starts it as a free drive with the cruise control
-on, and you take over with W or ↑. You can choose while the road is still loading.
-Races, events, all six roads, the garage and the settings are on the same page,
-below the four pictures.
+**The opening film** plays on the first visit, 44 seconds long, while the road loads
+behind it. Any key or a click ends it. `?intro=1` in the address shows it again,
+`?intro=0` leaves it out.
+
+**The front page** shows four drives, each with a car of its own. A click starts
+one, even while the road is still loading.
+
+| Drive | Where | Hour |
+| --- | --- | --- |
+| Snow | NY-431, below the summit of Whiteface | 3:41 PM |
+| Rain | NY-73, at Lower Cascade Lake | 3:56 PM |
+| First light | NY-218, above the Hudson | 7:57 AM |
+| After the rain | NY-23A, near Bastion Falls | 3:42 PM |
+
+The car is rolling already, and cruise control drives it. Press W or ↑ to take
+over; braking or steering does the same. There is no clock, and the drive goes on to
+the end of the road. The car, the hour and the weather belong to this one drive,
+your own car and settings stay as they were. The next of the four stands in the
+pause menu and at the end of the drive. Races, events, all six roads, the garage
+and the settings are on the same page, below the four pictures.
 
 ## Controls
 
@@ -84,9 +97,10 @@ below the four pictures.
 | Slide (handbrake) | Space | A |
 | Boost | Shift or J | B |
 | Shift down, up (*Paddles* in the settings) | Z, X | LB, RB |
-| Back to the road, repaired | R | X |
+| Back to the road, the whole car repaired | R | X |
 | Change camera | C | Y |
 | Look left, right, back | Q, E, B (hold) | Right stick |
+| Horn | G | Press the right stick |
 | Cruise control in free drive | V | Press the left stick |
 | Photo mode | P | View button |
 | Pause | Esc | Menu button |
@@ -104,18 +118,38 @@ slider.
   traffic.
 - **Race:** five computer drivers on 19 sprints of about a minute or along a
   whole road.
-  They drive the same physics as you.
+  They use the simpler driving model of the original game.
+  They attack and pass you, and they fit their pace to yours (`src/duello.js`).
 - **Time trial:** you against the ghost of your best run.
 - **Events:** Today's challenge, Drift contest, Traffic slalom, Elimination and
   the Empire Tour over all six roads. Some open with your level.
-- **Garage:** six cars, with paint, designs, wheels, body parts and a plate. All
-  makes and models are invented.
+- **Garage:** 25 vehicles: sports cars, a rally hatchback, a coupe of 1969,
+  sedans, a wagon, SUVs, an off-roader, four electric cars, pickups, a plow truck, a
+  school bus and an old fire engine, with paint and a plate, and for most of them
+  designs, wheels and body parts. All makes and models are invented.
 - **Replay** after a race, and a **photo mode**.
 - **Private drive:** two players on one road with an invitation code. This needs
   the small server in `server/index.js` at `/api/drive` on the same site. The
   edition on itch.io leaves it out.
 
 Saved games stay in the browser.
+
+**The car** stands on four wheels, each with its own spring, load and tire
+temperature. The driving aids (ABS, traction and stability control, a hand on the
+steering wheel) turn the wheels, brake single ones or close the throttle. They never
+push the car; it is only kept from turning round on the road. Rain, snow and loose
+ground change the grip. This is *Realistic* under *Settings › Driving › Handling*.
+*Classic* is the simpler model of the original game, with best times of its own.
+*Driving help* on *Sport* lets the car slide a little before it helps. The numbers of
+the cars are typical values for cars of their kind, not measurements of real ones.
+
+With *Driving help* on *Tour* the car brakes by itself when you come too fast for the
+next bend, in races and time trials too.
+
+**After a crash**, or when you press R, the picture breaks along two slanted cuts,
+and between the pieces the car is already rolling again, as good as new: dents,
+paint, windows, lamps, engine and tires. In a time trial R costs 2 seconds, in a race
+only your speed.
 
 ## Graphics
 
@@ -132,12 +166,16 @@ loads the page again.
 
 **Macs.** Every Mac starts with the light version, because in Chrome Apple's
 shader compiler gave up on the long programs of the full game.
-A Mac with a strong chip (M4 Pro, M5 Pro, every Max and Ultra) gets more: surfaces
-at full size, walls of single stones near the road, more undergrowth and a longer
-view. The picture has every pixel of the screen up to 3840 × 2160. The scene is
-drawn at 55 to 100 percent of each side, as fast as the chip allows, and put
-together from several frames. On other computers you can look at it with
-`?lite=1&metal=1&power=2.4` in the address.
+A Mac with a strong chip (M4 Pro, M5 Pro and later Pro, every Max and Ultra) gets
+more: textures with twice the points per side, walls of single stones near the road,
+more undergrowth, a longer view, and leaves and needles lit as in the full game.
+Near the camera its grass stands in real blades.
+Fallen leaves lie loose on the ground there. Mirrors and the reflections in the paint
+of your car are new in every picture.
+The picture there has every pixel of the screen, up to 3840 × 2160. The scene below
+it starts with 55 to 75 percent of the points per side and moves between 50 and 100
+percent, as many as the chip manages, and several frames are put together. On other
+computers you can look at it with `?lite=1&metal=1&power=2.4` in the address.
 
 In the address, `?route=<name>` chooses the road, `?lite=1` the light version and
 `?lite=0` the full one. The code is in `src/fidelity.js`, `src/scelta.js` and
@@ -201,7 +239,8 @@ guesses the woods from the steepness of the ground.
 
 `src/main.js` holds the game loop, `src/route.js` the road and the ground,
 `src/renderer.js` the picture.
-The physics of the car is in `src/drive.js` and `src/chassis.js`.
+`src/drive.js` drives the car, `src/telaio.js` is its driving model and
+`src/gomme.js` the tires; the computer drivers use `src/chassis.js`.
 
 ## Tools
 
@@ -217,6 +256,7 @@ its options.
 | `tools/motion.mjs`, `tools/pops.mjs` † | Find things that jump, shimmer or appear suddenly |
 | `tools/perf-probe.mjs`, `tools/gpu-passes.mjs`, `tools/memory.mjs` † | Frame times, time of each part of the picture, memory |
 | `tools/race-check.mjs` | Races every sprint without a browser |
+| `tools/banco-guida.mjs` | Test bench for the driving models: acceleration, braking, grip, laps |
 | `tools/real-verify.mjs` † | Compares a road with the survey |
 | `tools/check-names.mjs` | Lists every sign with the source of its text |
 | `tools/check-standing.mjs` | Looks for objects that float or are sunk |
@@ -231,8 +271,16 @@ In PowerShell write `$env:ROUTE='ny23a'; node tools/...`.
 - The game was made and measured on one Windows computer with Chrome. Firefox,
   Linux, real phones and real controllers were not tried.
 - *Cinematic* needs a very fast graphics card.
-- The version for Macs was made on that Windows computer too. Its speed on a real
-  Mac has not been measured yet.
+- The version for Macs was made on that Windows computer too. It runs in Chrome on a
+  Mac with an M5 Pro, the only one it was tried on. Its speed there has not been
+  measured.
+- A car that crashes early bends, but its paint and glass stay whole until the shader
+  programs for damage are ready. On a PC they come after 12 seconds of your own
+  driving. On a Mac your own car has them from the start, other cars may wait for a
+  stop or a menu.
+- The driving model was compared with road test figures from memory, never with a real
+  car. In a slalom its cars are too slow.
+- The edition on itch.io can be a little older than the code here.
 - Trees change into simpler forms with distance. Some of these changes can be
   seen.
 - The land cover has 30 m pixels and is from 2021. Small clearings and ponds are

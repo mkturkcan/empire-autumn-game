@@ -6,6 +6,8 @@
 // angle: degrees he wants; pace: 1 = the speed the bend is made for. d.angle, d.phase and d.held tell how it goes.
 import {curve,clamp,smooth,SPAN,PAVE,LENGTH,real} from '../src/route.js'
 import {racer} from './racer.js'
+import {presa} from '../src/gomme.js'
+import {setup} from '../src/chassis.js'
 
 const {abs,sqrt,min,max,sign,atan2,PI}=Math
 
@@ -34,7 +36,7 @@ export function drifter({from,to,side,angle=27,pace=1,top=40}={}){
   const straight=racer({lane:1.1*SPAN,top,...(real?{grip:8.6}:{})})
   const me={phase:'drive',angle:0,held:0,bend:null,turn:0,age:0}
   // How fast into the bend: what the tyres hold in it, sliding, for the weather.
-  const speedFor=(s,b)=>min(top,sqrt(b.radius*9.1*(s.snow?.5:1-.2*(s.wetness||0)))*pace)
+  const speedFor=(s,b)=>min(top,sqrt(b.radius*(s.fisica?presa(s)*.65:9.1*(s.snow?.5:1-.2*(s.wetness||0))))*pace)
   me.controls=(s,dt=1/120)=>{
     // (he finishes one bend before he looks at the next)
     const v=max(0,s.vel),b=me.phase==='drive'?list.find(b=>b.from>s.d-6&&b.to>s.d+2):me.bend
@@ -49,7 +51,7 @@ export function drifter({from,to,side,angle=27,pace=1,top=40}={}){
       if(far<v*.42+3&&v>9){me.phase='flick';me.age=0}
       else{
         if(far<140){
-          const outside=-b.side*(PAVE-1.65),e=outside*close+1.1*SPAN*(1-close)-s.l,course=s.yaw+atan2(s.sideVel,max(3,v))
+          const outside=-b.side*(PAVE-(s.fisica?2.1:1.65)),e=outside*close+1.1*SPAN*(1-close)-s.l,course=s.yaw+atan2(s.sideVel,max(3,v))
           c.turn=clamp((clamp(e*.05,-.12,.12)-course)*5+curve(s.d+v*.12)*9,-1,1)
           const goal=sqrt(fast*fast+2*6.5*max(0,far-v*.42-4))
           c.brake=v>goal+.6?clamp((v-goal)*.35,.1,1):0;c.throttle=v>goal?0:1
@@ -69,7 +71,8 @@ export function drifter({from,to,side,angle=27,pace=1,top=40}={}){
     // (a slide that has become slow turns tighter than the bend: close it a little before the inner edge)
     const tight=max(0,s.l*b.side+s.lat*b.side*.4-(PAVE-1.5))
     const want=(angle+clamp(e*6,-4,7)-min(20,tight*24))*(1-smooth(.86,1.02,at+v*.3/(b.to-b.from))),gas=clamp(.94+(fast-v)*.14-max(0,e-.6)*.24,.3,1)
-    const lean=clamp(((want/57.3)/(.62+.38*gas)-.2)/(.34)+(want-deg)*.1,-1,1)
+    const wide=s.fisica?setup[s.carId].lock-.05:.54 // (what the key asks for at most, chassis.js)
+    const lean=clamp(((want/57.3)/(.62+.38*gas)-.2)/(wide-.2)+(want-deg)*(s.fisica?.02:.1),-1,1)
     me.turn+=(lean*b.side-me.turn)*min(1,dt*14)
     if(at>.9&&deg<7||s.d>b.to+24||me.age>.6&&deg<3&&at>.5||v<5){me.phase='drive';me.turn=0}
     // The tail comes back before the bend is over: once more on the handbrake.

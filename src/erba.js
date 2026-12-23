@@ -339,7 +339,7 @@ void main(){
     float g=max(abs(here.x-.5),abs(here.y-.5));
     float home=atHome(here.xy,shadeHome),wn=home*(g>.5||here.z<0.||here.z>=1.?0.:1.-smoothstep(.47,.5,g));
     float lit=wn>0.?mix(1.,coverageAt(shadeDepth,here),home):1.;
-    if(wn<1.)lit+=(1.-wn)*((shadeFarPixel>0.?farShadow(q):woodShade(q))-1.);
+    lit=oltre(lit,wn,here.z,q);
 #endif
     vInfo.w=lit*terrainLight(q).y*cloudShade(q)*(1.-under*.993);
   }

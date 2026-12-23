@@ -11,8 +11,11 @@ import * as T from 'three'
 import {common} from './light.js'
 import {granaGLSL,mantoUniforms,ageGLSL} from './manto.js'
 import {SPAN} from './route.js'
-import {lite} from './leggero.js'
-const sparse=!lite&&!/[?&]foglie=0/.test(globalThis.location?.search??'')
+import {lite,strewn} from './leggero.js'
+import {luceGLSL,faldeGLSL,imboccoGLSL} from './neve.js'
+import {solchiGLSL,posti,fermi} from './solchi.js'
+import {scanTexture} from './scan.js'
+const sparse=(!lite||strewn)&&!/[?&]foglie=0/.test(globalThis.location?.search??'')
 
 const vertex=/*glsl*/`
 attribute vec4 nrm,tint,info;
@@ -20,11 +23,13 @@ attribute vec2 wuv;
 varying vec3 P,N;
 varying vec2 U,W;
 varying vec4 Ct,I;
-void main(){
-  P=(modelMatrix*vec4(position,1.)).xyz;N=nrm.xyz;U=wuv;Ct=tint;I=info;
+${lite?'uniform vec3 bCentro;\n':''}void main(){
+  vec3 pos=position;vec2 at=mod(modelMatrix[3].xz,400.);
+  ${lite?'if(nrm.w>.06){pos-=modelMatrix[3].xyz-bCentro;at=modelMatrix[3].xz-bCentro.xz;}':''} // (quartiere.js: a corner of the arrays the whole road shares; their mesh rides along with the camera)
+  P=(modelMatrix*vec4(pos,1.)).xyz;N=nrm.xyz;U=wuv;Ct=tint;I=info;
   // Where the grain lies: metres in this cell, small numbers, so that no stone trembles ten kilometres out.
-  W=position.xz+mod(modelMatrix[3].xz,400.);
-  gl_Position=projectionMatrix*(modelViewMatrix*vec4(position,1.));
+  W=pos.xz+at;
+  gl_Position=projectionMatrix*(modelViewMatrix*vec4(pos,1.));
 }`
 const fragment=/*glsl*/`
 #define SPAN_ ${SPAN.toFixed(4)}
@@ -32,8 +37,10 @@ varying vec3 P,N;
 varying vec2 U,W;
 varying vec4 Ct,I;
 uniform float rain,damp;
-uniform sampler2D mirrorMap;uniform mat4 mirrorVP;uniform vec4 mirrorPlane;
+uniform sampler2D mirrorMap,snowMap;uniform mat4 mirrorVP;uniform vec4 mirrorPlane;
+`+luceGLSL+faldeGLSL+imboccoGLSL+solchiGLSL+/*glsl*/`
 float foglia=0.;
+vec4 zolla(vec2 c){return texture2D(fields,mat2(.89,.456,-.456,.89)*(c*vec2(1.1,.8))+.41);} // (as on the road, neve.js)
 // October on the ground: single fallen leaves of 7 to 9 cm, dens of all 14 cm cells holding one.
 void foglie(float dens,inout vec3 alb,inout vec3 nr,inout float rough){
   vec2 q=W/.14,c=floor(q),f=q-c-.5;float fl=(fwidth(W.x)+fwidth(W.y))/.14,h=hash21(c+17.3),a=h*44.,k=hash21(c+2.9);
@@ -158,36 +165,50 @@ void main(){
     float soak=wet*(.75+.5*(a2_.g-.5)),stone=code<31.5?.8:1.;
     alb*=mix(1.,.42,soak*mix(1.,.55,loose)*stone);rough=mix(rough,.3,soak*mix(.7,.25,loose));
   }
-  float snow=snowCover*smoothstep(.2,.5,n.y);
+  float snow=snowCover*smoothstep(.2,.5,n.y),luce=1.;vec3 neveN=n,sporco=vec3(1.);vec2 rollo=vec2(0.);
   if(snow>.01){
-    // The snow of the road it leaves (surface.js), by use: a street has its four tracks, a drive the two of one household, a lot lies nearly
-    // whole, on a walk one has gone behind the other. Along the edges it is deep, at the joint with the road brown from the wheels.
-    vec4 dune=texture2D(fields,W*.19+.3);
-    vec3 fresh=vec3(.785,.85,.935);
+    // The snow of the road it leaves: the same crumbs, layers and light (neve.js, surface.js, ricca.js), its depth in centimetres by use. A street has its
+    // four tracks, a drive the two of one household; a lot lies nearly whole, but for the ways of the cars that stand on it (solchi.js); on a walk one has
+    // gone behind the other. What the plough has pushed to the rim lies there as a low ridge; at the joint with the road all is brown from the wheels.
+    const mat2 storto=mat2(.96,.28,-.28,.96);
+    vec2 q=storto*W*.5,qx=storto*gx*.5,qy=storto*gy*.5,verso=sun.xz*inversesqrt(max(dot(sun.xz,sun.xz),1e-6)),rel=vec2(0.);
+    float p=.7*length(abs(gx)+abs(gy)),qui=1.-smoothstep(25.,80.,range),grana_=dot(textureGrad(snowMap,q,qx,qy).rgb,vec3(.3,.59,.11))-.19;
+    vec4 dune=texture2D(fields,W*.19+.3),z9=zolla(W);
     float w=texture2D(fields,W*.061+.13).g*.46+texture2D(fields,mat2(.8,-.6,.6,.8)*W*.173+.4).r*.34+texture2D(fields,mat2(.28,.96,-.96,.28)*W*.67+.7).b*.2;
-    vec4 fino=a1-textureLod(fields,W*.83,6.);
-    float grana_=fino.a,uso=1.1*(w-.5)+.34*grana_,porta=1.-smoothstep(.3,2.4,meet),orma=0.;
+    float uso=1.1*(w-.5),porta=1.-smoothstep(.3,2.4,meet),orma=0.,solco=9.,coperto=0.,cresta=0.;
     if(strip&&!lot){
-      float a=hw-e,via=smoothstep(1.9,2.4,hw),m=mix(a,abs(a-hw*.5),via)-.74+.16*(a1.a-.5);
-      uso+=mix(.47,.8,via)*exp(-m*m*mix(11.,7.,via))+.3*porta;
+      float a=hw-e,via=smoothstep(1.9,2.4,hw);solco=abs(mix(a,abs(a-hw*.5),via)-.74+.16*(a1.a-.5)+.24*(dune.r-.5));
+      uso+=mix(.47,.8,via)*exp(-solco*solco*mix(11.,7.,via))+.3*porta;
       uso*=smoothstep(.02,.5,e+.5*porta-.2*(a1.r-.5));
-    }else if(lot||code>31.5&&code<56.)uso+=.5*smoothstep(.56,.8,a2_.a)+.25*porta;
-    else{
+    }else if(lot||code>31.5&&code<56.){
+      if(range<90.)solco=solchi(P.xz,.7*(a1.a-.5)+.5*(dune.r-.5),coperto);
+      uso+=.4*smoothstep(.56,.8,a2_.a)+.25*porta+.52*exp(-solco*solco*26.)*(1.-smoothstep(60.,90.,range));
+    }else{
       uso+=.26*exp(-sq((U.y-.85)*2.4));
       float passo=floor(U.x/.36),h=hash21(vec2(mod(passo,701.),seed+3.7));
       vec2 f=vec2(U.x-(passo+.42+.16*h)*.36,U.y-.85-.11*(mod(passo,2.)*2.-1.)-.3*(dune.g-.5)-.05*h);
       orma=(1.-smoothstep(.7,1.08,length(f/vec2(.152,.056))))*(1.-smoothstep(.012,.035,px));
     }
-    float nuda=smoothstep(.43,.57,uso),pressa=smoothstep(.02,.42,uso),velo=smoothstep(.3,.5,uso);
-    vec2 rilievo_=(dune.rb-.5)*.3+(a1.rb-.5)*.3*(1.-.5*pressa)+fino.ga*vec2(2.,1.4)*(.34+.3*pressa);
-    nr=normalize(mix(nr,n+vec3(rilievo_.x,0.,rilievo_.y),snow*(1.-nuda)));
-    // (a hand of snow has a side where it ends: a line of shade round every bare place)
-    ao=mix(ao,1.-.3*orma,snow*.7)*(1.-1.3*nuda*(1.-nuda));
-    fresh*=mix(vec3(1.),vec3(.83,.815,.79),pressa)*(1.-.2*orma);
-    fresh=mix(fresh,vec3(.4,.36,.31),.75*porta*pressa*smoothstep(-.12,.2,grana_));
-    fresh*=1.-.3*velo; // (thin and soaked round every bare place)
-    alb*=1.-.42*velo;snow*=1.-.97*nuda;
-    alb=mix(alb,fresh,snow);rough=mix(rough,.6,snow);gloss*=1.-snow;
+    float cm=11.*(.47-uso)+4.*(z9.b-.5)+8.*clamp(grana_,-.14,.26)+2.4*(.3+1.4*dune.g)*exp(-sq((solco-.3)*9.))-5.*coperto,fango=.7*sat(porta+.8*exp(-solco*solco*9.))*(.35+1.1*smoothstep(.3,.7,dune.g));
+    if(porta>0.){vec2 m=imbocco(P.xz,grana_+.19);cm=mix(cm,m.x,porta);fango=mix(fango,m.y,porta);solco=mix(solco,.45,porta);}
+    if(strip&&e<2.4&&(lot||hw>1.6)){
+      // (its slope from its section: which way the rim lies, out in the world, the metres to it say)
+      float m=e-.6-.6*(a2_.g-.5),gobba=(.05+.22*smoothstep(.36,.66,a3.g+.4*(a2_.r-.5)))*(1.-porta)*exp(-m*m*7.);cresta=smoothstep(.03,.12,gobba);
+      vec3 c1=cross(dFdy(P),n),c2=cross(n,dFdx(P)),ge=c1*dFdx(U.x)+c2*dFdy(U.x);
+      cm+=60.*gobba;rel=ge.xz*(inversesqrt(max(dot(ge,ge),1e-14))*14.*m*gobba);
+    }
+    float copre=smoothstep(-.2-22.*p,.35+30.*p,cm),spessa=smoothstep(.1,2.6,cm),fondo=smoothstep(.7,3.4,cm);
+    // toward the sun, from the same crumbs and lumps a step farther on
+    float k=1.5+fondo,s=max(.0035,.4*p*k),kk=max(.025,1.5*max(p,.055*fondo));
+    float salto=dot(textureGrad(snowMap,q+storto*verso*s,qx*k,qy*k).rgb-textureGrad(snowMap,q,qx*k,qy*k).rgb,vec3(.3,.59,.11))/(2.*s)*(.8-.4*fondo);
+    rel-=verso*clamp(.05*salto+.04*(zolla(W+verso*kk).b-z9.b)/kk,-.85,.85)*smoothstep(-.3,.8,cm);
+    rel+=falde(P.xz,verso,p)*fondo;
+    rel*=qui;neveN=normalize(n+vec3(rel.x,0.,rel.y));rollo=vec2(dot(rel,vec2(-verso.y,verso.x)),-dot(rel,verso));
+    float bagnata=(1.-copre)*max(1.-smoothstep(.12,.3,solco),smoothstep(-2.2,-.1,cm))*(1.-coperto);
+    sporco=mix(vec3(.43,.45,.49),vec3(1.),spessa)*mix(vec3(1.),vec3(.6,.54,.46),fango*(1.-cresta*(1.-porta)))
+      *mix(1.,.9,smoothstep(.02,.42,uso))*(1.-.2*orma)*(.9+.3*grana_);
+    alb*=1.-.56*bagnata;rough=mix(rough,.35,.7*bagnata);gloss=max(gloss*(1.-copre),.5*bagnata);
+    snow*=copre;luce=1.-.3*orma;
   }
   // ---- the light of the road
   float wood=sat(max(forest,.7*rainCloud));
@@ -201,6 +222,7 @@ void main(){
   float graze=pow(1.-sat(dot(n,v)),5.);
   vec3 ahead=fogTint(normalize(vec3(-v.x,.05,-v.z)))*(1.-.45*wood)+crownGlow*vec3(.8,1.,1.2)*.5*wood;
   c+=ahead*graze*mix(.02,.046,1.-smoothstep(.1,.42,sun.y))*ao*(1.-wet)*(1.-snow);
+  if(snow>.01)c=mix(c,neveLit(P,neveN,sh,luce,0.,rollo)*sporco,snow);
   float film=wet*flat_*(1.-smoothstep(.05,.4,snowCover));
   if(film>.02){
     // [pioggia] A film of water, and pools where the pavement has settled and lies level: the street stands in them.
@@ -220,6 +242,8 @@ void main(){
 }`
 // uniforms: those of the houses (real-casa.js), u: those of the whole picture
 export function platzMaterial(uniforms,u){
-  mantoUniforms(u);for(const k of ['mantoColour','mantoDetail','crepe'])uniforms[k]=u[k]
+  mantoUniforms(u);u.snowMap??={value:scanTexture('asphalt_snow').map}
+  for(const k of ['mantoColour','mantoDetail','crepe','snowMap'])uniforms[k]=u[k]
+  uniforms.posti={value:posti};uniforms.fermi={value:fermi}
   return new T.ShaderMaterial({name:'Real drives and pads',vertexShader:vertex,fragmentShader:common+granaGLSL+ageGLSL+'float near_(float r){return 1.-.85*smoothstep(30.,110.,r);}\n'+fragment,uniforms,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4})
 }

@@ -725,7 +725,7 @@ export class Macchia{
     for(const i of this.chunks.keys())if(abs(i-here)>5)this.chunks.delete(i)
     for(const i of this.fusti.keys())if(abs(i-here)>5)this.fusti.delete(i)
     this.lodFor(range)
-    const still=!all&&S.fov===cam.fov&&S.range===range&&S.dens===dens&&abs(e.x-S.x)+abs(e.z-S.z)+abs(e.y-S.y)<1.6&&abs(m[8]-S.a)+abs(m[9]-S.b)+abs(m[10]-S.c)<.03
+    const still=!all&&abs(S.fov-cam.fov)<.005*cam.fov&&S.range===range&&S.dens===dens&&abs(e.x-S.x)+abs(e.z-S.z)+abs(e.y-S.y)<1.6&&abs(m[8]-S.a)+abs(m[9]-S.b)+abs(m[10]-S.c)<.03
     if(still&&fresh<0)return
     if(!still){    S.fov=cam.fov;S.range=range;S.dens=dens;S.x=e.x;S.y=e.y;S.z=e.z;S.a=m[8];S.b=m[9];S.c=m[10]}
     const fl=hypot(m[8],m[10])||1,fx=-m[8]/fl,fz=-m[10]/fl,steep=abs(m[9])>.5

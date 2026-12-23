@@ -28,14 +28,16 @@ const crudo=c=>c<10||c===18||c===19||c===44||c===53 // cladding and roofs: a bui
 // w, n: longer and shorter side in metres; h: height over the ground; c: count of
 // triangles by code; y: how high over the ground it begins.
 export function indovina(w,n,h,c,tris,sign){
-  const of=(...k)=>k.reduce((s,q)=>s+(c.get(q)||0),0)/max(1,tris),stone=of(10,11,12,13,14,15,16,17),metal=of(8,9,41,57),wood=of(0,1,3,4,36,38,53),zucca=of(46),paglia=of(50),fiore=of(56),foglia=of(47,55)
+  const of=(...k)=>k.reduce((s,q)=>s+(c.get(q)||0),0)/max(1,tris),stone=of(10,11,12,13,14,15,16,17),metal=of(8,9,41,57,59),wood=of(0,1,3,4,36,38,53),zucca=of(46),paglia=of(50),fiore=of(56),foglia=of(47,55)
   if(sign)return w<.5&&h<1.45?{tipo:'paletto',what:'plastica',m:3,hold:30}:{tipo:'cartello',what:'ferro',m:9+14*w*h*.5,hold:170+130*w}
   if(zucca>.5)return {tipo:'zucca',what:'zucca',m:clamp(420*.5*w*n*h,1.5,90),hold:0}
   if(paglia>.5)return h>1.05?{tipo:'covone',what:'paglia',m:14,hold:45}:{tipo:'balla',what:'paglia',m:clamp(120*w*n*h,6,240),hold:20}
   if(foglia>.45)return {tipo:'siepe',what:'foglie',m:clamp(26*w*n*h,3,120),hold:0}
   if(fiore>.35)return {tipo:'vaso',what:'fiore',m:clamp(120*w*n*h,2,30),hold:0}
   // told by their make: a hydrant with its flag, a mailbox on its post, a litter bin, a bench
-  if(tris>330&&tris<380&&of(32)===1&&h>1.35&&h<1.65)return {tipo:'idrante',what:'ferro',m:90,hold:1250}
+  const ghisa=of(59);if(ghisa>.5&&w<.55&&(h>.72&&h<.95||h>1.2&&h<1.65&&w<.45))return {tipo:'idrante',what:'ferro',m:90,hold:1250} // (suppellettili.js: enamelled iron, some with a rod for the plough)
+  if(ghisa>.5&&h>1.15&&h<1.5&&w>.45&&w<.75)return {tipo:'cassetta',what:'latta',m:62,hold:900} // the blue one of the post office, bolted down
+  if(ghisa>.4&&h>.85&&h<1.25&&w>.5&&w<1.3)return {tipo:'bidone',what:'latta',m:48,hold:260}
   if(c.get(4)&&c.get(32)&&c.get(37)&&h>.8&&h<1.6&&w<.8)return {tipo:'cassetta',what:'latta',m:15,hold:170}
   if(tris>400&&of(32,41)===1&&h>.85&&h<1.25&&w>.6&&w<.95)return {tipo:'bidone',what:'latta',m:32,hold:110}
   if(c.get(33)&&h<4&&of(33,32,35,34)>.8)return {tipo:'finestra',what:'vetro',m:clamp(22*w*(h-.6),6,45),hold:90}
@@ -44,7 +46,7 @@ export function indovina(w,n,h,c,tris,sign){
   if(h>4.6)return n<.7||w<3?{tipo:h>6.2?'palo':'lampione',what:wood>metal?'legno':'ferro',m:h>6.2?420:110,hold:h>6.2&&wood>.2?Infinity:2600}:{tipo:'casa',what:'legno',m:1e9,hold:Infinity}
   if(h<1.55&&n<.26&&w>1.2&&metal<.4)return {tipo:'recinto',what:'legno',m:clamp(8*w,9,60),hold:clamp(70*w,90,300)}
   if(w<.16&&h>.45&&h<1.7)return {tipo:'paletto',what:wood>.5?'legno':'ferro',m:5,hold:85}
-  if(h>2.7&&w<1.5)return {tipo:'lampione',what:wood>metal?'legno':'ferro',m:70,hold:2100} // (painted iron counts as neither: taken for wood it flew apart in staves)
+  if(h>2.7&&(w<1.5||w<2.3&&n<.9))return {tipo:'lampione',what:wood>metal?'legno':'ferro',m:70,hold:2100} // (painted iron counts as neither: taken for wood it flew apart in staves)
   const v=w*n*h
   if(metal>.4){
     if(w>1.1&&n>.5)return {tipo:'serbatoio',what:'ferro',m:clamp(120*v,40,480),hold:clamp(700*v,200,3600)}

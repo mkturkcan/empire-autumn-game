@@ -1,6 +1,7 @@
 import {clamp,curve,LENGTH} from './route.js'
 import {receiveReaction} from './contact.js'
 import {designFor} from './livery.js'
+import {lineup} from './motor.js'
 
 const {abs,round,sin,cos,min,max,exp,PI}=Math
 const TAU=2*PI
@@ -11,8 +12,8 @@ const whole=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max
 function reaction(h){
   if(!Array.isArray(h)||h.length!==17||!h.every(Number.isFinite))return false
   if(!whole(h[0],1e9)||!whole(h[1],1e9)||Math.hypot(h[2],h[3])>118)return false
-  for(let i=4;i<12;i++)if(abs(h[i])>(i===5||i===9?3.5:1.75))return false
-  return valid(h[12],0,250000)&&abs(h[13])<=110000&&abs(h[14])<=230&&valid(h[15],0,230)&&valid(h[16],0,26000000)
+  for(let i=4;i<12;i++)if(abs(h[i])>(i===5||i===9?5.6:1.75))return false
+  return valid(h[12],0,650000)&&abs(h[13])<=110000&&abs(h[14])<=230&&valid(h[15],0,230)&&valid(h[16],0,26000000)
 }
 // Reaction zero is reserved for a cosmetic rail strike. Older clients
 // ignore it as already acknowledged. It never enters the impulse solver.
@@ -60,7 +61,7 @@ export function readFrame(data){
   try{row=JSON.parse(data)}catch{return null}
   if(!Array.isArray(row)||row.length<26||row.length>27||!row.slice(0,25).every(Number.isFinite))return null
   const [version,stamp,id,tint,a,b,c,d,l,speed,sideVel,yaw,rot,steer,pitch,roll,heave,brake,frontWheel,rearWheel,flags,life,ack,tyres,damage,hits]=row
-  if(!(version===1&&row.length===26||version===2&&row.length===27)||!whole(stamp,9e15)||!whole(id,5)||!whole(tint,7)||!whole(flags,31)||
+  if(!(version===1&&row.length===26||version===2&&row.length===27)||!whole(stamp,9e15)||!whole(id,lineup.length-1)||!whole(tint,7)||!whole(flags,31)||
     !valid(d,0,LENGTH)||abs(l)>6||abs(speed)>140||abs(sideVel)>120||abs(yaw)>3.143||abs(rot)>5||
     abs(steer)>1.4||abs(pitch)>1||abs(roll)>1||abs(heave)>1||!valid(brake,0,1)||
     abs(frontWheel)>3.143||abs(rearWheel)>3.143||!whole(life,1e9)||!whole(ack,1e9)||

@@ -13,6 +13,8 @@ export function orbitCamera(cam,s,carPosition,orbit){
     // The replay (moviola.js): a camera on a post beside the road that turns
     // with the car, wide as it comes by, long while it is far away.
     roadPoint(orbit.post.d,orbit.post.l,orbit.post.y,cam.position)
+    // (a photo finish looks at the line itself: the cars come into the picture and stand)
+    if(orbit.aim){roadPoint(orbit.aim.d,orbit.aim.l,orbit.aim.y,aim);cam.lookAt(aim);cam.fov=clamp(2*atan(tan(orbit.wide/2)/aspect)*180/PI,15,62);return}
     aim.copy(carPosition);aim.y+=.55
     cam.lookAt(aim)
     const far=max(2,cam.position.distanceTo(aim))
@@ -29,7 +31,7 @@ export function orbitCamera(cam,s,carPosition,orbit){
   const available=max(.182,(real?PAVE-.75:orbit.finish?7.2:4.023)+l*Math.sign(cross))
   const length=min(reach,available/max(.001,abs(cross)))
   const lift=orbit.radius*sin(orbit.pitch)
-  const above=sqrt(max(0,3.8*3.8-length*length))
+  const above=sqrt(max(0,(orbit.least??3.8)**2-length*length)) // (least: photo-views.js, for a long car)
   const station=d-length*cos(a),offset=l-length*cross
   const roof=ranges(station,tunnels,14)?4.69:9.25
   let height=.61+max(lift,above)

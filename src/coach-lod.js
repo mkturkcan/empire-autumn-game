@@ -201,7 +201,7 @@ export function beginCoachView(car,camera,eligible,panel){
   if(clone){
     if(panel?.car!==car||panel.damaged!==false||panel.disposed||
        panel.pristine!==data.body||panel.geometry!==owner||panel.material!==material&&panel.original!==material)return
-  }else if(material!==car.material)return
+  }else if(material!==car.material&&!(panel?.car===car&&panel.damaged===false&&!panel.disposed&&panel.material===material))return // (after a repair the car wears the sheet it came with, damage.js)
   if(!shell.visible||material.side!==DoubleSide||material.transparent||material.clippingPlanes||
      !material.depthTest||!material.depthWrite||material.alphaTest>0||material.wireframe||
      !owner.index||owner.drawRange.start||owner.drawRange.count<owner.index.count||

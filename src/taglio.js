@@ -10,15 +10,20 @@
 //     until  a promise to wait for before opening (a car that still loads)
 //     dir    1 forward, -1 back
 //     again  the same race once more: nobody is introduced twice
+//   app.taglio?.foto(f)   two cars at the line at nearly the same moment (cronaca.js): seen once more from behind the line; `cala` takes it away again
+//   app.taglio?.rimette({swap,sign})   the car comes back after a wreck or with R: the running picture itself breaks into three
 //
 // Only transform and opacity move, and they run on the compositor: a long frame
 // of the game does not stop a blade. Any key, click or button ends the motion at
 // once. Without animations (tests, reduced motion) swap() runs straight away.
+import {Vector3} from 'three'
 import {plateURL,roadTitle,sprintTitle,sprintInfo,bothUnits} from './itinerary.js'
 import {cambio} from './staffetta.js'
-import {routeName,sprints,LENGTH,real,timeStr} from './route.js'
+import {routeName,sprints,LENGTH,real,timeStr,roadPoint} from './route.js'
 import {difficultyNames} from './race.js'
 import {medalNames} from './classification.js'
+import {seconds} from './cronaca.js'
+import {manner} from './pilota.js'
 import {lineup,colours} from './motor.js'
 import {drawRelief,prepareRelief,hasRelief} from './mappa.js'
 
@@ -35,7 +40,8 @@ const plans={
   garage:{at:[0,.5,1],from:[-1,1],show:['frame','frame']},
   car:{at:[.4,1],from:[1],show:['frame']},
   cut:{at:[0,.5,1],from:[1,-1],show:['frame','frame']},
-  open:{at:[0,.34,.67,1],from:[-1,1,-1],show:['plate','plate','plate']}
+  open:{at:[0,.34,.67,1],from:[-1,1,-1],show:['plate','plate','plate']},
+  recover:{at:[0,.35,.67,1],tall:[0,.27,.77,1],from:[1,-1,1],show:['frame','frame','frame']}
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 
@@ -47,10 +53,15 @@ export const presented=order=>{
   const me=order.findIndex(o=>o.player),first=order.find(o=>!o.player),next=order[me-1]
   return [first,next&&next!==first?next:order[me+1]??order.findLast(o=>!o.player),order[me]]
 }
+// How each of the five drives, in the order of `manner` (pilota.js): there it is what he does, here it is what is said of him on the grid.
+const ways=['By the book','Last of the late brakers','Lets the car flow','Quick and untidy','Gives nothing away']
+export const wayOf=car=>ways[manner.indexOf(car?.self)]??''
 export class Taglio{
   constructor(app){
     this.app=app
     this.on=false       // blades are on the screen
+    this.kind=null      // which cut it is
+    this.fermo=false    // the drive stands behind them (main.js makes no ticks)
     this.orbit=null     // camera of the running scene while it introduces somebody
     this.hold=0         // the lights do not run below this second while blades are closed
     this.want=null;this.count=0;this.waiting=[]
@@ -73,7 +84,8 @@ export class Taglio{
     title.className='cutTitle';root.append(title)
     document.body.append(root)
     if(real){this.plate=new Image();this.plate.src=plateURL(routeName);this.plate.decode?.().catch(()=>{})}
-    const skip=e=>{if(this.on&&(!e.repeat)&&performance.now()-this.since>120)this.skip()}
+    // (at a photo finish the hands are still on the wheel: the keys of driving do not end it)
+    const skip=e=>{if(this.on&&(!e.repeat)&&performance.now()-this.since>120&&!(this.kind==='foto'&&/^(Key|Arrow|Shift|Control|Space)/.test(e.code||'')))this.skip()}
     addEventListener('keydown',skip,true);addEventListener('pointerdown',skip,true)
   }
   // In a quiet moment of a page: the nodes, and the map that the middle blade of a start will show.
@@ -84,6 +96,7 @@ export class Taglio{
     prepareRelief(routeName,round(round((at[2]-at[1])*innerWidth+LEAN*H)*k),round(H*k))
   }
   skip(){
+    if(this.kind==='recover')return // (the hands are on the wheel, every key would end it)
     this.hurry=true
     for(const m of this.moves)try{m.finish()}catch{}
     for(const w of this.waiting)w.done();this.waiting=[]
@@ -128,7 +141,7 @@ export class Taglio{
   }
   // ---- blades ----
   lay(kind,opts){
-    const p=plans[kind],W=innerWidth,H=innerHeight,over=LEAN*H/2
+    const q=plans[kind],W=innerWidth,H=innerHeight,over=LEAN*H/2,p=q.tall&&H>W?{...q,at:q.tall}:q
     const list=p.show.map((show,i)=>{
       const b=this.blades[i],first=!i&&!p.at[0],last=p.at[i+1]===1
       // The box around the slanted blade; the outer ones reach past the edge.
@@ -140,6 +153,9 @@ export class Taglio{
       // A gold edge along the cut.
       b.rim.hidden=last
       if(!last)b.rim.style.clipPath='polygon('+(w-4)+'px 0,'+w+'px 0,'+(w-2*over).toFixed(1)+'px 100%,'+(w-2*over-4).toFixed(1)+'px 100%)'
+      // (the piece in the middle goes first: the gold stays with its neighbours, on both sides of the gap)
+      // (its own gold is the edge above, where it falls out: hidden until then)
+      if(kind==='recover'){b.rim.hidden=!first&&!last;b.rim.style.clipPath=last?'polygon('+(2*over).toFixed(1)+'px 0,'+(2*over+4).toFixed(1)+'px 0,4px 100%,0 100%)':first?b.rim.style.clipPath:'polygon(0 0,100% 0,100% 5px,0 5px)'}
       b.tag.innerHTML='';b.tag.style.cssText='left:'+(first?W*.034:over+W*.018).toFixed(0)+'px'
       b.shot.hidden=b.chart.hidden=b.pic.hidden=true;b.show=show;b.view=b.shot
       if(show==='plate'){
@@ -184,7 +200,7 @@ export class Taglio{
     if(!this.able||!plans[kind]){const r=swap?.();await (until||r);return}
     this.build()
     const no=++this.no,mine=()=>no===this.no
-    this.on=true;this.hurry=false;this.since=performance.now()
+    this.on=true;this.kind=kind;this.hurry=false;this.since=performance.now()
     let swapped=false
     let meet=false
     const change=()=>{if(!swapped){swapped=true;const g=this.app.game;if(g&&this.on&&kind!=='car'){g.veiled=2;cambio(false,7e3)}const r=swap?.();until??=r?.then?r:null;if(kind==='start'&&this.on){meet=again?false:this.introducible;this.hold=3.05}}} // the lights wait until the blades open. On a first visit all long programs that are ready take over here (staffetta.js), not one by one while the picture opens.
@@ -242,6 +258,55 @@ export class Taglio{
     await p
     if(mine())this.title.querySelector('.loading')?.remove()
   }
+  // The car comes back. The running picture breaks along two cuts, gold runs down them, and behind it the car is set on the road again, whole. The piece in the
+  // middle falls out first (downwards: the wreck in it is gone before the whole car shows, and the road ahead comes first): for a moment a split screen, the wreck on the left and on the right, between them the car that rolls again. Then the outer two give
+  // way to the sides, so that the road grows from the middle outwards. The drive stands from the first cut until the gap opens, then the driver has the wheel.
+  // Nobody can skip it, nine tenths of a second after the key all is free. True when it has run to its end; without animations the change is a plain one.
+  async rimette({swap,sign=''}={}){
+    if(this.on){if(this.kind==='recover')return false;this.end()}
+    if(!this.able){swap?.();return false}
+    const no=++this.no,mine=()=>no===this.no,W=innerWidth,H=innerHeight,go=(x,y)=>'translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0)',along=k=>go(-H*k*LEAN,H*k)
+    this.on=true;this.kind='recover';this.hurry=false;this.since=performance.now()
+    let changed=false
+    const change=()=>{if(!changed){changed=true;swap?.()}}
+    this.finish=change
+    try{
+      this.build();this.root.style.visibility='hidden';this.root.hidden=false
+      // (the pieces stay where they are, the picture inside jumps along the cut and comes closer: nothing shows at the rim of the screen)
+      const list=this.lay('recover',{}),[left,middle,right]=list,jump=[-.021,.024,-.018].map(k=>along(k)+' scale('),ease='cubic-bezier(.55,0,.3,1)'
+      this.app.invalidate?.()
+      await this.freeze(list,450);if(!mine())return false
+      if(list.some(b=>b.shot.hidden)){change();return false} // (no picture came: a plain change)
+      for(const b of list)b.node.style.transform='none'
+      left.tag.innerHTML=sign
+      document.body.classList.add('rimette')
+      this.fermo=true;this.root.style.visibility=''
+      left.clock=left.rim.animate([{transform:along(-1)},{transform:'none',offset:.12},{transform:'none'}],{duration:1000,easing:'linear',fill:'backwards'})
+      right.rim.animate([{transform:along(1)},{transform:'none'}],{duration:115,delay:30,easing:'cubic-bezier(.4,0,.3,1)',fill:'backwards'})
+      const crack=Promise.all(list.map((b,i)=>{
+        b.drift=b.shot.animate([{transform:jump[i]+'1)'},{transform:jump[i]+'1.12)'}],{duration:1500,delay:150,fill:'forwards'})
+        return this.move(b.shot,[{transform:along(0)+' scale(1)'},{transform:jump[i]+'1.06)'}],110,40,'cubic-bezier(.2,1.5,.4,1)')
+      }))
+      if(sign)this.move(left.tag,[{opacity:0,transform:'translate3d(-3vw,0,0)'},{opacity:1,transform:'none'}],150,50)
+      // (the first cut is on the screen before the repair begins)
+      await wait(0);if(!mine())return false
+      change()
+      // Two pictures of the new scene behind the closed pieces: the first one is the dear one.
+      await Promise.all([crack,this.frames(2,500)]);if(!mine())return false
+      this.fermo=false
+      // The split screen stands as long as the time allows (the clock of the animations: a film in slow motion shows the same).
+      const stand=max(230,545-(+left.clock.currentTime||0))
+      // (what is over grows dim, so that the eye goes to what goes on)
+      for(const b of [left,right])this.move(b.shot,[{opacity:1},{opacity:.55}],240)
+      middle.rim.hidden=false
+      this.move(middle.node,[{transform:'none'},{transform:along(1.02)}],230,0,'cubic-bezier(.45,.02,.8,.62)').then(()=>{if(mine())middle.node.hidden=true})
+      await Promise.all([
+        this.move(left.node,[{transform:'none'},{transform:go(-left.x1*W-8,0)}],250,stand,ease),
+        this.move(right.node,[{transform:'none'},{transform:go((1-right.x0)*W+8,0)}],250,stand+40,ease)
+      ])
+      return mine()
+    }finally{change();if(mine())this.end()}
+  }
   // The last frame breaks along the cuts, stands for a moment and lets go.
   async shatter(list){
     const y=[-.028,.034,-.024]
@@ -254,15 +319,15 @@ export class Taglio{
   }
   end(){
     this.finish?.();this.finish=null
-    this.no++;this.on=false;this.hold=0;this.hurry=false;if(this.app.game)this.app.game.veiled=0
+    this.no++;this.on=false;this.kind=null;this.fermo=false;this.hold=0;this.hurry=false;if(this.app.game)this.app.game.veiled=0
     if(this.orbit){this.orbit=null;if(this.app.game)this.app.game.force=true}
-    document.body.classList.remove('staged')
+    document.body.classList.remove('staged','rimette')
     if(!this.root)return
     this.root.hidden=true
     for(const m of this.moves)try{m.cancel()}catch{}
     this.moves.clear()
     for(const w of this.waiting)w.done();this.waiting=[]
-    for(const b of this.blades){for(const n of [b.node,b.face,b.shot,b.chart,b.pic,b.tag])n.getAnimations?.().forEach(a=>a.cancel());b.tag.innerHTML=''}
+    for(const b of this.blades){for(const n of [b.node,b.face,b.shot,b.chart,b.pic,b.tag,b.rim])n.getAnimations?.().forEach(a=>a.cancel());b.tag.innerHTML=''}
     this.title.hidden=true
   }
   // ---- who else is on the grid ----
@@ -281,7 +346,7 @@ export class Taglio{
       this.orbit=introduction(i,car,car?car.l:s.l,mid)
       app.game.force=true;app.game.veiled=2
       const place=order.indexOf(who)+1,paint=car?who.paint??colours[who.tint]?.[1]:app.officina?.orders[s.carId].paint??colours[app.prefs.paints[s.carId]]?.[1]
-      b.tag.innerHTML='<b>'+place+'</b><span>'+who.name+'<small>'+lineup[who.carId].name+'</small></span>'
+      b.tag.innerHTML='<b>'+place+'</b><span>'+who.name+'<small>'+lineup[who.carId].name+'</small>'+(wayOf(car)?'<em>'+wayOf(car)+'</em>':'')+'</span>'
       b.tag.style.setProperty('--paint',paint||'#fff')
       await this.frames(3,2000);if(!this.on)return
       app.audio?.cue?.('tap')
@@ -298,6 +363,42 @@ export class Taglio{
     this.orbit=null;app.game.force=true;app.game.veiled=2
     await this.frames(3,2000)
     document.body.classList.remove('staged')
+  }
+  // ---- photo finish ----
+  // The last moment before the line once more, slower and slower (moviola.js); it stands as the player crosses it. Then who is who, and what lies between them
+  // in hundredths. Enter, Esc or a click goes on. The picture stays until the results have copied it (cala).
+  async foto(f){
+    const {moviola:film,game:g}=this.app
+    if(this.on||!this.able||!film?.ready||!g?.camera)return
+    this.build()
+    const no=++this.no,going=()=>no===this.no&&!this.hurry,since=performance.now()
+    this.on=true;this.kind='foto';this.hurry=false;this.since=since
+    document.body.classList.add('staged')
+    const box=this.board??=document.body.appendChild(Object.assign(document.createElement('div'),{id:'arrivo',hidden:true}))
+    box.setAttribute('aria-hidden','true')
+    film.arrive(f.row.car)
+    while(going()&&!film.stands&&performance.now()-since<5e3)await this.frames(1,300)
+    if(going()){
+      await this.frames(2)
+      const s=film.state,other=film.cast[film.close?.n],at=new Vector3(),you=f.place,his=f.won?you+1:you-1
+      const who=(q,n,name)=>{
+        roadPoint(q.d,q.l,1.62,at).project(g.camera)
+        const x=(at.x*.5+.5)*innerWidth,y=(.5-at.y*.5)*innerHeight
+        return at.z<1&&x>0&&x<innerWidth&&y>0?'<div class="who'+(q===s?' you':'')+'" style="translate:'+x.toFixed(0)+'px '+y.toFixed(0)+'px"><b>'+n+'</b><span>'+name+'</span></div>':''
+      }
+      box.innerHTML=(other?who(other,his,f.name):'')+who(s,you,'You')+'<div class="gap'+(f.won?' good':'')+'"><small>Photo finish</small><b>'+seconds(f.margin)+'</b><span>'+(f.won?'ahead of ':'behind ')+f.name+'</span></div>'
+      box.hidden=false
+      for(const [i,el] of [...box.children].entries())this.move(el,[{opacity:0,transform:'translate3d(0,14px,0)'},{opacity:1,transform:'none'}],240,i*70)
+      this.app.audio?.cue?.('split')
+      for(const t=performance.now();going()&&performance.now()-t<1350;)await this.frames(1,200)
+    }
+    if(no===this.no){this.no++;this.on=false;this.kind=null;this.hurry=false}
+  }
+  // The photo finish gives way to the page of results.
+  cala(){
+    if(this.board)this.board.hidden=true
+    document.body.classList.remove('staged')
+    if(this.app.moviola?.close)this.app.moviola.stop()
   }
   finishTitle(){
     const s=this.app.state,p=s.competing?s.race.place:0,got=this.app.result?.medal

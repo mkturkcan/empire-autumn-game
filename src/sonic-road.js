@@ -39,7 +39,7 @@ export class RoadNoise{
     const dt=this.dt,w=this.sine
     let speed=x[3],skid=x[4],wet=x[5],scrape=x[6],kerb=x[7],side=x[8]
     // Behind another car the wind falls quiet and its wake thumps.
-    const wake=x[112],broad=1+.75*x[113]
+    const lee=1-.38*Math.max(0,x[112]),wake=Math.abs(x[112]),broad=1+.75*x[113]
     let wear=x[11],abs=x[12],cab=x[14],deck=x[15],road=x[16],flame=x[17]
     let trees=x[18],spray=x[20],bias=x[30],lean=x[31],travel=x[32]
     let tcs=x[33],nose=x[34],basinL=x[35],basinR=x[36]
@@ -148,7 +148,7 @@ export class RoadNoise{
       // buffeting pressure as the active brake extends at high speed.
       const wind=.027+.059*trees
       const breeze=wind*(1+.31*w[(this.time*.237*4096)&4095]+.197*w[(this.time*.463*4096)&4095])
-      const air=speed*(.357+.342*speed+.194*deck+.179*nose+.081*wing+.223*spoiler-.121*under)+breeze
+      const air=speed*(.357+.342*speed+.194*deck+.179*nose+.081*wing+.223*spoiler-.121*under)*lee+breeze
       const edges=speed*(.031+speed*(.041+.029*nose+.017*wing+.056*spoiler))*(1-.62*wake)
       const thump=1+wake*(1.15*w[(this.time*6.3*4096)&4095]+.7*w[(this.time*9.7*4096)&4095]-.1)
       l+=air*this.windL*thump+edges*(dryL+.35*mistL)*(1+1.61*this.tremor)

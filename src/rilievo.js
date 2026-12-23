@@ -13,7 +13,7 @@
 // scenery worker.
 import {real,routeName,CHUNK,PAVE,apron,pullOffs,ranges,blend,towns,bridges,forests,landCover,alpine,otherRoad,smooth,noise,clamp,groundPoint,roadPoint,sidePoint,realHeight,farHeight,cutWall,heading} from './route.js'
 import {cuts} from './verge-ground.js'
-import {skin,crest,footAt,stoneFrom} from './parete.js'
+import {skin,crest,footAt,stoneFrom,tagliata} from './parete.js'
 import {sink} from './balze.js'
 import {inWater} from './guado.js'
 import {greto,onRiver} from './greto.js'
@@ -243,7 +243,7 @@ export class Rilievo{
     // as steep as a natural bank.
     lawn=(1-lawn*(1-smooth(.2,.34,t)))*fill
     const kn=noise(x*.105+21,z*.105)+.35*noise(x*.32,z*.32+40),k0=geo.knob[0]-.22*alp,k1=geo.knob[1]-.22*alp
-    const kb=smooth(k0,k1,kn)*smooth(.08,.26,t+.25*alp)*(1-cliff)*lawn
+    const kb=smooth(k0,k1,kn)*smooth(.08,.26,t+.25*alp)*(1-cliff)*lawn*(tagliata(s)?smooth(13,19,lat):1) // (a bank that was blasted has none left: smooth as dunes they stood beside the broken rock)
     if(kb>0){
       // Bare rock only where the slope sheds what falls on it. On gentle ground the ice left
       // the same humps, but under moss and leaves: half painted there, they were grey and

@@ -91,7 +91,7 @@ export function curve(p0,p1,out,R,crook,segs){
 }
 export function builder(){
   const pos=[],nor=[],uv=[],info=[],idx=[],lato=[],asse=[],vento=[]
-  return {pos,info,idx,
+  return {pos,info,idx,lato,
     // sprays also carry their offset from the socket and their face (turned)
     // w (attribute vento, for the wind): metres along the wood from the trunk (a side
     // branch and its twigs: where they leave the limb) | metres along the side branch
@@ -118,8 +118,16 @@ export function builder(){
 // in fogliame.js): every tree stands at its own depth in its own slope.
 export function tube(out,b,sides,code,k,light,shade,step=1){
   const n=b.pts.length,ids=[]
-  for(let i=0;i<n;i+=step)ids.push(i)
+  if(b.forca)ids.push(0) // (it grows out of another limb: the ring at the fork stays)
+  for(let i=b.forca?1:0;i<n;i+=step)ids.push(i)
   if(ids.at(-1)!==n-1){if(ids.length>2&&n-1-ids.at(-1)<step*.5)ids[ids.length-1]=n-1;else ids.push(n-1)}
+  if(b.piede)ids.splice(1,1,1,2,3) // (at the foot every ring: there the stem widens, vegetation.js)
+  // (of the rings that a middle mesh leaves out one comes back where the limb runs off the straight line by more than this share of its thickness)
+  if(b.tondo)for(let q=ids.length-1;q;q--){
+    const i=ids[q-1],j=ids[q],u=sub(b.pts[j],b.pts[i]);let best=-1,far=b.tondo
+    for(let h=i+1;h<j;h++){const v=sub(b.pts[h],b.pts[i]),e=len(sub(v,u.map(x=>x*clamp(dot(u,v)/max(1e-9,dot(u,u))))))/b.rad[h];if(e>far){far=e;best=h}}
+    if(best>0)ids.splice(q,0,best)
+  }
   // (b.on: where another tube ended, the bark runs on over the joint)
   let nm=b.on?.nm??null,arc=b.on?.arc??0
   const nU=max(1,round(2*PI*b.rad[0]/.8)),ring=sides+1,start=out.pos.length/3
@@ -127,17 +135,34 @@ export function tube(out,b,sides,code,k,light,shade,step=1){
     const a=b.pts[max(0,j-1)],c=b.pts[min(n-1,j+1)],d=norm(sub(c,a)),p=b.pts[j],r=b.rad[j]
     nm=nm?norm(sub(nm,d.map(x=>x*dot(nm,d)))):norm(cross(d,abs(d[1])<.9?UP:[1,0,0]))
     const bi=cross(d,nm)
-    if(q){const o=ids[q-1];arc+=len(sub(p,b.pts[o]))*nU/(2*PI*max(.008,(r+b.rad[o])*.5))}
+    // (the bole of the middle mesh counts the rings it leaves out as well: its bark is that of the near one, point for point)
+    if(q)for(let h=b.piede?ids[q-1]+1:j;h<=j;h++){const o=b.piede?h-1:ids[q-1];arc+=len(sub(b.pts[h],b.pts[o]))*nU/(2*PI*max(.008,(b.rad[h]+b.rad[o])*.5))}
     const y=p[1],base=b.order===0,knots=base?(b.knots??[]).filter(o=>abs(o[0]-y)<.7):[]
-    const L=light?light(p):{a:.6},ao=b.root?.8:base&&y<1?.78+.22*smooth(-.3,1,y):clamp(.3+1.25*L.a,.3,1)
+    // (b.nodo: how far a point is from the wood this limb grows on, in its radii. At the joint a limb has a collar, and it is dark there: without both it was a pipe
+    // set on a pipe)
+    const L=light?light(p):{a:.6},via=b.nodo?.(p)??9,ao=(b.root?.8:base&&y<1?.78+.22*smooth(-.3,1,y):clamp(.3+1.25*L.a,.3,1))*mix(.5,1,smooth(.9,2.6,via)),collo=1+.32*smooth(2.1,1,via)
     for(let s=0;s<=sides;s++){
-      const t=s/sides*2*PI,dir=add(nm.map(x=>x*cos(t)),bi,sin(t));let rr=r
-      if(base&&sides>5){const az=atan2(dir[2],dir[0]);rr*=1+.05*sin(az*2+y*.35+k.row)+.035*sin(az*3-y*.6+k.row*2.3)+.02*sin(az*5+y*1.7);for(const o of knots)rr+=o[2]*.55*exp(-(((y-o[0]+.06)/.24)**2))*max(0,cos(az-o[1]))**3}
+      const t=s/sides*2*PI,dir=add(nm.map(x=>x*cos(t)),bi,sin(t));let rr=r*collo,buio=1
+      if(base&&sides>5){const az=atan2(dir[2],dir[0]);rr*=1+.05*sin(az*2+y*.35+k.row)+.035*sin(az*3-y*.6+k.row*2.3)+.02*sin(az*5+y*1.7);for(const o of knots){rr+=o[2]*.55*exp(-(((y-o[0]+.06)/.24)**2))*max(0,cos(az-o[1]))**3;buio*=1-min(.42,2.6*o[2])*exp(-(((y-o[0]+.1)/(.16+1.3*o[2]))**2))*max(0,cos(az-o[1]))**4}}
       const at=add(p,dir,rr),skin=b.skin?.(at)
-      out.v(at,skin?norm(lerp(dir,skin[0],skin[1])):dir,s/sides*(base?1:nU),arc,[code,ao,shade,base?0:b.flex[j]],null,[rr,0,0],b.vento?.[j]) // (its radius: FILI, vegetation.js)
+      out.v(at,skin?norm(lerp(dir,skin[0],skin[1])):dir,s/sides*(base?1:nU),arc,[code,ao*buio,shade,base?0:b.flex[j]],null,[rr,b.rad[0],0],b.vento?.[j]) // (its radius and that of the limb at its foot: FILI, vegetation.js)
     }
   })
   for(let i=1;i<ids.length;i++)for(let s=0;s<sides;s++){const a=start+(i-1)*ring+s,c=start+i*ring+s;out.idx.push(a,c,a+1,a+1,c,c+1)}
+  // (The near bole becomes the middle one on its way there. Every corner knows how far it has to that surface: every second one, and every second ring above the
+  // foot, lies on the line between its neighbours, on the two triangles as they are cut below. vegetation.js)
+  if(b.verso)for(let i=0;i<n;i++)for(let s=0;s<=sides;s++){
+    const up=i>3&&i&1&&i<n-1,by=s&1;if(!up&&!by)continue
+    const P=(i,s)=>{const k=(start+i*ring+s)*3;return [out.pos[k],out.pos[k+1],out.pos[k+2]]},half=(a,b)=>lerp(a,b,.5),me=P(i,s)
+    let to
+    if(!up)to=half(P(i,s-1),P(i,s+1))
+    else{
+      const y0=b.pts[i-1][1],t=clamp((b.pts[i][1]-y0)/max(1e-4,b.pts[i+1][1]-y0))
+      if(!by)to=lerp(P(i-1,s),P(i+1,s),t)
+      else{const a=P(i-1,s-1),e=P(i-1,s+1),c=P(i+1,s-1),f=P(i+1,s+1);to=t<=.5?add(add(a,sub(e,a),.5),sub(c,a),t):add(add(f,sub(c,f),.5),sub(e,f),1-t)}
+    }
+    const k=(start+i*ring+s)*3;for(let c=0;c<3;c++)out.lato[k+c]=to[c]-me[c]
+  }
   ;(out.canne??=[]).push([start,sides,ids.length,b.rad[0]])
   return {nm,arc}
 }
@@ -163,6 +188,49 @@ export function lontana(b,fine){
     i+=rows*6
   }
   return out
+}
+// The near leaf tree as it is sent from nine metres on: the same corners, half of the triangles. Rings that lie on the line between their neighbours are left out
+// (within tol metres). A twig with three sides does without the one that looks up: its outline is that of the three corners, and nobody stands above it. A spray
+// is two triangles without its fold, which the vertex program has opened by then (cambio.js PIEGA). out.foglie: the leaves alone, of the boughs that go last.
+export function snella(b,tol,last){
+  const I=b.idx,P=b.pos,wood=new Set(),out=[],foglie=[]
+  for(const [st,sides,n] of b.canne??[]){
+    const ring=sides+1,keep=[0,n-1],C=[];for(let i=0;i<n;i++){const c=[0,0,0];for(let s=0;s<sides;s++)for(let k=0;k<3;k++)c[k]+=P[(st+i*ring+s)*3+k]/sides;C.push(c)}
+    for(let i=0;i<n*ring;i++)wood.add(st+i)
+    const cut=(i,j)=>{
+      if(j-i<2)return
+      const u=sub(C[j],C[i]),l=max(1e-9,dot(u,u));let far=0,at=-1
+      for(let h=i+1;h<j;h++){const v=sub(C[h],C[i]),e=len(sub(v,u.map(x=>x*clamp(dot(u,v)/l))));if(e>far){far=e;at=h}}
+      if(far>tol){keep.push(at);cut(i,at);cut(at,j)}
+    }
+    if(sides>9)for(let i=1;i<n-1;i++)keep.push(i);else cut(0,n-1)
+    keep.sort((x,y)=>x-y)
+    let top=-1;if(sides===3){let h=-1e9;for(let s=0;s<3;s++){let y=0;for(let i=0;i<n;i++)y+=P[(st+i*ring+s)*3+1]+P[(st+i*ring+s+1)*3+1]-2*C[i][1];if(y>h){h=y;top=s}}}
+    for(let q=1;q<keep.length;q++)for(let s=0;s<sides;s++)if(s!==top){const a=st+keep[q-1]*ring+s,c=st+keep[q]*ring+s;out.push(a,c,a+1,a+1,c,c+1)}
+  }
+  for(let i=0;i<I.length;){
+    const a=I[i];if(wood.has(a)){i+=3;continue}
+    const folded=I[i+6]===a+1,two=folded?[a,a+2,a+3,a+3,a+2,a+5]:[a,a+1,a+2,a+2,a+1,a+3];i+=folded?12:6
+    out.push(...two);if((b.info[a*4+2]-.9)*5>=last)foglie.push(...two)
+  }
+  out.foglie=foglie
+  return out
+}
+// A spruce that lies as a mat, seen from afar: every second bough of the middle mesh as one piece, by so much wider, and no wood. g: that mesh. A geometry of its
+// own (the widths are other ones), with the same attributes.
+export function stuoia(g,wider){
+  const I=g.index.array,A=g.attributes,at=[],idx=[]
+  for(let i=0;i<I.length;){
+    const a=I[i],x=A.info.getX(a),strip=x>1.79&&x<1.83&&I[i+3]===a+2;let rows=1
+    if(!strip){i+=3;continue}
+    while(I[i+rows*6]===a+rows*2&&I[i+rows*6+5]===a+rows*2+3)rows++
+    if(!(Math.floor(A.vento.getZ(a)+.0001)&1)){const s=at.length;at.push(a,a+1,a+rows*2,a+rows*2+1);idx.push(s,s+1,s+2,s+2,s+1,s+3)}
+    i+=rows*6
+  }
+  const o=new T.BufferGeometry()
+  for(const k in A){const n=A[k].itemSize,l=new Float32Array(at.length*n);at.forEach((v,i)=>{for(let c=0;c<n;c++)l[i*n+c]=A[k].getComponent(v,c)*(k==='asse'?wider:1)});o.setAttribute(k,new T.BufferAttribute(l,n))}
+  o.setIndex(new T.BufferAttribute(new Uint16Array(idx),1));o.boundingBox=g.boundingBox;o.boundingSphere=g.boundingSphere
+  return o
 }
 // ---------------------------------------------------------------- foliage
 // cell (row,col) of the 8 x 5 atlas; [u0,v0,du,dv] of the part used.

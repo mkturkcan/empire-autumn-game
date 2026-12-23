@@ -13,6 +13,9 @@
 //    points, so one draw call holds all trees of the forest.
 const {sin,cos,PI,hypot,max,min,abs,floor,exp,sqrt,log,atan2,round,pow}=Math,TAU=2*PI
 const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x,mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
+// How far under its ridge a root is at a half widths beside it: a tube (e: its upright half axis), or, near the
+// trunk (g 1), a bell that runs out softly into the soil.
+const fianco=(a,b,up,e,g)=>{const t=e*(a<.96?1-sqrt(1-a*a):.72+(a-.96)*3.43);if(g<=0)return t;const w=(up+.34*b)*(1-exp(-1.15*a*a))+max(0,a-1.5)*.5*b;return g>=1?w:t+(w-t)*g}
 function random(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
 // n main roots; wide: half width at the trunk; long; rise: height of the ridge
@@ -22,13 +25,13 @@ function random(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul
 // a tube), via: the same a step or two farther, where only its back shows; web: how softly neighbours grow together; fine:
 // thin ones per main root.
 export const ABITI=[
-  {id:'oak',n:[4,6],wide:.31,long:[4.2,7.2],rise:.6,f:.48,lam:.9,forks:1,snake:.16,out:.52,via:.33,web:.27,fine:1.1},
-  {id:'beech',n:[4,6],wide:.29,long:[3.2,6],rise:.46,f:.56,lam:.8,forks:.8,snake:.16,out:.4,via:.24,web:.3,fine:.7},
-  {id:'maple',n:[5,7],wide:.3,long:[4.8,8.6],rise:.62,f:.52,lam:.9,forks:1.5,snake:.22,out:.56,via:.34,web:.27,fine:1.7},
-  {id:'birch',n:[4,7],wide:.27,long:[5.2,10],rise:.58,f:.42,lam:.8,forks:1.3,snake:.28,out:.7,via:.45,web:.2,fine:1.8},
-  {id:'hemlock',n:[6,9],wide:.25,long:[5,9],rise:.54,f:.44,lam:.75,forks:1.5,snake:.32,out:.66,via:.43,web:.2,fine:2},
-  {id:'pine',n:[4,6],wide:.29,long:[3.6,6.8],rise:.54,f:.44,lam:.85,forks:.9,snake:.18,out:.5,via:.32,web:.24,fine:1},
-  {id:'spruce',n:[7,10],wide:.23,long:[4.6,8.8],rise:.5,f:.44,lam:.65,forks:1.4,snake:.3,out:.64,via:.42,web:.19,fine:2}
+  {id:'oak',n:[4,6],wide:.42,long:[3.6,6.4],rise:1.05,f:.3,lam:.8,forks:.8,snake:.16,out:.42,via:.16,web:.3,fine:.6,dive:.6},
+  {id:'beech',n:[5,7],wide:.4,long:[3,5.4],rise:.92,f:.36,lam:.9,forks:.6,snake:.16,out:.36,via:.12,web:.36,fine:.4,dive:.7},
+  {id:'maple',n:[4,7],wide:.41,long:[4,7.4],rise:1.12,f:.3,lam:.8,forks:1.1,snake:.2,out:.46,via:.2,web:.3,fine:.8,dive:.5},
+  {id:'birch',n:[4,6],wide:.34,long:[4.4,8.4],rise:.86,f:.3,lam:.75,forks:1,snake:.26,out:.52,via:.28,web:.24,fine:1,dive:.45},
+  {id:'hemlock',n:[5,8],wide:.33,long:[4.6,8.4],rise:.86,f:.32,lam:.7,forks:1.2,snake:.28,out:.54,via:.3,web:.24,fine:1.2,dive:.4},
+  {id:'pine',n:[4,6],wide:.38,long:[3.2,5.8],rise:.84,f:.34,lam:.85,forks:.7,snake:.18,out:.4,via:.15,web:.3,fine:.5,dive:.65},
+  {id:'spruce',n:[6,9],wide:.29,long:[4.2,8],rise:.76,f:.32,lam:.62,forks:1.1,snake:.28,out:.52,via:.28,web:.22,fine:1.2,dive:.4}
 ]
 export const VARIANTI=3
 // Height of the sleeve over the ground, in trunk radii: above it the bare pole goes on.
@@ -40,7 +43,7 @@ const DS=.16
 // every point. Laid along the centreline as numbers it made a shelf there.)
 const cresta=(A,r1)=>r1>6?0:A*log(1+2.3/(max(0,r1)+.004))*exp(-max(0,r1)/1.5)
 // One root: a centreline with half width b, ridge height top and vertical half axis e.
-function radice(R,h,{x,z,az,b0,L,trunk,parent,at=0,rank=0,drift=0}){
+function radice(R,h,{x,z,az,b0,L,trunk,parent,at=0,rank=0,drift=0,dive=99}){
   const k1=.55+.45*R(),k2=1.6+1.1*R(),p1=R()*TAU,p2=R()*TAU,w1=R()*TAU,w2=R()*TAU,kink=[[0,0]],n=max(5,round(L/DS)),q={x:[],z:[],b:[],top:[],low:[],s:[],az:[],rank,trunk,az0:az,L,b0,A:trunk?h.rise*.72*(b0/h.wide)**.7:0,kids:[]}
   // Where it goes under and where it comes up again.
   const under=[]
@@ -57,7 +60,7 @@ function radice(R,h,{x,z,az,b0,L,trunk,parent,at=0,rank=0,drift=0}){
     const b=trunk?(b0*(.56+.44*exp(-max(0,s-1)/1.15)))*mix(1,taper,smooth(1,2.6,s))+.028:b0*(.32+.68*taper)*smooth(1.02,.8,t)+.012
     const wave=.5*sin(.83*s+w1)+.32*sin(2.1*s+w2)
     // (it goes under slowly, a hand's breadth on a metre, and thins on the way: no end is ever seen)
-    const from=min(2.8,L*.45),tail=clamp((s-L+from)/from);let sink=tail**1.4*(1.15*b+.09)
+    const from=min(2.8,L*.45),tail=clamp((s-L+from)/from);let sink=max(tail**1.4*(1.15*b+.09),smooth(dive-1.3,dive+.5,s)*(1.2*b+.12))
     for(const [u,v] of under)sink=max(sink,smooth(u-1.5-3*b,u,s)*(1-smooth(v,v+1.4+3*b,s))*(1.1*b+.07))
     let low=mix(h.out,h.via,trunk?smooth(1.3,3.4,s):smooth(0,1.6,s))*b*(1+.5*wave)-sink
     if(parent){const j=min(parent.s.length-1,round(at)),k=smooth(0,1.5*parent.b[j]+.25+1.6*max(0,parent.top[j]-parent.low[j]),s);low=mix(parent.top[j]-.25*parent.b[j],low,k)}
@@ -74,8 +77,8 @@ export function cresce(kind,seed){
   for(let i=0;i<n;i++){
     // One or two strong ones, the others weaker, none like its neighbour; many a toe is under the leaves after a step.
     az+=gap[i]/all*TAU
-    const g=i===big?1.12+.2*R():i===(big+floor(n*.4+.5))%n?.88+.2*R():.4+.52*R(),L=mix(h.long[0],h.long[1],R())*(.36+.64*g)
-    roots.push(radice(R,h,{x:.3*cos(az),z:.3*sin(az),az,b0:h.wide*g,L:L+1,trunk:true,drift:(R()-.5)*.8}))
+    const g=i===big?1.15+.25*R():i===(big+floor(n*.4+.5))%n?.9+.2*R():.42+.45*R(),L=mix(h.long[0],h.long[1],R())*(.36+.64*g)
+    roots.push(radice(R,h,{x:.3*cos(az),z:.3*sin(az),az,b0:h.wide*g,L:L+1,trunk:true,drift:(R()-.5)*.8,dive:R()<h.dive?1.7+1.5*g*(.6+.8*R()):99}))
   }
   const branch=(p,rank,most)=>{
     const from=p.trunk?2.1:.8,room=p.L-from-(rank===1?2.4:1.6)
@@ -150,7 +153,7 @@ export class Campo{
         const b=mix(r.b[i-1],r.b[i],t),s=mix(r.s[i-1],r.s[i],t),up=r.trunk?cresta(r.A,mix(rho,s,smooth(1.3,2.4,rho))-1):0,top=mix(r.low[i-1],r.low[i],t)+up,e=b+.86*up,d=sqrt(e2)*(ex*dz-ez*dx<0?-1:1),u=d/b,a=abs(u)
         // Not a lathe's work: ribs along it, knots, a flat side here and there.
         const ph=kk*1.7,rib=.055*sin(u*4.2+s*1.3+ph)*(1-min(1,a))+.05*sin(s*2.7+ph*2.3)*cos(u*1.6)+.035*sin(s*6.1+u*2.2+ph)
-        hh=top-e*(a<.96?1-sqrt(1-a*a):.72+(a-.96)*3.43)+b*rib*2*(a<1?1:max(0,2-a))
+        hh=top-fianco(a,b,max(0,top),e,r.trunk?1-smooth(1.9,3.1,rho):0)+b*rib*2*(a<1?1:max(0,2-a))
         dd=d;aa=mix(r.arc[i-1],r.arc[i],t);ss=s
         // How far round the wood from its ridge: down the flank as well as sideways,
         // measured across the way the ridge runs (upright on the trunk, level outside).
@@ -170,7 +173,7 @@ export class Campo{
       if(e2>=d2)continue
       d2=e2
       const b=mix(r.b[i-1],r.b[i],t),s=mix(r.s[i-1],r.s[i],t),up=cresta(r.A,mix(rho,s,smooth(1.3,2.4,rho))-1),a=sqrt(e2)/b
-      hh=mix(r.low[i-1],r.low[i],t)+up-(b+.86*up)*(a<.96?1-sqrt(1-a*a):.72+(a-.96)*3.43)
+      const top=mix(r.low[i-1],r.low[i],t)+up;hh=top-fianco(a,b,max(0,top),b+.86*up,1-smooth(1.9,3.1,rho))
     }
     return hh
   }
@@ -388,10 +391,10 @@ export function ombra(tree,n,r){
 }
 // What radici.js needs of variant v: the points of both meshes, three texels
 // each in rows of 1024, and the shade map.
-export const VICINO={A:72,B:18,M:560,P:9},LONTANO={A:36,B:10,M:130,P:5,fine:false},OMBRA=96,ESTESA=8,LARGA=1024
+export const VICINO={A:72,B:18,M:560,P:9},MEZZO={A:48,B:13,M:230,P:5},LONTANO={A:36,B:10,M:130,P:5,fine:false},OMBRA=96,ESTESA=8,LARGA=1024
 export const TOTALE=ABITI.length*VARIANTI,punti=s=>(s.A+1)*s.B+s.M*s.P,righe=s=>Math.ceil(3*punti(s)/LARGA)
-export function forgia(v){
+export function forgia(v,vicino=VICINO){
   const tree=cresce(floor(v/VARIANTI),v%VARIANTI)
   const pack=s=>{const {a,b,c,n}=maglia(tree,s),t=new Float32Array(4*LARGA*righe(s));for(let i=0;i<n;i++)for(let k=0;k<4;k++){t[12*i+k]=a[4*i+k];t[12*i+4+k]=b[4*i+k];t[12*i+8+k]=c[4*i+k]}return t}
-  return {near:pack(VICINO),far:pack(LONTANO),shade:ombra(tree,OMBRA,ESTESA)}
+  return {near:pack(vicino),far:pack(LONTANO),shade:ombra(tree,OMBRA,ESTESA)}
 }

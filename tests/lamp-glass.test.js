@@ -5,6 +5,7 @@ import * as T from 'three'
 import {loadLampGlass} from '../src/lamp-glass.js'
 import {Motor,vehicleData} from '../src/motor.js'
 import {PanelDamage} from '../src/damage.js'
+import {sameArray} from './uguale.mjs'
 
 const original=globalThis.fetch,models=[]
 const uniforms={eyePos:{value:new T.Vector3()},beads:{value:null},probe:{value:null}}
@@ -152,7 +153,7 @@ test('Unmodified glass disappears on a panel strike and returns only on repair',
   assert.equal(root.visible,true)
   damage.dispose()
   assert.equal(original,car.shell.geometry)
-  assert.deepEqual(original.index.array,idx)
+  sameArray(original.index.array,idx)
   car.material.dispose()
   optics.dispose()
 })

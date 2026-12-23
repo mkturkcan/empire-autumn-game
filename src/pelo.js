@@ -249,14 +249,14 @@ vec4 acquaSpecchio(vec3 P,vec3 v,vec2 slope,float var,float grain){
   vec3 n0=normalize(vec3(w.x*lean+c.x*tc,1.,w.y*lean+c.y*tc)),R=reflect(-v,n0);
   R.y=abs(R.y)+.0004;
   float f=.02+.98*pow(1.-clamp(dot(v,n0),.004,1.),5.*exp(-2.69*sig))/(1.+22.7*pow(sig,1.5));
-  float flat_=inversesqrt(max(1.e-6,dot(R.xz,R.xz))),s=0.,X_=0.,near=0.,far_=0.,F=0.;
+  float flat_=inversesqrt(max(1.e-6,dot(R.xz,R.xz))),s=0.,X_=0.,near=0.,far_=0.,F=0.,was=0.;
   vec2 o=R.xz*flat_,X=P.xz-acquaGiro.xz,q=o;
   X_=length(X);
   // Between two of the 128 bearings the shore may jump from a headland to the far side of the lake. Halfway lies nothing: taken as a mean, two pale bows
-  // stood in the calm water. So there each look takes the one or the other, and the two pictures dissolve into each other.
+  // stood in the calm water.
   vec4 ring,next;
   for(int i=0;i<2;i++){
-    float u=(atan(q.x+1.e-5,-q.y)*itau+.5)*128.-.5,j=floor(u),was=s-length(X+o*s);
+    float u=(atan(q.x+1.e-5,-q.y)*itau+.5)*128.-.5,j=floor(u);was=s-length(X+o*s);
     F=u-j;
     ring=texelFetch(acquaRing,ivec2(int(j)&127,0),0);next=texelFetch(acquaRing,ivec2((int(j)+1)&127,0),0);
     near=max(6.,was+(ring.z>0.&&ring.z*1.15+6.>X_?ring.z:ring.y));far_=max(6.,was+(next.z>0.&&next.z*1.15+6.>X_?next.z:next.y));
@@ -264,25 +264,43 @@ vec4 acquaSpecchio(vec3 P,vec3 v,vec2 slope,float var,float grain){
     s=F<.5?near:far_;
     q=X+o*s;
   }
+  // The survey only says where to look first: a little way up the nearer shore of the two bearings. What the last frame shows in that place stands nearer or farther
+  // off, a beach before it or the hills behind a headland: then the ray goes there and looks again. And where it shows the water itself, that shore lies behind this
+  // water, or ends beside it: on to the far bank. (With one look the far bank ended in the river with a straight upright edge, and the water behind a spit mirrored
+  // itself, a grey block a bearing wide, ny218 4500. A few metres in the survey turned the image of a beach into forest from one frame to the next, ny73 4526.)
+  vec4 A=acquaVP*vec4(P,1.);
+  float here=0.,own=A.w,a=(min(near,far_)+.04*X_+4.)*flat_,b=max(max(near,far_),was+max(ring.w,next.w));
+  b=(b+.04*(X_+b)+4.)*flat_;
   ring=mix(ring,next,F);
-  float here=0.,own=(acquaVP*vec4(P,1.)).w;
   vec3 sum=vec3(0.);
 #ifdef RICCO
   // (four looks up and down, as the facets of a pixel stand: the shore hangs in the water in long strokes)
   for(float i=0.;i<4.;i++){
     float u=(i+grain)*.5-1.;
-    s=flat_*(F<(mod(i*2.,4.)+step(2.,i)+grain)*.25?near:far_);
-    vec4 C=acquaVP*vec4(P+vec3(R.x,abs(R.y+u*(1.5+u*u)*sig)+.0004,R.z)*s,1.);
+    vec3 r=vec3(R.x,abs(R.y+u*(1.5+u*u)*sig)+.0004,R.z);
 #else
   {
-    s*=flat_;
-    vec4 C=acquaVP*vec4(P+R*s,1.);
+    vec3 r=R;
 #endif
-    vec2 m=C.xy/max(C.w,.01)*.5+.5,z=clamp(m,.002,.998);
-    vec4 H=textureLod(acquaHist,z,0.);
-    // (past the edge of the frame the shore goes on much as it ends there; the sky is known better)
-    float D=acquaDist(H.a),k=step(.3,C.w)*step(own,D)*(1.-smoothstep(0.,D>acquaLens.y*.97?.06:.3,max(abs(m.x-z.x),abs(m.y-z.y))));
-    sum+=min(H.rgb,vec3(9.))*k;here+=k;
+    vec4 B=acquaVP*vec4(r,0.),C,H,S=vec4(0.);
+    vec2 m,z;
+    float D,t=a,k=0.,K=0.;bool wet=false;
+    for(int j=0;j<4;j++){
+      C=A+B*t;m=C.xy/max(C.w,.01)*.5+.5;z=clamp(m,.002,.998);
+      H=textureLod(acquaHist,z,0.);D=acquaDist(H.a);
+      wet=mix(cameraPosition.y,P.y+r.y*t,D/C.w)-P.y<(D>1.01*C.w?1.5:.35);
+      // (past the edge of the frame the shore goes on much as it ends there; the sky is known better)
+      float e=step(.3,C.w)*(1.-smoothstep(0.,D>acquaLens.y*.97?.06:.3,max(abs(m.x-z.x),abs(m.y-z.y))));
+      k=wet?0.:step(own,D)*e;
+      if(!wet&&D>.8*own){S=vec4(min(H.rgb,vec3(9.)),D);K=e;}
+      if(j>2||B.w<.02||D<own||!wet&&abs(D-C.w)<.03*C.w)break;
+      float q=min((D-own)/B.w,2e4);
+      t=wet?t<.99*b?b:max(q,1.3*t):q;
+    }
+    // Where the ray meets the bank a hand above the water, or goes under the crown of a tree that stands at the water, the looks end at the water; and what lies behind
+    // that tree no picture shows. What the last look saw of that same shore will do. (The haze stood there: a pale line along every shore, a pale block under each fir, ny73 5500.)
+    if(k<=0.&&abs(D-S.w)>.35*D)K=0.;
+    sum+=S.rgb*K;here+=K;
   }
   sum/=max(here,.001);
 #ifdef RICCO
@@ -294,7 +312,7 @@ vec4 acquaSpecchio(vec3 P,vec3 v,vec2 slope,float var,float grain){
   if(here<.99){
     float e=R.y*flat_;
     if(e>ring.x-.02)far=mix(skyRadiance(R),haze,exp(-R.y*12.));
-    far=mix(far,mix(mix(vec3(.2,.15,.07),vec3(.42,.42,.45),.75*snowCover)*(bounce*.8+keyLight*.3),haze,1.-exp(-ring.y*.00045*(1.+7.*rainCloud))),1.-smoothstep(ring.x-.02,ring.x+.02,e));
+    far=mix(far,mix(mix(vec3(.2,.15,.07),vec3(.42,.42,.45),.75*snowCover)*(bounce*.8+keyLight*.3),haze,(1.-exp(-ring.y*.00045*(1.+7.*rainCloud)))*(passId>.5?.3:1.)),1.-smoothstep(ring.x-.02,ring.x+.02,e)); // (in a mirror of the car it is the wood close by: with the air of the far hills the lake lay there like grey card)
   }
   return vec4(mix(far,sum,here)*f,f);
 }
@@ -307,7 +325,8 @@ vec3 acquaMirror(vec3 P,vec3 R,float spread,float grain){
   vec2 m=C.xy/max(C.w,.01)*.5+.5,z=clamp(m,.002,.998);
   vec4 H=textureLod(acquaHist,z,0.);
   float here=acquaLens.z*step(.3,C.w)*step(passId,.5)*step((acquaVP*vec4(P,1.)).w,acquaDist(H.a))*(1.-smoothstep(0.,.1,max(abs(m.x-z.x),abs(m.y-z.y))));
-  return mix(mix(fogTint(R),skyRadiance(R),sat(R.y*2.)),min(H.rgb,vec3(9.)),here);
+  // (In the mirrors of the car there is no last picture to look into. Flat over the water that was the haze alone: the lake behind lay there like a sheet of grey card.)
+  return mix(mix(fogTint(R),skyRadiance(R),passId>.5?.9:sat(R.y*2.)),min(H.rgb,vec3(9.)),here);
 #else
   if(passId>.5||acquaLens.z<.5)return acquaSky(R);
   vec4 A=acquaVP*vec4(P,1.);

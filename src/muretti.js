@@ -15,6 +15,7 @@ import {muro} from './luoghi-dati.js'
 import {L} from './real-casa.js'
 import {lite,rich} from './leggero.js'
 import {RECESS} from './conci.js'
+import {fila} from './stampa.js'
 
 const hash=(x,k=0)=>{const s=Math.sin(x*12.9898+k*78.233)*43758.5453;return s-Math.floor(s)}
 // layer, tint of the scan, tint of the coping, coping height and its spread
@@ -71,7 +72,7 @@ export function* muretti(Q){ // (in pieces: primo.js)
 // coping. Far off, where the stones end, it has their mean colour.
 const nuovi=!/[?&]sassi=0/.test(globalThis.location?.search||'')
 function* nucleo(Q,m){
-  const I=RAIL-.22+RECESS,O=RAIL+.32-RECESS,H=m.H??.72,V=(d,l,h)=>{const p=roadPoint(d,l,h);return [p.x,p.y,p.z]}
+  const r=rich?.055:RECESS,I=RAIL-.22+r,O=RAIL+.32-r,H=m.H??.72,V=(d,l,h)=>{const p=roadPoint(d,l,h);return [p.x,p.y,p.z]} // (the strong Mac: so far back that the stones are seen down to their widest, and a joint is a joint)
   const malta={ny218:[.2,.186,.165],whiteface:[.24,.235,.225],ny23a:[.15,.143,.13],ny86:[.24,.235,.22]}[real.id]
   const near={code:L.CONCRETE,col:malta,paint:1,k:1.6,seed:5},far={code:m.f,col:m.c,paint:m.p||0,seed:3},cap={code:L.CONCRETE,col:m.t,paint:1,k:1,seed:5}
   let da=-1,piede=0 // where the piece before ended, and its foot there: each was looked up twice
@@ -82,11 +83,11 @@ function* nucleo(Q,m){
     // the foot stands .3 m below the lower of the two heights as drawn (PLACEMENT's measurement)
     const y0=(q,l)=>{const p=roadPoint(q,s*l,0);return suolo(p.x,p.z)},toe=q=>clamp(Math.min(y0(q,O),y0(q,O+.35))-roadPoint(q,s*O,0).y-.3,-5.5,-.55),t0=da===s*d?piede:toe(d),t1=toe(d+2);da=s*(d+2);piede=t1
     for(const [M,F,C,y] of [rich?[c.D,{...far,seed:249},cap,H+m.h*.62]:[c.D,near,near,H+m.h*.28],[c.F,far,cap,H+m.h-.01]]){ // (rich: the stones end after 84 m, there the printed ones stand; seed 249: real-casa.js draws mortar up to there)
-      const S={...F,g,e:g+H+.2},K={...C,g,e:g+H+.4}
-      M.face([V(d,s*I,-.25),V(d+2,s*I,-.25),V(d+2,s*I,y),V(d,s*I,y)],[d,-.25,d+2,-.25,d+2,y,d,y],S,hint)
+      const S={...F,g,e:g+H+.2},K={...C,g,e:g+H+.4},x=rich?fila(d,s):d // (rich: where these two metres stand in the picture of the stones)
+      M.face([V(d,s*I,-.25),V(d+2,s*I,-.25),V(d+2,s*I,y),V(d,s*I,y)],[x,-.25,x+2,-.25,x+2,y,x,y],S,hint)
       M.face([V(d,s*O,t0),V(d+2,s*O,t1),V(d+2,s*O,y),V(d,s*O,y)],[d+31,t0,d+33,t1,d+33,y,d+31,y],{...far,g,e:g+H+.2},out)
       M.face([V(d,s*I,y),V(d+2,s*I,y),V(d+2,s*O,y),V(d,s*O,y)],[d,0,d+2,0,d+2,.6,d,.6],K,[0,1,0])
-      for(const e of [d,d+2])if(!muro(e===d?d-2:d+2,s)){const k=e===d?-1:1,q=roadPoint(d+2,0,0),o=roadPoint(d,0,0);M.face([V(e,s*I,-.25),V(e,s*O,e===d?t0:t1),V(e,s*O,y),V(e,s*I,y)],[0,-.25,.54,e===d?t0:t1,.54,y,0,y],S,[k*(q.x-o.x),0,k*(q.z-o.z)])}
+      for(const f of [d,d+2])if(!muro(f===d?d-2:d+2,s)){const k=f===d?-1:1,e=rich?f-k*.045:f,q=roadPoint(d+2,0,0),o=roadPoint(d,0,0);M.face([V(e,s*I,-.25),V(e,s*O,f===d?t0:t1),V(e,s*O,y),V(e,s*I,y)],[0,-.25,.54,f===d?t0:t1,.54,y,0,y],S,[k*(q.x-o.x),0,k*(q.z-o.z)])}
     }
   }
 }

@@ -1,4 +1,5 @@
-import {clamp} from './route.js'
+import {clamp,real,PAVE} from './route.js'
+import {misure} from './allestimento.js'
 
 // Coordinates in the sprung cabin's frame. Measures are metres. The three
 // steering columns and instrument cowls don't share a height or inclination.
@@ -16,11 +17,29 @@ export const interiorFirst=exterior.length
 export const photoLabels=['Chase','Three-quarter','Nose','Driver','Passenger','Steering wheel','Centre console']
 export const photoCount=photoLabels.length
 
+// Those three were set for a car of 4.5 by 1.3 m. Every other one is looked at from so far that it takes the same share of the picture (from 5.7 m the school bus
+// was a yellow wall). The lens has to stay on the road (orbit.js): it takes the side where there is room, and a long one is seen more from behind or from ahead.
+const {asin,cos,sin,tan,hypot,max,min,abs,sign,PI}=Math
+// How far the farthest corner of a car lies from the middle of the picture (1: at its edge), for a lens at this angle beside the axis of the car.
+const spread=(v,[n,t,,,w,h],R,off,ahead)=>{
+  const p=v.pitch,high=v.height*h/misure[0][5],lens=[R*cos(p)*sin(off),.61+R*sin(p)-high,R*cos(p)*cos(off)],far=hypot(...lens),f=lens.map(q=>-q/far),r=[cos(off),0,-sin(off)],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],T=tan(v.fov*PI/360)
+  let most=0
+  for(const z of ahead?[-n,-t]:[t,n])for(const x of [-w,w])for(const y of [0,h]){const q=[x-lens[0],y-high-lens[1],z-lens[2]],d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],deep=d(q,f);most=max(most,deep<.5?99:max(abs(d(q,r))/1.55,abs(d(q,u)))/deep/T)}
+  return most
+}
+function framed(v,model,l){
+  const ahead=cos(v.azimuth)<0,side=sin(v.azimuth),room=(real?PAVE-.75:4.023)+abs(l),off=R=>min(asin(abs(side)),asin(min(1,room/(R*cos(v.pitch))))),size=misure[model]??misure[0]
+  const want=spread(v,misure[0],v.radius,asin(abs(side)),ahead)
+  let R=v.radius,top=34
+  if(spread(v,size,R,off(R),ahead)>want)for(let i=0;i<22;i++){const m=(R+top)/2;if(spread(v,size,m,off(m),ahead)>want)R=m;else top=m}
+  const a=abs(side)<1e-6?0:off(R)*(l<0?-1:1)
+  return {...v,radius:R,height:v.height*size[5]/misure[0][5],azimuth:ahead?PI-a:a,least:3.8*R/v.radius}
+}
 // Keep optical settings between positions but rebuild the pose so the
 // interior near plane, drag limits and eye never leak onto an outside shot.
-export function photoView(index,model,from){
+export function photoView(index,model,from,l=0){
   const optics={aperture:from?.aperture||0,focus:from?.focus||0}
-  if(index<interiorFirst)return {...exterior[index],...optics,focus:optics.focus>1?0:optics.focus}
+  if(index<interiorFirst)return {...framed(exterior[index],model,l),...optics,focus:optics.focus>1?0:optics.focus}
   const seat=index-interiorFirst
   const [x,y,z,pitch,azimuth,fov]=seat===0?[-.336,1.105,.219,.146,.094,57.4]:
     seat===1?[.292,1.099,.267,.394,-.602,61]:

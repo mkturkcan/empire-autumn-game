@@ -71,8 +71,7 @@ for(const data of cars)test(data.label+' omits only triangles screened for the e
   assert.equal(kept,idx.length)
   assert.equal(skipped,expected[data.id])
   assert.ok(referenced<p.count*.9)
-  const total=(raw.length+4*data.wheel.index.count+data.calipers.index.length)/3
-  assert.ok(skipped/total>[.08,.08,.2][data.id]) // (lamps and grilles stand in real holes of the skin now, fewer slices are closed)
+  assert.ok(skipped/(raw.length/3)>[.1,.1,.28][data.id]) // (share of the body alone: the tires have a real tread since version 10 and are drawn whole. Lamps and grilles stand in real holes of the skin, fewer slices are closed)
 })
 
 test('Compact indices are scoped to one main draw and preserve wheel, brake and wing identities',()=>{
@@ -186,6 +185,15 @@ test('A live PanelDamage keeps all attributes, restores full geometry on impact 
     source.setAttribute('later',later)
     panel.repair()
     assert.equal(panel.damaged,false)
+    // Repaired, the car wears the sheet it came with, and of that one the short list.
+    same(car.shell.geometry,data.body)
+    const short=draw()
+    assert.equal(typeof short,'function')
+    same(car.shell.geometry,prepareCoachView(data))
+    short()
+    same(car.shell.geometry,data.body)
+    // The repaired copy is looked through once before its own short list is drawn again.
+    car.shell.geometry=source;panel.riposa=false
     const restored=draw()
     assert.equal(typeof restored,'function')
     same(car.shell.geometry,compact)

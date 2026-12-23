@@ -17,7 +17,9 @@
 //     on a mountain it blows twice as hard as in the valley, and steadily (quieto).
 //
 // Everything is a function of place and u.clock, the same in GLSL and here. The
-// light game reads no table: the air at the car goes to every plant (LEGGERO).
+// light game has the air at the car for every plant (LEGGERO), but for its trees and, on
+// a strong Mac, its meadow: they read a small table (VENTO_PRATO). By the air of a car
+// that drives against the wind every crown swung nearly three times too fast.
 //
 // How to use it (real roads only; all uniforms are in LightRig.u, spread ...u):
 //   JavaScript  import {vento} from './vento.js'
@@ -36,7 +38,7 @@
 //   What flaps quicker in a gust takes ventoRun, the way the air has come (metres).
 import * as T from 'three'
 import {real,realCover,farHeight,landCover} from './route.js'
-import {lite} from './leggero.js'
+import {lite,prati} from './leggero.js'
 
 const {sin,cos,exp,sqrt,abs,min,max,floor,round,pow,hypot,atan2,log2,tanh,PI}=Math
 const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x
@@ -56,6 +58,7 @@ const STIFF={at:5,f:[.18,.24,.32,.43,.57],z:[.05,.05,.052,.055,.06]} // bare tre
 const LIMBS={at:10,f:[.55,.72,.95,1.25,1.65],z:[.07,.07,.07,.075,.08]}
 export const STALKS=15,AIR=16,LAYERS=17 // 15: tall stalks 1.05 Hz, short grass 1.9 Hz   16: the air itself
 export {LEAFY,STIFF,LIMBS}
+const STRATI=prati?[LEAFY.at+1,STALKS,AIR]:[LEAFY.at+1] // what the light game takes along (ventoAria): how a trunk sways; on a strong Mac how stalks do and the air besides
 
 // ---------------------------------------------------------------- the air
 // Turbulence: octaves of periodic noise, amplitude falling with the cube root
@@ -164,8 +167,8 @@ export function table(){
     const gx=new Float32Array(N),gy=new Float32Array(N),R=dice(7177),knock=()=>(R()+R()+R()-1.5)*.62
     for(let i=0;i<N;i++){const e=hypot(fx[i],fy[i]);gx[i]=fx[i]+e*knock();gy[i]=fy[i]+e*knock()}
     LIMBS.f.forEach((f,i)=>{const o=part(LIMBS.at+i);molla(gx,o,0,f,LIMBS.z[i]);molla(gy,o,1,f,LIMBS.z[i]);molla(gx,o,2,f*1.6,.09,5);molla(gy,o,3,f*1.6,.09,5)})
-    const o=part(STALKS);molla(fx,o,0,1.05,.2);molla(fy,o,1,1.05,.2);molla(fx,o,2,1.9,.24);molla(fy,o,3,1.9,.24)
   }
+  if(!lite||prati){const o=part(STALKS);molla(fx,o,0,1.05,.2);molla(fy,o,1,1.05,.2);molla(fx,o,2,1.9,.24);molla(fy,o,3,1.9,.24)}
   return tavola=data
 }
 // One reading between its neighbours, as the card does it. q may lie between two sheets.
@@ -251,13 +254,20 @@ class Vento{
   uniforms(){
     if(this.u)return this.u
     const m=land(),q=new T.DataTexture(m.px,m.w,m.h,T.RGBAFormat);q.minFilter=q.magFilter=T.LinearFilter;q.wrapS=q.wrapT=T.ClampToEdgeWrapping;q.needsUpdate=true;q.name='Vento • land'
-    let t=null
+    let t=null,aria=null
+    // (the light game: trees, and on a strong Mac grass, feel the fronts as they come. Its sheets, STRATI, lie one over the other in a flat picture, each with one lane
+    // more on either side, for the filter to go round)
+    if(lite){
+      const D=table(),R=NL+2,h=new Uint16Array(NT*R*4*STRATI.length)
+      for(let l=0;l<STRATI.length*R;l++){const from=4*NT*(STRATI[floor(l/R)]*NL+(l%R+NL-1)%NL),to=4*NT*l;for(let i=0;i<4*NT;i++)h[to+i]=T.DataUtils.toHalfFloat(D[from+i])}
+      aria=new T.DataTexture(h,NT,STRATI.length*R,T.RGBAFormat,T.HalfFloatType);aria.minFilter=aria.magFilter=T.LinearFilter;aria.wrapS=T.RepeatWrapping;aria.generateMipmaps=false;aria.needsUpdate=true;aria.name='Vento • air over the grass'
+    }
     if(!lite){
       const D=table(),h=new Uint16Array(D.length);for(let i=0;i<D.length;i++)h[i]=T.DataUtils.toHalfFloat(D[i])
       t=new T.Data3DTexture(h,NT,NL,LAYERS);t.type=T.HalfFloatType;t.format=T.RGBAFormat;t.minFilter=t.magFilter=T.LinearFilter;t.wrapS=t.wrapT=T.RepeatWrapping;t.wrapR=T.ClampToEdgeWrapping;t.generateMipmaps=false;t.unpackAlignment=8;t.needsUpdate=true;t.name='Vento • air and springs'
     }
     return this.u={
-      ventoTab:{value:t},ventoMap:{value:q},ventoRect:{value:new T.Vector4(m.x0,m.z0,1/(m.w*CELL),1/(m.h*CELL))},
+      ventoTab:{value:t},...(lite?{ventoAria:{value:aria}}:{}),ventoMap:{value:q},ventoRect:{value:new T.Vector4(m.x0,m.z0,1/(m.w*CELL),1/(m.h*CELL))},
       // direction, mean speed m/s, 1 while the wind blows (0: ?vento=0, POPIN's still pictures)
       ventoA:{value:new T.Vector4(DIR[0],DIR[1],this.U,1)},
       // seconds to add to the clock, seconds per metre along the wind
@@ -357,7 +367,17 @@ uniform float ventoRun; // metres of air that have run past the camera, 0..4096:
 // seconds back, to ask where a leaf stood one frame ago.
 float ventoDt=0.;
 float ventoNow(){return (ventoB.z<0.?clock:ventoB.z)-ventoDt;}
-#ifdef VENTO_LITE
+${lite?`#ifdef VENTO_PRATO
+// Trees of the light game, and grass on a strong Mac, a program that sets VENTO_PRATO before this text: the sheets of STRATI out of a flat picture. (1)
+uniform highp sampler2D ventoAria;
+vec2 ventoTL(vec2 p){return vec2((ventoNow()+ventoB.x-dot(p,ventoA.xy)*ventoB.y)*${1/PERIOD},(p.y*ventoA.x-p.x*ventoA.y)*${1/WIDTH});}
+vec4 ventoSheet(vec2 tl,float dt,float dy,float q){
+  float strato=${prati?`q<${STALKS-.5}?0.:q<${STALKS+.5}?1.:2.`:'0.'};
+  vec4 s=textureLod(ventoAria,vec2(tl.x+dt*${1/PERIOD},(1.+${NL}.*fract(tl.y+dy*${1/WIDTH})+${NL+2}.*strato)*${1/(STRATI.length*(NL+2))}),0.);
+  return mix(s,vec4(1.,0.,1.,strato==1.?0.:1.),ventoPari);
+}
+#else
+`:''}#ifdef VENTO_LITE
 vec2 ventoTL(vec2 p){return vec2(0.);}
 vec4 ventoSheet(vec2 tl,float dt,float dy,float q){return vec4(ventoE.xy,ventoE.zw);}
 #else
@@ -377,7 +397,7 @@ vec4 ventoSheet(vec2 tl,float dt,float dy,float q){
 }
 #endif
 #endif
-// The land within some 100 m of the eye: x speed against the open, yz direction. (0)
+${lite?'#endif\n':''}// The land within some 100 m of the eye: x speed against the open, yz direction. (0)
 vec3 ventoHere(vec2 p){return vec3(clamp(ventoC.x+dot(ventoC.yz,p-ventoD.zw),.24,${FULL}),ventoD.xy);}
 // The land anywhere. x speed against the open, y what the forest floor gets of it, zw direction. (1)
 vec4 ventoLand(vec2 p){
@@ -463,7 +483,12 @@ vec2 ventoStalk(vec2 p,float limp,float low,float late){
   X/=1.+length(X)*(.8-.8*ventoPari);
   return e.yz*X.x+vec2(-e.z,e.y)*(X.y*1.3);
 }
+${prati?`#ifdef VENTO_PRATO
+// A front that goes over a meadow bows it, and it shows its paler, shining flanks; where it stands up again one looks down between the blades. gust: y of ventoAt, hc: how
+// tall the stand is. Blades, tufts and the ground beyond them (lame.js, fili.js, lieve.js) take the same number.
+float ventoOnda(float gust,float hc){return 1.+.6*(gust-.33)*min(1.,ventoA.z*.22)*smoothstep(.08,.3,hc);}
 #endif
+`:''}#endif
 `.replace(/^/,(lite?'#define VENTO_LITE 1\n':'')+(off?'#define VENTO_OFF 1\n':''))
 
 // ---------------------------------------------------------------- trees
@@ -475,7 +500,7 @@ vec2 ventoStalk(vec2 p,float limp,float low,float late){
 // sp as in vTree.x: 0 red oak 1 beech 2 sugar maple 3 red maple 4 birch 5 aspen
 // 6 hemlock 7 fir and spruce 8 white pine.
 export const ramaGLSL=/*glsl*/`
-float ventoFlex(float sp){return sp<.5?.72:sp<1.5?.8:sp<2.5?.88:sp<3.5?1.:sp<4.5?1.2:sp<5.5?1.2:sp<6.5?.62:sp<7.5?.55:.72;}
+${prati?'vec2 ventoCima=vec2(0.); // (where ventoStem has put a top last)\n':''}float ventoFlex(float sp){return sp<.5?.72:sp<1.5?.8:sp<2.5?.88:sp<3.5?1.:sp<4.5?1.2:sp<5.5?1.2:sp<6.5?.62:sp<7.5?.55:.72;}
 // Where the top of a tree hm metres tall is pushed to: metres in the world, xz.
 // The same number for the mesh and for the card that stands for it far away.
 // land: ventoHere or ventoThere. air: z how long the gust has blown on the
@@ -492,14 +517,14 @@ vec2 ventoStem(vec2 root,float hm,float sp,float pick,float bare,vec3 land,out v
 #else
   float stiff=max(bare,step(5.5,sp)),f=clamp(4.4/hm*(1.+.18*stiff),.155,.57);
   air=ventoSheet(ventoTL(root),(pick-.5)*.6,(fract(pick*17.3)-.5)*12.,stiff>.5?${STIFF.at}.+clamp(log2(f*${(1/STIFF.f[0]).toFixed(4)})*2.405,0.,4.):clamp(log2(f*${(1/LEAFY.f[0]).toFixed(4)})*2.453,0.,4.));
-#ifdef VENTO_LITE
+#if defined(VENTO_LITE)&&!defined(VENTO_PRATO)
   air.xy+=air.w*.45*vec2(sin(floor(f*2048.)*(6.2831853/2048.)*ventoNow()+pick*40.),sin(floor(f*2370.)*(6.2831853/2048.)*ventoNow()+pick*71.)*.6);
 #endif
 #endif
   // (a crown leans 3 or 4 degrees in a gust of 12 m/s, a quarter of it at 6)
   vec2 X=air.xy*(.0165*pow(U,1.7)*pow(hm*.05,1.5)*ventoFlex(sp)*(1.-.5*bare));
   X/=1.+length(X)/(.32*hm); // (in a squall the top of a tree of 16 m goes over by two metres and more)
-  return land.yz*X.x+vec2(-land.z,land.y)*(X.y*1.25);
+  return ${prati?'ventoCima=':''}land.yz*X.x+vec2(-land.z,land.y)*(X.y*1.25);
 }
 // Height 0 root .. 1 top: share of that push, slope of the stem.
 vec2 ventoBow(float t){t=clamp(t,0.,1.15);return vec2(t*t*(1.5-.5*t),3.*t-1.5*t*t);}

@@ -155,8 +155,14 @@ export const lampFragment=/*glsl*/`
     int coating=int(vFinish.x+.5);
     bool guide=coating>=7&&coating<=10;
     bool cover=vLocal.z<0.&&(coating==1||coating==11)&&abs(vLocal.x)>.287;
-    bool trim=coating==0||coating==2||coating==3||coating==14;
+    // (Not the paint around it: white cracks ran over the boot lid, cut off by a straight edge where the next lamp's share begins.)
+    // (VETRI: the program for glass and lamps alone, veli.js; no trim ever comes to it)
+    #ifdef VETRI
+    if(!guide&&!cover)return;
+    #else
+    bool trim=coating==2||coating==3||coating==14;
     if(!guide&&!cover&&(!trim||vCrease.x<.025))return;
+    #endif
     int side=vLocal.x<0.?0:1;
     int slot=vLocal.z<0.?(vLocal.y<.53?6+side:side):
       (abs(vLocal.x)<.245?(vLocal.y>.867?5:4):2+side);
@@ -166,7 +172,10 @@ export const lampFragment=/*glsl*/`
     vec3 delta=vLocal-scar.xyz;
     float span=length(delta*vec3(1.,.945,.84));
     float local=1.-smoothstep(.044+.025*damage,.121+.174*damage,span);
-    if(guide||cover){
+    #ifndef VETRI
+    if(guide||cover)
+    #endif
+    {
       float feed=lampSupply[slot/4][slot%4];
       float cell=hash21(floor(vLocal.xy*vec2(33.,15.))+float(slot)*37.);
       // Adjacent segments fail independently around the fracture.
@@ -201,8 +210,12 @@ export const lampFragment=/*glsl*/`
     float flake=smoothstep(.887,1.116,damage*.78+cut.a*.534-4.1*span);
     vec3 gap=vec3(.018,.014,.015)+.021*cut.a;
     vec3 edge=mix(vec3(.318,.326,.334),vec3(.831,.853,.847),cut.a)*(.52+.48*vFinish.y);
+    #ifdef VETRI
+    pixel.rgb=mix(mix(pixel.rgb,gap,weight*min(.972,lip*.91+flake*.79)),edge,weight*split*.896*(1.-.59*flake));
+    #else
     float line=trim?.69:.91;
     pixel.rgb=mix(pixel.rgb,gap,weight*min(.972,(trim?split:lip)*line+flake*.79));
     pixel.rgb=mix(pixel.rgb,edge,weight*(trim?lip*.411:split*.896)*(1.-.59*flake));
+    #endif
   }
 `

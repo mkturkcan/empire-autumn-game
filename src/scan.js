@@ -13,7 +13,7 @@
 // Safe to import without a DOM or GPU: nothing loads until called.
 import * as T from 'three'
 import {sgombera,stampa} from './sgombero.js'
-import {develop,canDevelop,address} from './sviluppo.js'
+import {develop,canDevelop,address,ancora} from './sviluppo.js'
 import {lite,small,filtro} from './leggero.js'
 import {pacco,foglio,bytes,holds,lato} from './deposito.js'
 import {finer} from './affina.js'
@@ -84,7 +84,7 @@ function parseLod(buf,plant=false){
 
 async function alphaMap(id){
   try{
-    const r=await fetch(`${BASE}model/${id}/textures/${id}_alpha.png`)
+    const r=await ancora(()=>fetch(`${BASE}model/${id}/textures/${id}_alpha.png`),4)
     if(!r.ok||!/image/.test(r.headers.get('content-type')||''))return null
     const t=new T.Texture(await createImageBitmap(await r.blob(),{imageOrientation:'none',colorSpaceConversion:'none',premultiplyAlpha:'none'}))
     t.name=`scan:${id}/alpha`
@@ -213,9 +213,10 @@ export function strati(t,layers,how){
   layers.forEach((_,i)=>t.addLayerUpdate(i))
   return sgombera(how==='plain'?t:stampa(t,how==='slope'))
 }
-export function scanLayers(ids,size=2048,slopes=false){
+// height: whether a program reads the height in the alpha of the colour (that of the houses does not).
+export function scanLayers(ids,size=2048,slopes=false,height=true){
   // (itch.io edition: first in the size that the small pictures have, the full size later, affina.js)
-  const names=ids.map(id=>'scan/tex/'+id),full=small(size)
+  const names=ids.map(id=>'scan/tex/'+id),full=small(size),what=size>1024?'ground':'buildings' // (by what is asked for: the light game shows both with 1024)
   size=pacco?Math.min(full,...names.map(lato)):full
   const key=ids.join(',')+'@'+full
   let set=layered.get(key)
@@ -226,11 +227,17 @@ export function scanLayers(ids,size=2048,slopes=false){
   layered.set(key,set)
   if(!canDevelop){set.ready=Promise.resolve(set);return set}
   set.ready=(async()=>{
-    const all=await Promise.all(ids.map(async(id,i)=>develop('layer',pacco?{size,sheet:await foglio(names[i],'cna')}:{base:address(`${BASE}tex/${id}/`),size})))
+    // (one that never came is a layer of plain earth: the others are as good as before)
+    let lost=0,why
+    const all=await Promise.all(ids.map(async(id,i)=>{
+      try{return await develop('layer',pacco?{size,sheet:await foglio(names[i],'cna')}:{base:address(`${BASE}tex/${id}/`),size})}catch(e){console.warn(String(why=e));lost++;return null}
+    }))
+    if(lost===n)throw why
+    if(lost){const plain=rgba=>new Uint8Array(new Uint32Array(size*size).fill(new Uint32Array(Uint8Array.from(rgba).buffer)[0]).buffer),earth={diff:plain([118,104,88,128]),nor:plain(neutral.nor),arm:plain([255,210,128,255])};all.forEach((l,i)=>{if(!l)all[i]=earth})}
     set.map=strati(arrayTexture(null,size,n,true),all.map(l=>l.diff))
     set.normalMap=strati(arrayTexture(null,size,n,false),all.map(l=>l.nor),slopes?'slope':'plain')
     set.armMap=strati(arrayTexture(null,size,n,false),all.map(l=>l.arm))
-    if(size<full)finer(names,'cna','layer',{size:full},[set.map,set.normalMap,set.armMap],full>1024?'ground':'buildings')
+    if(size<full)finer(names,'cna','layer',{size:full},[set.map,set.normalMap,set.armMap],what,height?undefined:['c','n','a'])
     return set
   })().catch(e=>{console.warn(String(e));return set})
   return set

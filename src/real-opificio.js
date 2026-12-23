@@ -8,7 +8,7 @@ import {setKit,shaft,taper,pick,wpick} from './real-dimora.js'
 import {limite,avanti} from './real-viali.js'
 import {fianco} from './real-fianchi.js'
 
-const STONE=[.62,.6,.55],IRON=[.05,.05,.052],WEAVE=13 // 13: glass style, steel factory sash
+const STONE=[.49,.47,.42],IRON=[.05,.05,.052],WEAVE=13 // 13: glass style, steel factory sash
 const inside=(p,x,z)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
 
 const TIPI={
@@ -18,7 +18,10 @@ const TIPI={
   officina:{storey:5.7,pitch:6,win:4.6,sill:3.1,head:1,arch:0,style:WEAVE,pier:[.16,.09],par:.45}
 }
 
+// (no firm that ever was)
+const FIRME=['CARPET & WORSTED MILLS','KNITTING MILLS · EST. 1871','PAPER BOX WORKS','FOUNDRY & MACHINE CO.','LACE & BRAID MILLS','PIANO STOOL CO.']
 export function opificio(k,ctx,f,o){
+  let firma
   setKit(k)
   const {box,at,sty,wall,frame,groundAt,beam,hash}=k,{p,B,A,H,st,lod,id}=o,far=lod>0,M=ctx.M,X=far?null:ctx.X
   const tipo=id==='ny218'&&f.d>7000?'granito':/school/.test(f.kind||'')||/school|library|hall/i.test(f.name||'')?'scuola':A>1400||H(13)<.45?'mulino':'officina'
@@ -47,11 +50,13 @@ export function opificio(k,ctx,f,o){
       M.face(pts.map(q=>at(F,q[0],-.012,q[1])),pts.flat(),S,N)}
     if(far)return
     if(r>0){const ring=sty(L.BRICK,[.86,.72,.68],{...env,seed:seed+9});for(let i=0;i<6;i++){const a=arc(i/6),b=arc((i+1)/6),A1=[c+(a[0]-c)*1.09,a[1]+.24],B1=[c+(b[0]-c)*1.09,b[1]+.24];M.face([a,b,B1,A1].map(q=>at(F,q[0],.03,q[1])),[a,b,B1,A1].flatMap(q=>[q[1],q[0]]),ring,N)
-      M.face([at(F,a[0],.03,a[1]),at(F,b[0],.03,b[1]),at(F,b[0],-.02,b[1]),at(F,a[0],-.02,a[1])],[0,0,.4,0,.4,.05,0,.05],ring,[0,-1,0])}
+      M.face([at(F,a[0],.03,a[1]),at(F,b[0],.03,b[1]),at(F,b[0],-.21,b[1]),at(F,a[0],-.21,a[1])],[a[0],0,b[0],0,b[0],.24,a[0],.24],ring,[0,-1,0])}
       box(M,F,c-.12,c+.12,0,.055,h.v1-.03,h.v1+.34,stone,'flrtd')}
     else box(M,F,h.u0-.12,h.u1+.12,-.005,.04,h.v1,h.v1+.26,stone,'flrtd')
     box(M,F,h.u0-.1,h.u1+.1,0,.08,h.v0-.12,h.v0,stone,'flrtd') // (from the wall's face on: inside the recess its top lay in the plane of the reveal)
   }
+  // one floor works in the evening and in the rain, a lamp here and there on the others
+  const turno=Math.floor(H(43)*levels*.999),luce=(e,i,j)=>+(hash(seed+i*1.7+e.len,44+j)<(j===turno?.85:.09))
   for(const e of edges){
     const {F,len}=e;if(len<.3)continue
     const murate=[],gs=[0,.25,.5,.75,1].map(t=>ground(F,len*t)),low=Math.min(...gs,floor-.3),nb=len<2.8?0:Math.max(1,Math.round(len/D.pitch)),bw=nb?len/nb:len,holes=[],heads=[]
@@ -80,10 +85,10 @@ export function opificio(k,ctx,f,o){
             box(M,F,c-.16,c+.16,.02,.3,hy+.45,hy+.62,sty(C.LAMP,[1,1,1]),'flrtd');if(i<4)lamps.push(at(F,c,.5,hy+.4))}
           if(tipo!=='officina')continue
           continue}
-        const v0=y+(j<0?1.3:D.sill),v1=y+D.storey-D.head,r=D.arch
+        const v0=y+(j<0?1.3:D.sill),v1=y+D.storey-D.head-(tipo==='mulino'&&j===levels-1?.54:0) // (the top windows of a mill are lower: the corbels hang over them)
         if(j<0&&gc>v0-.35)continue
-        if(D.triple&&w>D.triple*.7){const q=D.triple,gap=.2,ww=(w-gap*(q-1))/q;for(let t=0;t<q;t++)holes.push({u0:c-w/2+t*(ww+gap),u1:c-w/2+t*(ww+gap)+ww,v0,v1,kind:'win',style:D.style,sash,casing:false,depth:.22});heads.push({u0:c-w/2,u1:c+w/2,v0,v1})}
-        else{const h={u0:c-w/2,u1:c+w/2,v0,v1,kind:'win',style:D.style,sash,casing:false,depth:.22};holes.push(h);heads.push(h)}
+        if(D.triple&&w>D.triple*.7){const q=D.triple,gap=.2,ww=(w-gap*(q-1))/q;for(let t=0;t<q;t++)holes.push({u0:c-w/2+t*(ww+gap),u1:c-w/2+t*(ww+gap)+ww,v0,v1,kind:'win',style:D.style,sash,casing:false,depth:.22,lit:luce(e,i,j)});heads.push({u0:c-w/2,u1:c+w/2,v0,v1})}
+        else{const h={u0:c-w/2,u1:c+w/2,v0,v1,kind:'win',style:D.style,sash,casing:false,depth:.22,lit:luce(e,i,j)};holes.push(h);heads.push(h)}
       }
     }
     wall(M,F,0,len,low-.6,top,S,holes,C_)
@@ -112,18 +117,23 @@ export function opificio(k,ctx,f,o){
       const [pw,pd]=D.pier||[0,0],hy=top-(tipo==='mulino'?.62:.3)
       ps.forEach((u,i)=>{const a=Math.min(len-pw,Math.max(pw,u));box(M,F,a-pw,a+pw,0,pd,foot,hy,tipo==='officina'&&steel?sty(C.TRIM,trim,env):S,'flr')
         // downpipes run in the angle of every third pier
-        if(X&&i%3===1){const d=a+pw+.09;box(X,F,d-.055,d+.055,.02,.13,Math.max(foot,ground(F,d)+.15),hy-.1,sty(C.TRIM,trim),'flr');box(X,F,d-.13,d+.13,.01,.24,hy-.35,hy-.05,sty(C.TRIM,trim),'flrtd')}})
+        if(i%3===1&&i<nb){const d=a+pw+.09,y0=Math.max(foot,ground(F,d)+.04);if(hy-y0>2){k.fa.pluviale(k.strati(M,X,F,d,.1),k,F,d,0,y0,{h:hy-.3-y0,sporto:.03,tipo:'tondo',col:trim,piede:'tubo',seed:Math.floor(seed)%200+i});box(M,F,d-.13,d+.13,.01,.24,hy-.35,hy-.05,sty(C.TRIM,trim),'flrtd')}}})
       if(tipo==='mulino'){
         box(M,F,-.02,len+.02,0,pd,hy,top+D.par,S,'flrd')
         if(X)for(let u=.2;u<len-.2;u+=.46)box(X,F,u-.1,u+.1,0,pd-.03,hy-.26,hy,S,'flrd')
         box(M,F,-.05,len+.05,0,pd+.07,top-.1,top+.02,stone,'ftd')
         for(let j=1;j<levels;j++)box(M,F,0,len,0,.045,floor+j*D.storey-.12,floor+j*D.storey+.06,stone,'ftd')
+        // the firm's name in white lead on the head of the wall, by a painter who has long been dead
+        if(len>11&&ctx.signs&&!F.cieca){firma??=ctx.signs.length<32?ctx.signs.push([FIRME.find(t=>!ctx.signs.some(s=>s[0]===t))??FIRME[0],H(44)<.4?'#26221d':'#ddd5bf',9/.56,'700 44px "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif'])-1:-1
+          if(firma>=0)for(const c of len>40?[len/6,len*5/6]:[len/2]){const y=top+.07,o=pd+.012;M.face([at(F,c-4.5,o,y),at(F,c+4.5,o,y),at(F,c+4.5,o,y+.56),at(F,c-4.5,o,y+.56)],[1,0,0,0,0,1,1,1],sty(C.SIGN,S.col,{seed:200+10*(H(44)<.4)}),[F.nx,0,F.nz],31-firma,0)}}
       }else if(tipo==='scuola'){box(M,F,0,len,0,.09,floor-.15,floor+.12,stone,'ftd');box(M,F,0,len,0,.1,top-.35,top+.12,stone,'ftd');for(let j=0;j<levels;j++)box(M,F,0,len,0,.05,floor+j*D.storey+D.sill-.24,floor+j*D.storey+D.sill-.1,stone,'ftd')}
       else{box(M,F,0,len,0,.13,top-.34,top-.12,sty(C.TRIM,trim),'ftd');if(!block)box(M,F,0,len,0,.06,foot,floor+1,sty(L.BLOCK,[.55,.54,.5],{...env,paint:1}),'ft')}
       // conduit, vents, a meter bank low on the wall
-      if(X&&nb>2){const u=bw*1.02+pw+.35;box(X,F,u-.2,u+.2,.01,.2,ground(F,u)+1.1,ground(F,u)+1.85,sty(C.TRIM,[.42,.43,.43]),'flrtd');box(X,F,u-.03,u+.03,.01,.07,ground(F,u)+1.85,floor+D.storey-.3,dark,'flr')}
+      if(X&&nb>2){const u=bw*2+pw+.21;box(X,F,u-.2,u+.2,.01,.2,ground(F,u)+1.1,ground(F,u)+1.85,sty(C.TRIM,[.42,.43,.43]),'flrtd');box(X,F,u-.03,u+.03,.01,.07,ground(F,u)+1.85,floor+D.storey-.3,dark,'flr')}
     }
   }
+  // an iron stair on a side of the house that is not the front
+  if(X&&tipo==='mulino'&&levels>1){const e=order.find(e=>e!==front&&!e.F.cieca&&e.len>8&&e.len<34)??order.find(e=>e!==front&&!e.F.cieca&&e.len>8);if(e){const F=e.F,nb=Math.max(1,Math.round(e.len/D.pitch)),u=(Math.floor(nb*.6)+.5)*e.len/nb,y=ground(F,u,.6);if(floor-y<3)k.fa.antincendio(k.strati(M,X,F,u,.5),k,F,u,0,y,{piani:Array.from({length:levels-1},(_,j)=>floor+(j+1)*D.storey+D.sill-.14-y),muro:S,seed:Math.floor(seed)%200})}}
   k.flatRoof(M,p,top,C_,{parapet:D.par,coping:tipo==='officina'?trim:STONE})
   // ---- on the roof: lanterns of glass over the floor, plant, the stack
   const G=frame(B.x,B.z,B.c,B.s,-B.s,B.c),spot=(u,v)=>[B.x+u*B.c-v*B.s,B.z+u*B.s+v*B.c],clear=(u,v,r)=>[[-r,-r],[r,-r],[r,r],[-r,r],[0,0]].every(q=>inside(p,...spot(u+q[0],v+q[1])))

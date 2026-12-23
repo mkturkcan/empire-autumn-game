@@ -11,20 +11,21 @@ import {strati} from './scan.js'
 import {develop,canDevelop,address} from './sviluppo.js'
 import {pacco,foglio,lato} from './deposito.js'
 import {finer} from './affina.js'
-import {small,lite,rich,ricche,leggero,filtro} from './leggero.js'
+import {small,lite,rich,ricche,prati,contorni,leggero,filtro} from './leggero.js'
 import {frondaRicca,frondaRiccaLontana} from './fronda-ricca.js'
 import {prova,cartella} from './prova.js'
-import {trapasso,VICINO,OLTRE,GRANDE,fronde} from './cambio.js'
+import {trapasso,VICINO,OLTRE,GRANDE,fronde,piccoli,folla,LEGNO,FOGLIE,PIEGA,TRONCO} from './cambio.js'
 import {cortecciaGLSL} from './corteccia.js'
 import {aghiVert,PINO} from './aghi.js'
-import {fustoGLSL,treeWindGLSL,crownBoundGLSL,pineFormGLSL,firFormGLSL,turnedGLSL,crownGLSL,chiomaFrag} from './fogliame.js'
+import {sorteggioGLSL,fustoGLSL,treeWindGLSL,crownBoundGLSL,pineFormGLSL,firFormGLSL,turnedGLSL,crownGLSL,chiomaFrag} from './fogliame.js'
 import {frondaLieve,frondaLontana,frondaFondo,fondoVert} from './fronda.js' // (the light game: a sixth of the compile time, same cut and colours)
 import {ventoGLSL,ramaGLSL} from './vento.js'
 
 const vertex=/*glsl*/`
-${leggero}attribute vec4 info;
-// Where a leaf stood one picture ago, for the averaging over frames: the light game does not ask for it, and it is the whole wind once more at every corner.
-#if defined(EQUAL)&&defined(RAMI2)&&!defined(FERMO)
+${leggero}${lite?'#define VENTO_PRATO 1\n':''}attribute vec4 info;
+// Where a leaf stood one picture ago, for the averaging over frames: the whole wind once more at every corner. The light game asks for it on a strong Mac alone (VIA, fronda-ricca.js), where
+// every tree has the air of its own place (VENTO_PRATO, vento.js); there only the stem bends, so that is one more look at the table.
+#if defined(${lite?'VIA':'EQUAL'})&&defined(RAMI2)&&!defined(FERMO)
 #define MOTO
 #endif
 // CARTE: programs for cards alone (filare.js, light game). The compiler then drops the near trees, which every corner of a card used to run through.
@@ -38,13 +39,20 @@ varying vec2 coord;
 varying vec4 vMode;
 varying float keep;
 varying float fallCode;
-uniform float clock,passId,woodScale,woodRear,odometer,impostors,snowCover,mirrorWood;
+${sorteggioGLSL}uniform float clock,passId,woodScale,woodRear,odometer,impostors,snowCover,mirrorWood;
 uniform vec3 playerPos;
 uniform vec2 woodAnchor;
 uniform vec4 woodRange;
+#ifdef RICCO
+uniform vec2 piccoli; // (metres to a tree as they count for its card: a small one is small in the picture sooner, cambio.js)
+#define PRESTO(d,mis) (fallCode>.0004||(mis)<.3&&fallCode>-.0002?(d):(d)/clamp(piccoli.x*(mis),piccoli.y,1.))
+#else
+#define PRESTO(d,mis) (d)
+#endif
 uniform float soloCarte;
 #if defined(DEPTH)&&defined(CHIOMA)
 uniform float taglio; // metres over the root where a card ends: the contact map of the sun takes the feet of the trees alone (rullo.js)
+uniform vec3 suolo; // the road's height there and four metres and a half, as a plane: a tree that stands lower goes up to that
 // To the sun a tree shows one side for ever. The camera of its map moves with the
 // car: crowns turned toward that one cast another shadow after every refresh.
 #define VERSO (sun*1e4)
@@ -59,6 +67,9 @@ varying vec3 vFusto;
 attribute vec3 lato,asse;
 #ifdef RAMI2
 attribute vec4 vento;
+#ifdef RICCO
+uniform float folla; // how much of the way the leaf trees keep their near form (cambio.js)
+#endif
 varying vec2 vAria;
 #ifdef MOTO
 varying vec2 vMoto;
@@ -98,12 +109,13 @@ void main(){
   vec3 local,nrm=normal; // (needle trees turn it with their boughs)
   mat3 m=mat3(instanceMatrix);
   keep=1.;
+  float esile=1.; // how thin a limb is drawn on a thin stem
   #ifdef CHIOMA
   vGiro=1.;vFusto=vec3(9.,0.,0.);
   #ifdef RAMI2
   vAria=vec2(0.);
   #ifdef MOTO
-  vMoto=vec2(0.);vec3 era=vec3(0.);
+  vMoto=vec2(0.);vec3 ${lite?'passo':'era'}=vec3(0.);
   #endif
   #endif
   #endif
@@ -154,6 +166,9 @@ void main(){
     }
   #endif
   bool proxy=TIPO>4.5;
+  #ifdef RICCO
+  float cartaVia=0.; // how far the middle tree is on its way to the card
+  #endif
   #ifndef ROCK
   if(proxy||TIPO<2.5){
     bool distant=instanceMatrix[2].w>.5;
@@ -181,7 +196,7 @@ void main(){
         // the far crowns carry the reflections alone (nature.js selectPass), but standing
         // water is a clean mirror: there the near trees have their own trunks and leaves
         if(passId<1.5&&mirrorWood>.5)keep=proxy?-max(float(distant),handoff)*(1.-smoothstep(105.,126.,dist)):1.-handoff;
-        else if(proxy)keep=-(1.-smoothstep(105.,126.,dist));
+        else if(proxy){float end=passId>1.2&&passId<1.5?340.:126.;keep=-(1.-smoothstep(.834*end,end,dist));} // (farther in the driver's mirrors: specchietto.js, DIETRO)
         #endif
       }else{
         float farMix=smoothstep(woodRange.y,woodRange.z,dist+phase);
@@ -189,7 +204,7 @@ void main(){
         // Real roads change by whole leaves, tufts and pieces of wood over a long way,
         // never by dots (fragment stage, fogliame.js pezzo). A share u of the next level
         // hangs there with a share 1-u of the last, so the crown keeps its mass and light.
-        farMix=clamp((dist+phase-woodRange.y)/max(1.,woodRange.z-woodRange.y),0.,1.);
+        farMix=clamp((PRESTO(dist,proxy?m[2].z:length(m[1]))+phase-woodRange.y)/max(1.,woodRange.z-woodRange.y),0.,1.);
         #endif
         #ifdef LEGGERO
         // (the light game: the next is whole before the last goes, leaves too. A share of each left holes: a standing car saw the sky through a birch)
@@ -214,6 +229,8 @@ void main(){
           #ifdef CHIOMA
           #ifdef RICCO
           if(info.x>1.5?uv.y<.4:info.x>.25&&info.x<.55)reachLod*=min((info.x>1.5?uv.y>.2:info.x<.35)?fronde.z:fronde.w,1.+${(OLTRE-1).toFixed(2)}*clamp((length(m[1])-${GRANDE[0]})*${(1/(GRANDE[1]-GRANDE[0])).toFixed(1)},0.,1.));
+          else reachLod*=folla;
+          bool foglia=info.x>1.5?uv.y>.4:info.x<.25||info.x>.55; // (oak, maple, birch)
           #endif
           float r=woodRange.x*reachLod,cu=clamp((dist+.39*phase*reachLod-${VICINO[0]}*r)/(${(VICINO[1]-VICINO[0]).toFixed(3)}*r),0.,1.);
           bool closer=kind>1.5,middle=kind>.5&&cu<1.;
@@ -221,9 +238,26 @@ void main(){
             // (the branches of a crown go a little one after the other)
             float cut=.3*clamp((info.z-.9)*5.,0.,1.);
             keep=closer?1.-CAMBIO(cu):middle?-clamp(cu*CRESCE-cut,0.,1.):1.-CAMBIO(farMix);
-          }else
+            #ifdef RICCO
+            if(closer&&foglia)keep=1.-clamp((cu-${FOGLIE[0]}-${(FOGLIE[1]/.3).toFixed(3)}*cut)*${(1/FOGLIE[2]).toFixed(3)},0.,1.); // (bough after bough: cambio.js)
+            #endif
+          }else{
             // The wood of two levels stands in the same place: the next is whole before the last goes.
             keep=closer?1.-clamp(cu*2.-1.,0.,1.):middle?-clamp(cu*2.,0.,1.):1.-clamp(farMix*6.7-5.7,0.,1.);
+            #ifdef RICCO
+            // (first the trunk and the limbs, and twig after twig, before the leaves on them)
+            if(foglia&&closer)keep=1.-clamp(vento.w>=1.?(cu-${FOGLIE[0]}-${(LEGNO[1]-FOGLIE[0]-FOGLIE[2]).toFixed(3)}*clamp((info.z-.9)*5.,0.,1.))*${(1/FOGLIE[2]).toFixed(3)}:(cu-${LEGNO[0]})*${(1/(LEGNO[1]-LEGNO[0])).toFixed(4)},0.,1.);
+            else if(foglia&&middle)keep=-clamp(cu*${(1/LEGNO[0]).toFixed(4)},0.,1.);
+            // There is only one bole at a time. Length after length of the near one gone, with the middle one in it, the outline of a trunk ten metres away
+            // stepped in and out by seven points of a 4K picture, and pale and dark bands lay across it. Now its corners move onto the flat sides of the middle
+            // one, and where they have arrived the two change places.
+            // (And before its card it goes in even dots over six metres, not in rings within two: stripes from the ground to the crown.)
+            if(info.w<.0001){
+              float fine=foglia?${LEGNO[1].toFixed(3)}:${TRONCO.toFixed(3)};bool primo=cu<fine;
+              if(closer){keep=primo?1.:0.;p+=lato*smoothstep(.08,.94,cu/fine);}else if(middle)keep=primo?0.:-1.;else{keep=1.-clamp(farMix*2.2-1.2,0.,1.);cartaVia=farMix;}
+            }
+            #endif
+          }
           #endif
         }
       }
@@ -267,7 +301,7 @@ void main(){
     #ifdef CHIOMA
     // Measured extents of the four card bands (tools/chiome.mjs tiles): clear
     // sky round a crown is most of what a forest of cards costs.
-    float pickF=fract(sin(dot(q.xz,vec2(41.37,17.93)))*4375.85);
+    float pickF=sorteggio(q.xz);
     // the hemlock row holds two sides of hemlock, then two of white pine
 #ifdef RAMI2
     float pineF=slotF>2.5&&slotF<3.5?isPine(pickF,m[2].z):0.;
@@ -280,11 +314,19 @@ void main(){
     if(slotF>2.5)ext=slotF<3.5?pineF>.5?vec4(.1,.7,.95,.86):vec4(1.,.96,.73,.31):vec4(.85,.69,.51,.19);
 #endif
     breadth=uv.y<.01?ext.x:uv.y<.17?max(ext.x,ext.y):uv.y<.49?max(ext.y,ext.z):uv.y<.78?max(ext.z,ext.w):ext.w;
+#ifdef LEGGERO
+    // (a far card of two triangles, filare.js: one outline from foot to top)
+    if(position.z>.5)breadth=slotF<.5?.97:slotF<1.5?.82:slotF<2.5?.63:slotF<3.5?1.:mix(.96,.38,uv.y);
+#endif
     #endif
     p.x*=breadth;
+    #ifdef DEPTH
+    float alto=taglio;
+    if(taglio<1e3){float su=dot(suolo,vec3(q.xz,1.))-q.y;if(su<m[1].y+4.)alto=max(alto,su);}
+    #endif
     #if defined(DEPTH)&&defined(LIEVE)
     // (the feet alone: of a grown hardwood that is the trunk, and the wide empty card round it cost ten times as much)
-    if(taglio<1e3&&slotF<2.5&&m[1].y>19.)p.x=clamp(p.x,-1.4/max(1.,m[0].x),1.4/max(1.,m[0].x));
+    if(alto<7.&&slotF<2.5&&m[1].y>19.)p.x=clamp(p.x,-1.4/max(1.,m[0].x),1.4/max(1.,m[0].x));
     #endif
     vec2 sampleUV=vec2(.5+p.x,uv.y);
     coord=(grid+sampleUV*.987+.0065)*vec2(.25,.2);
@@ -317,7 +359,7 @@ void main(){
       alta=1.+${PINO.toFixed(3)}*pineF;
     }
 #ifdef DEPTH
-    {float cut=(taglio/alta+.84*m[2].z)/max(.01,m[1].y);if(p.y>cut){coord.y+=(cut-p.y)*.987*.125;p.y=cut;}}
+    {float cut=(alto/alta+.84*m[2].z)/max(.01,m[1].y);if(p.y>cut){coord.y+=(cut-p.y)*.987*.125;p.y=cut;}}
 #endif
     vec2 delta=right*(p.x*m[0].x*alta);
     local=vec3(delta.x,(p.y*m[1].y-.84*m[2].z)*alta,delta.y);
@@ -367,8 +409,16 @@ void main(){
 #ifdef RAMI2
       // the card leans and swings with the number of the tree it stands for (vento.js)
       float HF=slotF<.5?17.:slotF<1.5?17.4:slotF<2.5?20.3:slotF<3.5?20.5+4.*pineF:14.9,bareF=leafless(slotF,fallCode,pickF)?1.:0.;
+#ifdef DEPTH
+      // (the wind of the tree's own place, not as the camera estimates it from where it is: a tile of the sun's map that is drawn later has to show the same tree)
+      vec4 airF=ventoLand(q.xz);vec3 landF=vec3(airF.x,airF.zw);
+#else
       vec4 airF;vec3 landF=ventoThere(q.xz);
-      local.xz+=ventoStem(q.xz,HF*sc,vTree.x,pickF,bareF,landF,airF)*ventoBow(vFusto.z/HF).x;
+#endif
+      local.xz+=ventoStem(q.xz,HF*sc,vTree.x,pickF,bareF,landF,airF)*ventoBow(vFusto.z/HF).x;${lite?`
+#ifdef MOTO
+      if(ventoB.w>0.&&dot(q-cameraPosition,q-cameraPosition)<12100.){passo.xz=-ventoCima;vec4 a_;ventoDt=ventoB.w;passo.xz+=ventoStem(q.xz,HF*sc,vTree.x,pickF,bareF,landF,a_);ventoDt=0.;passo.xz*=ventoBow(vFusto.z/HF).x;}
+#endif`:''}
       vAria=vec2(ventoPale(airF,landF,bareF),0.);
 #endif
     }
@@ -377,7 +427,7 @@ void main(){
    if(info.x<2.5){
     // Near trees (arbor.js). The second species of a slot (beech, red
     // maple, aspen) swaps its spray cell and bark per tree.
-    float pick=fract(sin(dot(q.xz,vec2(41.37,17.93)))*4375.85);
+    float pick=sorteggio(q.xz);
     bool card=info.x>1.5;
     #ifdef CHIOMA
     float slot=card?4.-floor(uv.y*5.):info.x>.5?2.:floor(info.x*10.+.01);
@@ -422,6 +472,10 @@ void main(){
       vec3 z2=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])),eye=normalize(VERSO*m/z2-hub);
       // near the eye they keep still: nothing may turn as you pass by
       float still=smoothstep(9.,24.,length(VERSO));
+#if defined(RICCO)&&!defined(DEPTH)
+      // (farther off a spray is sent without the fold along its middle, chioma-base.js snella: on the way there it opens)
+      if(info.x>1.9)p-=asse*(dot(p-hub,asse)*smoothstep(${PIEGA[0].toFixed(1)},${PIEGA[1].toFixed(1)},length(playerPos.xz-q.xz)));
+#endif
       p=hub+(slot>2.5&&abs(asse.y)>.5?dipped(p-hub,asse,eye,still):turned(p-hub,asse,eye,still,vGiro));
     }
     if(card&&slot<2.5){
@@ -523,8 +577,16 @@ void main(){
     // is thinned about its axis and everything outside it moves in with the
     // surface, so limbs stay seated. Plus a gentle sweep and one kink.
     float g1=fract(pick*91.7),g2=fract(pick*57.3+.21),g3=fract(pick*23.1+.63);
+    #ifdef CHIOMA
+    float girth=fustoGirth(slot,pick);
+    #else
     float girth=.42+.8*pow(g1,2.2);
+    #endif
     float r0=slot<.5?.36:slot<1.5?.3:slot<2.5?.17:.3,top=slot<.5?12.6:slot<1.5?13.8:slot<2.5?19.4:20.5;
+#ifdef RICCO
+    // (planted .47 m deep, scatter.js; the ground as it is drawn may lie a metre lower)
+    bool palo=!card&&info.w<.0001;if(palo&&p.y<-.5)p.y=min(p.y,-1.3/length(m[1]));
+#endif
     float yy=max(p.y,0.),rad=length(p.xz);
 #ifdef RAMI2
     float rt=r0*(1.-.85*min(1.,yy/top));
@@ -543,6 +605,32 @@ void main(){
     vec2 out2=p.xz/max(rad,1e-4);
     float sb=!card&&info.w<.0001?smoothstep(.1,.6,p.y):1.;
     p.xz=mix(p.xz*girth,p.xz-out2*(1.-girth)*min(rad,rt),sb);
+#ifdef RAMI2
+    // A dead needle tree: winters have taken half of its boughs and broken the others at all lengths, and what is left hangs. (All of them, one like the other, were the skeleton of a
+    // fish.) fallCode takes the length that is left along to the program that cuts, a tenth a metre, .5 where the wood ends.
+    if(slot>2.5&&fallCode*17.7778>=7.&&fallCode*17.7778<7.984){
+      float resta=.95;
+      if(card||info.w>.0001){
+        float chi=floor(vento.z),h9=fract(chi*.61803+pick*7.13),h8=fract(chi*.75488+pick*3.71);
+        if(h9<.5||card&&fract(uv.x*2.)<.5){gl_Position=vec4(3.,3.,3.,1.);return;} // (and its single shoots are gone: without needles they were crumbs in the air)
+        p.y-=(.02+.06*h8)*vento.x*vento.x;resta=clamp(.5+.1*(.35+3.4*h8*h8-vento.x),.02,.95);
+      }
+      fallCode=(7.+resta)/17.7778;
+    }
+    // A thin stem bears thin limbs: all of them had those of a veteran, pipes as thick as the pole they left. (The finest keep their size.)
+    if(!card&&info.w>=.0001&&slot<2.5){esile=1.-(1.-clamp(.3+.82*girth,.6,1.))*smoothstep(.008,.035,asse.x);p-=nrm*asse.x*(1.-esile);}
+#endif
+#ifdef RICCO
+    // The nearest trees have a foot of their own (radici.js). Where that goes back into the stem the stem itself widens toward the ground, with two or three
+    // buttresses, another way on every tree: beyond, each trunk in the wood ended like a sawn post.
+    if(palo){
+      float largo=smoothstep(14.,25.,length(cameraPosition.xz-q.xz))*(1.-smoothstep(.2,.9,cartaVia))*exp(-2.7*max(0.,p.y*length(m[1])-.47)),giro=6.2832*uv.x;
+      p.xz*=1.+largo*(.62+.3*sin(giro*3.+pick*50.)+.2*sin(giro*2.+pick*83.));nrm=normalize(nrm+vec3(0.,.55*largo,0.));
+    }
+#endif
+#ifdef RAMI2
+    if(!card)vFusto.y=(info.w<.0001?length(p.xz):asse.x*esile)*length(m[0]); // (the radius of this piece of wood)
+#endif
     #ifdef CHIOMA
     // where a leaf stands against its own stem, seen from the eye: metres in
     // front of it, then beside it and up in the crown's own measure (fogliame.js)
@@ -618,10 +706,19 @@ void main(){
         vec3 fc=vec3(0.,slot<.5?10.5:slot<1.5?10.8:slot<2.5?12.2:slot>3.5?4.5:alt>.5?14.:7.,0.),fr=slot<.5?vec3(8.4,7.3,8.4):slot<1.5?vec3(7.8,7.4,7.8):slot<2.5?vec3(4.6,8.4,4.6):slot>3.5?vec3(3.6,11.2,3.6):alt>.5?vec3(7.,12.5,7.):vec3(5.7,14.5,5.7);
         vec3 fo=(p-fc)/fr,fd=(sun*m)/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))/fr;float fa=dot(fd,fd),fb=dot(fo,fd),fq=fb*fb-fa*(dot(fo,fo)-1.);
         vTree.y=fq<0.?0.:(max(0.,(-fb+sqrt(fq))/fa)-max(0.,(-fb-sqrt(fq))/fa))*smoothstep(1.6,5.,p.y); // (nothing at the foot: radici.js knows no crown)
-      }`:''}
+      }
+#ifdef RICCO
+      // (A shrub of the wood's edge, cespo.js, is made of the boughs of a crown, but is a small round body of its own: phase and kind 0 tell it.
+      // How far the sun has to come through that, as a number below nothing: by the sign fronda-ricca.js knows a shrub.)
+      else if(slot<2.5&&instanceMatrix[0].w==0.&&instanceMatrix[1].w==0.){
+        // (oak row: a young tree, cards of kind 1.7: a low mound)
+        bool alto=slot<.5,piatto=info.x<1.75;vec3 r=alto?vec3(1.25,1.6,1.25):piatto?vec3(1.,.5,1.):vec3(1.45,1.4,1.45),fo=(p-vec3(0.,alto?1.7:piatto?.28:1.15,0.))/r,fd=(sun*m)/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))/r;float fa=dot(fd,fd),fb=dot(fo,fd),fq=fb*fb-fa*(dot(fo,fo)-1.);
+        vTree.y=-.001-(fq<0.?0.:max(0.,(-fb+sqrt(fq))/fa));
+      }
+#endif`:''}
 #ifdef RAMI2
       // (the wind works on the form the tree has got by now)
-      float mite=1.-smoothstep(.45,.95,length(cameraPosition-q)/max(1.,woodRange.z));
+      float mite=1.-smoothstep(.45,.95,PRESTO(length(cameraPosition-q),sc)/max(1.,woodRange.z));
       if(slot<2.5)p+=storta(vento,pick,slot);
       #ifdef MOTO
       vec3 fermo=p;
@@ -629,7 +726,7 @@ void main(){
       p=treeWind(p,p-blade,q,rm,sc,vento,info,slot>2.5?faccia:asse,H,vTree.x,pick,bareTree?1.:0.,mite,vAria);
       #ifdef MOTO
       // the same leaf one picture ago (vento.js leafTag); past 110 m it goes less than half a pixel
-      if(ventoB.w>0.&&dot(q-cameraPosition,q-cameraPosition)<12100.){vec2 a_;ventoDt=ventoB.w;era=treeWind(fermo,fermo-blade,q,rm,sc,vento,info,slot>2.5?faccia:asse,H,vTree.x,pick,bareTree?1.:0.,mite,a_)-p;ventoDt=0.;}
+      if(ventoB.w>0.&&dot(q-cameraPosition,q-cameraPosition)<12100.){${lite?'vec2 da=-ventoCima,arco=ventoBow(fermo.y/H);vec4 a_;ventoDt=ventoB.w;da+=ventoStem(q.xz,H*sc,vTree.x,pick,bareTree?1.:0.,ventoHere(q.xz),a_);passo=vec3(da.x*arco.x,-arco.y/H*dot(da,(rm*fermo).xz),da.y*arco.x);':'vec2 a_;ventoDt=ventoB.w;era=treeWind(fermo,fermo-blade,q,rm,sc,vento,info,slot>2.5?faccia:asse,H,vTree.x,pick,bareTree?1.:0.,mite,a_)-p;'}ventoDt=0.;}
       #endif
 #else
       p=treeSway(p,q,rm,normal,card?info.w:0.,ph,card,slot>1.5&&slot<2.5&&alt>.5?1.:0.);
@@ -663,7 +760,7 @@ void main(){
     // says how much of that it really is: the resolve (reconstruct.js thin) mixes so much of
     // its colour with what stands behind it.
     if(!proxy&&info.x<1.5&&asse.x>0.&&vGiro>.5&&passId<.5){
-      float r=asse.x*length(m[0]),want=min(12.*r,1.33*length(q-cameraPosition+local)/(projectionMatrix[1][1]*righe));
+      float r=asse.x*esile*length(m[0]),want=min(12.*r,1.33*length(q-cameraPosition+local)/(projectionMatrix[1][1]*righe));
       if(want>r){local+=N*(want-r);vGiro=r/want;}
     }
     #endif
@@ -686,7 +783,7 @@ void main(){
     #endif
     #ifdef MOTO
     if(gl_Position.w>.2){
-      vec4 o=gl_Position+projectionMatrix*vec4(mat3(viewMatrix)*(m*era),0.);
+      vec4 o=gl_Position+projectionMatrix*vec4(mat3(viewMatrix)*${lite?'passo':'(m*era)'},0.);
       vMoto=(o.xy/max(o.w,.1)-gl_Position.xy/gl_Position.w)*.5*vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.);
     }
     #endif
@@ -800,6 +897,9 @@ void main(){
   vec3 col;
 #if !defined(CHIOMA)||!defined(EQUAL)
   // (the colour pass draws what the depth pass has left standing)
+#ifdef RAMI2
+  if(vTree.x>5.5&&vMode.x<2.5&&fallCode*17.7778>=7.&&fallCode*17.7778<7.984&&fract(fallCode*17.7778)<.5)discard; // (a dead bough ends where it broke off)
+#endif
   if(abs(keep)<.99999){
     // Overlap for just the centre of the transition. Both species passes
     // use exactly complementary masks so no second layer of dots shows.
@@ -1078,8 +1178,8 @@ void main(){
     // Rain-soaked: deeper colour, a grey sky sheen on glancing blades.
     float soak=damp*rainCloud*(1.-snowCover);
     float Lc=dot(col,vec3(.3,.59,.11));
-    col=max(vec3(0.),mix(vec3(Lc),col,1.+.32*soak))*(1.-.1*soak);
-    col+=mist*(.085*soak*pow(1.-abs(dot(n,V)),3.));
+    col=max(vec3(0.),mix(vec3(Lc),col,1.+.32*soak))*(1.-.3*soak);
+    col+=mist*(.06*soak*smoothstep(.375,.875,2.*dot(nf,V)*nf.y-V.y));
 #endif
 #endif
 #if PARTE==0
@@ -1234,8 +1334,8 @@ void main(){
       // sheen on the glancing blades.
       float soak=damp*rainCloud*(1.-snowCover);
       float Lc=dot(col,vec3(.3,.59,.11));
-      col=max(vec3(0.),mix(vec3(Lc),col,1.+.32*soak))*(1.-.1*soak);
-      col+=mist*(.085*soak*pow(1.-abs(dot(n,V)),3.));
+      col=max(vec3(0.),mix(vec3(Lc),col,1.+.32*soak))*(1.-.3*soak);
+      col+=mist*(.06*soak*smoothstep(.375,.875,2.*dot(nf,V)*nf.y-V.y));
     }
 #endif
 #if PARTE==0
@@ -1259,9 +1359,8 @@ void main(){
       vec4 foot=groundContact(P);
       // (in the crown of a needle tree the bole stands in the shade of the boughs)
       ramoFine=vMode.w;
-      col=scorza(P,N,coord,sp2,vTree.w,mix(vFusto.z,foot.x,foot.w),vMode.y*vMode.z,sp2>5.5&&fallCode*17.7778<7.?fustoOmbra(sp2,vMode.y,vTree.z):1.,step(.01,vMode.w));
-      // a standing dead tree (scatter.js snag code): weathered wood, ash grey or, longer dead, silver
-      if(fallCode*17.7778>=(s2>2.5&&code<.5?7.:7.984)){float due=step(.62,fract(vTree.w*27.3));col=mix(dot(col,vec3(.3,.59,.11))*mix(vec3(1.04,1.,.93),vec3(.98,1.,1.03),due),col,.3)*mix(1.,1.45,due);}
+      float chiuso=vMode.y*vMode.z;if(fallCode*17.7778>=(s2>2.5&&code<.5?7.:7.984)){sp2=scorzaMorta(sp2,coord,vTree.w,mix(vFusto.z,foot.x,foot.w));chiuso=mix(1.,chiuso,.3);} // (a standing dead tree, scatter.js)
+      col=scorza(fustoPieno(P,N,vFusto.y),N,coord,sp2,vTree.w,mix(vFusto.z,foot.x,foot.w),chiuso,sp2>5.5&&fallCode*17.7778<7.?fustoOmbra(sp2,vMode.y,vTree.z):1.,step(.01,vMode.w));
     }
 #else
     bool birch=code>.5,aspen=code>1.02;
@@ -1391,6 +1490,9 @@ void main(){
   high/=1.+high*2.85*mix(1.,smoothstep(.12,.45,1.-min(col.r,min(col.g,col.b))/max(peak,.0001)),snowCover);
   col*=(min(peak,.591)+high)/max(peak,.0001);
 #if defined(RAMI2)&&defined(EQUAL)
+#ifndef LEGGERO
+  strisceQui=quotaStrisce(P,vTree.z); // (light.js, strips of mist)
+#endif
   gl_FragColor=vec4(aerial(col,P),leafTag(vMoto,sunTag()-1.));
 #ifdef FILI
   // (a twig thinner than a pixel, FILI, or one painted on a card, fogliame.js filo)
@@ -1398,6 +1500,9 @@ void main(){
   if(quota<.99&&passId<.5)gl_FragColor.a=1.975+.023*quota*smoothstep(.05,.14,quota);
 #endif
 #else
+#ifndef LEGGERO
+  strisceQui=quotaStrisce(P,vTree.z);
+#endif
   gl_FragColor=vec4(aerial(col,P),1.);
 #endif
 }`
@@ -1609,7 +1714,10 @@ uniform vec4 terrainLightRect;
 #ifdef LIEVE
       // (Where the card is empty nobody asks for the gaps in the crown: three reads of four saved on half of it. One tile of the light game's sun map took the
       // small chip 20 ms, and all of that was this line.)
-      if(texture2D(treeline,coord,-.26).a<.32||sunGap()>.5)discard;
+      // (Firs and spruces have not dropped their needles: near the car of the full game, too, the gaps leave most of a bough. Open right through, they laid bright
+      // islands on roads that lie in the closed shade of a fir wood.)
+      float a=texture2D(treeline,coord,-.26).a;
+      if(a<.32||(fallCode>.0004||a<.6)&&sunGap()>.5)discard;
 #else
       if(texture2D(treeline,coord,-.26).a<.32+.7*sunGap())discard;
 #endif
@@ -1635,6 +1743,10 @@ const foglia=ricche&&!!real&&!!prova
 // Leaf atlas of the near trees (tools/foliage.mjs): data, not colour.
 // Requested once at import so it is resident before the first frame.
 let leafMaps=null
+// Pictures of leaves and crowns that are asked for and not there yet: the first view waits for them (warmup.js).
+let attesi=0
+export const inViaggio=()=>attesi
+const manda=(url,ok)=>{let via=1;attesi++;const giunto=()=>{attesi-=via;via=0};return new T.TextureLoader().load(url,t=>{giunto();ok?.(t)},undefined,giunto)}
 // The light game: its short tree programs (fronda.js) read no slopes of leaves and crowns. One grey point instead of 15 MB to fetch and 100 MB on the card.
 const piatto=(...c)=>{const t=new T.DataTexture(new Uint8Array(c),1,1);t.needsUpdate=true;return t}
 export function foliageMaps(){
@@ -1644,7 +1756,7 @@ export function foliageMaps(){
     if(typeof document==='undefined'||typeof Image==='undefined'){
       t=new T.DataTexture(new Uint8Array([128,160,0,0]),1,1)
     }else{
-      t=new T.TextureLoader().load('./surface/'+name)
+      t=manda('./surface/'+name)
       t.anisotropy=filtro(8,'carta')
     }
     t.colorSpace=T.NoColorSpace
@@ -1726,7 +1838,9 @@ if(typeof document!=='undefined')foliageMaps()
 let far=null
 function farTrees(u){
   if(far)return far
-  far={treeline:{value:u.treeline?.value??null},impostors:{value:0},impostorN:{value:null}}
+  // (real roads: the old atlas has other cells, and with them every far crown stood there as a torn slab, seen on Dec 22 in a first picture that was faster than the
+  // file. An empty point draws none.)
+  far={treeline:{value:real?piatto(0,0,0,0):u.treeline?.value??null},impostors:{value:0},impostorN:{value:null}}
   if(typeof document!=='undefined'&&typeof Image!=='undefined'){
     const setup=(t,name)=>{
       t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.ClampToEdgeWrapping
@@ -1737,10 +1851,9 @@ function farTrees(u){
     // the far crowns light with the sun. Both must arrive before the switch.
     let colour=null,normal=null
     const ready=()=>{if(colour&&normal){far.treeline.value=colour;far.impostorN.value=normal;far.impostors.value=1}}
-    const loader=new T.TextureLoader()
-    loader.load(real?'./'+cartella+'chiome.png':'./surface/impostors.png',t=>{setup(t,'far impostors');colour=t;ready()},undefined,()=>{})
+    manda(real?'./'+cartella+'chiome.png':'./surface/impostors.png',t=>{setup(t,'far impostors');colour=t;ready()})
     if(lite&&real&&prova&&!foglia)normal=piatto(128,128,255,255)
-    else loader.load(real?'./'+cartella+'chiome-n.png':'./surface/impostors-n.png',t=>{setup(t,'far impostor normals');normal=t;ready()},undefined,()=>{})
+    else manda(real?'./'+cartella+'chiome-n.png':'./surface/impostors-n.png',t=>{setup(t,'far impostor normals');normal=t;ready()})
   }
   return far
 }
@@ -1763,35 +1876,44 @@ void main(){
   col*=Vcolor;
   float peak=max(col.r,max(col.g,col.b)),high=max(0.,peak-.591);
   col*=(min(peak,.591)+high/(1.+high*2.85))/max(peak,.0001);
+#ifndef LEGGERO
+  strisceQui=quotaStrisce(P,vTree.z);
+#endif
   gl_FragColor=vec4(aerial(col,P),1.);
 }`})
 }
 export function plantMaterials(u){
+  const via=prati&&ricche&&!contorni?{SEGNO:1}:{} // (the way itself, VIA:1, is off for now: with it the colour program puts some points a hair beside those of the depth program, and nobody paints them)
   // Real roads grow chioma.js crowns; the fictional one keeps its own.
-  const own=real?{CHIOMA:1,...(prova?{RAMI2:1,...(lite?{}:{FILI:1})}:{})}:{},natura=lite&&real&&prova?frondaLieve:natureFrag,corto=lite&&real&&prova&&typeof location!=='undefined'&&(rich?!/[?&]fondo=0/.test(location.search):/[?&]fondo=1/.test(location.search))
+  const una=rich?{UNA:1}:{} // (a strong Mac: crowns ask the sun maps with one read, light.js)
+  const own=real?{CHIOMA:1,...(prova?{RAMI2:1,...(lite?{}:{FILI:1})}:{}),...(foglia?{GRANA:1}:{})}:{},natura=lite&&real&&prova?frondaLieve:natureFrag,corto=lite&&real&&prova&&typeof location!=='undefined'&&(rich?!/[?&]fondo=0/.test(location.search):/[?&]fondo=1/.test(location.search))
   u.windGust??={value:new T.Vector4(.887,.462,3.2,0)}
   // The dots of every dissolve move on by one step per driving frame (nature.js
   // wind), else the averaging over frames sees one still pattern as a grid.
   u.trapasso??=trapasso
   u.righe??={value:1440} // rows of the picture (renderer.js resize)
+  u.quarti??={value:0} // 1: the depth pass gives its cover to the samples of the point (contorni.js)
   u.mirrorWood??={value:0} // riflessi.js
-  const conf={vertexShader:vertex,side:T.DoubleSide,uniforms:{...u,...foliageMaps(),...farTrees(u),woodScale:{value:1},fronde,rado:{value:0},spiragli:spiragli(),soloCarte:{value:real?1:2},woodRear:{value:125},woodAnchor:{value:new T.Vector2()},woodRange:{value:new T.Vector4(17,34,53,520)},windPath:{value:new T.Vector2()}},defines:own}
+  const conf={vertexShader:vertex,side:T.DoubleSide,uniforms:{...u,...foliageMaps(),...farTrees(u),woodScale:{value:1},fronde,piccoli,folla,rado:{value:0},spiragli:spiragli(),soloCarte:{value:real?1:2},woodRear:{value:125},woodAnchor:{value:new T.Vector2()},woodRange:{value:new T.Vector4(17,34,53,520)},windPath:{value:new T.Vector2()}},defines:own}
   return {
     // (names: what a driver refuses is reported by name, guardia.js)
     depth:new T.ShaderMaterial({...conf,name:'trees shadow',colorWrite:false,defines:{...own,DEPTH:1,...(lite&&'CHIOMA'in own?{LIEVE:1}:{})},fragmentShader:varying+depthFrag}),
-    mat:new T.ShaderMaterial({...conf,name:'trees',fragmentShader:common+varying+natura}),
+    mat:new T.ShaderMaterial({...conf,name:'trees',defines:{...own,...una},fragmentShader:common+varying+natura}),
     // Main-view trees: a depth prepass with the same alpha cut (grove-view.js)
     // lays the nearest leaf, limb and crown, so the full leaf and bark
     // shading runs once per pixel instead of once per overlapping spray.
     treePrepass:new T.ShaderMaterial({...conf,name:'trees depth',colorWrite:false,defines:{...own,PREPASS:1,...(corto?{FONDO:1}:{})},fragmentShader:common+varying+(corto?frondaFondo:natura)}),
-    treeColor:new T.ShaderMaterial({...conf,name:'trees colour',defines:{...own,EQUAL:1},depthWrite:false,depthFunc:T.EqualDepth,fragmentShader:common+varying+(foglia?frondaRicca:natura)}),
+    treeColor:new T.ShaderMaterial({...conf,name:'trees colour',defines:{...own,...via,EQUAL:1},depthWrite:false,depthFunc:T.EqualDepth,fragmentShader:common+varying+(foglia?frondaRicca:natura)}),
     // The tree line of the light game (filare.js): the same programs for cards alone. pre, color: depth first; one: cut and colour at once.
     carte:own.RAMI2&&lite?{pre:new T.ShaderMaterial({...conf,name:'carte pre',colorWrite:false,defines:{...own,CARTE:1,PREPASS:1,...(corto?{FONDO:1}:{})},fragmentShader:common+varying+(corto?frondaFondo:natura)}),
-      color:new T.ShaderMaterial({...conf,name:'carte',defines:{...own,CARTE:1,EQUAL:1},depthWrite:false,depthFunc:T.EqualDepth,fragmentShader:common+varying+(foglia?frondaRicca:natura)}),
-      one:new T.ShaderMaterial({...conf,name:'carte',defines:{...own,CARTE:1},fragmentShader:common+varying+(foglia?frondaRicca:natura)})}:null,
+      color:new T.ShaderMaterial({...conf,name:'carte',defines:{...own,...via,...una,CARTE:1,EQUAL:1},depthWrite:false,depthFunc:T.EqualDepth,fragmentShader:common+varying+(foglia?frondaRicca:natura)}),
+      one:new T.ShaderMaterial({...conf,name:'carte',defines:{...own,...via,...una,CARTE:1},fragmentShader:common+varying+(foglia?frondaRicca:natura)})}:null,
     // The same in parts (PARTE, fogliame.js): each pixel runs its own part only (spartito.js).
     treeParts:own.RAMI2&&!lite?Object.fromEntries([['foglie',1],['aghi',2],['legno',3],['carte',4],['cespugli',5]].map(([name,PARTE])=>[name,
-      new T.ShaderMaterial({...conf,name,defines:{...own,EQUAL:1,PARTE},depthWrite:false,depthFunc:T.EqualDepth,fragmentShader:common+varying+natureFrag})])):null,
+      new T.ShaderMaterial({...conf,name,defines:{...own,EQUAL:1,PARTE},depthWrite:false,depthFunc:T.EqualDepth,fragmentShader:common+varying+natureFrag})])):own.RAMI2&&foglia?(()=>{
+      // (a strong Mac: wood by one, everything that is a card by the other)
+      const [legno,foglie]=[['legno',3],['foglie',1]].map(([name,PARTE])=>new T.ShaderMaterial({...conf,name,defines:{...own,...via,...(PARTE===1?una:{}),EQUAL:1,PARTE},depthWrite:false,depthFunc:T.EqualDepth,fragmentShader:common+varying+frondaRicca}))
+      return {legno,foglie,aghi:foglie}})():null,
     escarpmentDepth:new T.ShaderMaterial({...conf,colorWrite:false,vertexShader:cragVertex,fragmentShader:'void main(){gl_FragColor=vec4(0.);}' }),
     crag:new T.ShaderMaterial({...conf,vertexShader:cragVertex,fragmentShader:common+varying+cliffFrag}),
     rock:new T.ShaderMaterial({...conf,defines:{ROCK:1},fragmentShader:common+varying+cliffFrag})

@@ -10,6 +10,7 @@ import {BROAD} from './real-siepi.js'
 import {real,roadPoint,heading} from './route.js'
 import {posa,posato} from './lastrico.js'
 import {suVia} from './sign-sites.js'
+import {catasta} from './cortile.js'
 import {bordo} from './real-viali.js'
 import {blob,mum,recinto,drum,accosto,ingombro,buche} from './real-yard.js'
 import {zucca,mais,balla,spaventapasseri} from './ottobre.js'
@@ -96,7 +97,7 @@ function mucchio(q,r,h,t,s,n){
 }
 // a tall paper bag, bellied by what is in it, its mouth open and heaped
 function sacco(q,u,o,s,t){
-  const {F,X}=q,p=terra(F,u,o,-.02),g=.5*(hsh(s,31)-.5),G=k.frame(p[0],p[2],F.tx*cos(g)+F.nx*sin(g),F.tz*cos(g)+F.nz*sin(g),F.nx*cos(g)-F.tx*sin(g),F.nz*cos(g)-F.tz*sin(g)),h=.74+.1*hsh(s,32),S=sty(C.CORE,[.3,.215,.135].map(c=>c*(.85+.25*hsh(s,33))),{seed:floor(hsh(s,34)*190)}),b=.09*(hsh(s,35)-.5)
+  const {F,X}=q,p=terra(F,u,o,-.02),g=.5*(hsh(s,31)-.5),G=k.frame(p[0],p[2],F.tx*cos(g)+F.nx*sin(g),F.tz*cos(g)+F.nz*sin(g),F.nx*cos(g)-F.tx*sin(g),F.nz*cos(g)-F.tz*sin(g)),h=.74+.1*hsh(s,32),S=sty(C.TRIM,[.3,.215,.135].map(c=>c*(.85+.25*hsh(s,33))),{seed:floor(hsh(s,34)*190)}),b=.09*(hsh(s,35)-.5)
   const A=[[.19,.13,0],[.215,.165,.34],[.205,.15,.7],[.2,.145,1]].map(([a,c,y],i)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z])=>k.at(G,x*a+b*y*y+.012*(hsh(s+i+x,36+z)-.5),z*c+.03*y*(hsh(s,37)-.5),p[1]+h*y)))
   for(let i=0;i<3;i++)for(let j=0;j<4;j++){const n=(j+1)%4,a=A[i][j],c=A[i][n];X.face([a,c,A[i+1][n],A[i+1][j]],[0,i*.3,.4,i*.3,.4,i*.3+.3,0,i*.3+.3],S,[(a[0]+c[0])/2-p[0],.05,(a[2]+c[2])/2-p[2]])}
   const c=k.at(G,b,0,p[1]+h-.03);blob(X,c[0],c[1],c[2],.17,.13,sty(C.LEAF,FOGLIE[t].map(v=>v*.7),{seed:(s*11)%190}),s,.16,3,8,.2)
@@ -185,7 +186,7 @@ function sedie(q,t){
 // a ring of stones with last night's ashes, chairs drawn up round it
 function fuoco(q,t){
   if(!libero(q,2.5,.6))return
-  const {F,M}=q,s=abs(q.d+q.l),A=sty(C.CORE,[.05,.047,.045]),n=11;prendi(q,1,1,'fuoco')
+  const {F,M}=q,s=abs(q.d+q.l),A=sty(C.TRIM,[.05,.047,.045]),n=11;prendi(q,1,1,'fuoco')
   for(let i=0;i<n;i++){const a=TAU*i/n,b=TAU*(i+1)/n,v=[terra(F,0,0,.05),terra(F,cos(a)*.95,sin(a)*.95,.03),terra(F,cos(b)*.95,sin(b)*.95,.03)];M.face(v,v.flatMap(c=>[c[0],c[2]]),A,[0,1,0])
     const p=terra(F,cos(a)*.55,sin(a)*.55,0),g=a+PI/2+(hsh(s+i,1)-.5)*.4,x=F.tx*cos(g)+F.nx*sin(g),z=F.tz*cos(g)+F.nz*sin(g),l=.13+.03*hsh(s+i,2);k.box(M,k.frame(p[0],p[2],x,z,z,-x),-l,l,-.09,.09,p[1]-.05,p[1]+.17+.06*hsh(s+i,3),pietra(s+i),'fblrt')}
   for(let i=0;i<3;i++){const a=i*2.1+s;k.beam(M,terra(F,cos(a)*.32,sin(a)*.32,.08),terra(F,-cos(a)*.22,-sin(a)*.22,.2),.09,sty(C.TRIM,[.04,.033,.03]))}
@@ -209,6 +210,7 @@ function dondolo(q,t){
 function legna(q,len,t){
   if(!libero(q,1.2,.6))return
   const {F,M}=q,a=len/2,y=su(q,a,.25)+.1,g=giu(q,a,.25)-.08,h=1.05+.2*hsh(q.d,1),G=sty(C.LOGS,[1,1,1]),W=sty(L.LUMBER,[.5,.42,.34],{seed:9}),s=q.d;prendi(q,a+.2,.5,'legna')
+  if(q.X?.Y&&y-g<.3){catasta({M,X:q.X,Y:q.X.Y},k,F,0,0,g+.1,{seed:abs(s)%97,w:len,h});return} // (on a steeper lawn the old one, it stands on legs of its own length)
   for(const o of [-.14,.14])k.beam(M,terra(F,-a-.1,o,.05),terra(F,a+.1,o,.05),.09,W)
   for(const e of [-a-.05,a+.05])for(const o of [-.17,.17])k.box(M,F,e-.045,e+.045,o-.045,o+.045,g,y+h+.12,W,'fblrt')
   // the top of a stack is never level

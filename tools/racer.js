@@ -7,6 +7,7 @@
 import {curve,clamp,SPAN,real} from '../src/route.js'
 import {law} from '../src/pilota.js'
 import {lineAt,leanAt,bendAt} from '../src/traiettoria.js'
+import {presa} from '../src/gomme.js'
 
 const {abs,sqrt,min,max,atan}=Math
 
@@ -43,14 +44,15 @@ function share(s,me,home,v){
 // Same law as the rivals (src/pilota.js), on a lane or, for line: an expert
 // who uses the whole width, on the racing line.
 function along(s,lane){
-  const [near,ahead,hard]=s.weather===4?law.snow:law.road,line=lane==null
-  const u=max(3,s.vel),slope=(line?leanAt(s.d+u*.15):0)+clamp(((line?lineAt(s.d+u*.03):lane)-s.l)*near/u,-.13,.13)
+  // Four real tyres and a body on springs answer later than the older model: he looks further ahead and asks for less at once (searched on three roads).
+  const [near,ahead,hard]=s.fisica?[.825,1.685,1.459]:s.weather===4?law.snow:law.road,t0=s.fisica?.227:.03,t1=s.fisica?.234:.15,line=lane==null
+  const u=max(3,s.vel),slope=(line?leanAt(s.d+u*t1):0)+clamp(((line?lineAt(s.d+u*t0):lane)-s.l)*near/u,-.13,.13)
   const course=s.yaw+Math.atan2(s.sideVel,u),most=min(u*.17,(12.5-3*s.wetness)/u)
-  const own=(line?(bendAt(s.d+u*.12)-curve(s.d+u*.12))*.33:0)+(s.racing?.608*curve(s.d+u*.1):0)
+  const own=s.fisica?(line?(bendAt(s.d+u*t1)-curve(s.d+u*t1))*.268:0)+(s.racing?.608*curve(s.d+u*.1):0):(line?(bendAt(s.d+u*.12)-curve(s.d+u*.12))*.33:0)+(s.racing?.608*curve(s.d+u*.1):0)
   return clamp((ahead*slope+hard*(slope-course)+own*u)/most,-1,1)
 }
 
-export function racer({lane=1.2,grip=9.2,decel=8.5,top=60,wheelbase=2.6,polite=false,line=false,calm:smooth=!!real}={}){
+export function racer({lane=1.2,grip=9.2,decel=8.5,top=60,wheelbase=2.6,polite=false,line=false,calm:smooth=!!real,share:part=.6,stop=.6}={}){
   const me={lane,target:0}
   me.controls=(s,dt=1/60)=>{
     const v=max(0,s.vel)
@@ -68,11 +70,13 @@ export function racer({lane=1.2,grip=9.2,decel=8.5,top=60,wheelbase=2.6,polite=f
     if(!free&&abs(want-home)>=.3)me.clear=0
     me.laneNow=me.laneNow==null||free?s.l:me.laneNow+(want-me.laneNow)*min(1,dt*1.6)
     // Speed target.
+    // With four real tyres he knows what they hold in this weather and asks for a share of it (part, on the brakes stop).
+    const G=s.fisica?presa(s):0,hold=G?G*part:grip,slow=G?G*stop:decel
     let target=top
     for(let i=0;i<=220;i+=4){
       const k=abs(free?bendAt(s.d+i):curve(s.d+i))
-      const corner=k>1e-4?sqrt(grip/k):top
-      target=min(target,sqrt(corner*corner+2*decel*max(0,i-v*.25)))
+      const corner=k>1e-4?sqrt(hold/k):top
+      target=min(target,sqrt(corner*corner+2*slow*max(0,i-v*.25)))
     }
     target=min(target,calm)
     me.target=target

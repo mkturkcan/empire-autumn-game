@@ -35,7 +35,6 @@ export const FOV=.72,KEL=1.5,DIP=.035
 // Cloud shadows: a square of this extent in the wind frame, tiled.
 const CAST=16384
 const f=x=>Number.isInteger(x)?x+'.':String(x)
-const prova=rich&&/[?&]prova=/.test(globalThis.location?.search||'') // TEMP (WATER, 17:51): the frayed rims, until they have been seen
 
 const noise=/*glsl*/`
 uvec3 pcg(uvec3 v){
@@ -195,6 +194,7 @@ float soft=.5;           // slow mottling, 1000 to 100 m
 float pelle=60.;         // how deep the thin skin goes here, in the depth s
 float svanire=0.;        // how far a heap has gone because the eye is near
 float meno=0.;           // what is taken off its depth there (m)
+float trama=.5;          // the soft noise of 96 to 12 m: where it is high a rim runs out in wisps
 const vec2 VENTO=vec2(.887,.462); // where the wind blows to (pioggia.js)
 #define APERTO (1.-strato.w*(1.-alto.x)) // 1 fair weather, 0 under a closed rain deck
 vec4 mapAt(vec2 w){return textureLod(mappa,w*(1./${f(TILE)}),0.);}
@@ -235,6 +235,7 @@ float heap(vec3 p,vec4 m,float foot,int fine){
     q2+=open*44.*(vec3(n.a,n.b,n.g)-vec3(.5,.6,.6));
     vec4 e=textureLod(fine3,q2*(1./${f(FINE)}),max(1.8*strato.w,log2(foot*${f(1.3*N3/FINE)})));
     vec3 crisp=1.-smoothstep(vec3(16.,8.,4.),vec3(48.,24.,11.),vec3(foot));
+    trama=e.a;
     // (one tower grows and is all heads, its neighbour has stopped and is smooth)
     float live=mix(.8,1.4,smoothstep(.35,.65,n.a))*(1.-.8*fuzz);
     {float k=small*live*(dot((e.rgb-.6)*crisp,vec3(62.,26.,9.)*(1.+.7*open))+open*(e.a-.5)*82.);s+=k>0.?k*smoothstep(-55.,-4.,s):k;}
@@ -273,11 +274,11 @@ float deck(vec3 p,float foot,int fine){
   // (stretched lumps are flat, not tall: their height follows the narrow side)
   vec4 a=textureLod(forma,vec3(w.x,p.y*${f(2/TILE)}/per,w.y)+vec3(.13,.41,.77),max(0.,log2(foot*${f(N3/TILE)}/per))+1.6*velo);
   vec4 b=textureLod(forma,p*(1./${f(FORM)})+vec3(.57,.23,.31),max(0.,log2(foot*${f(N3/FORM)}))+1.6*velo);
-  float lump=(a.g-.6)*1.+(a.b-.6)*.62+(b.g-.6)*.36+(b.b-.6)*.2;
+  vec4 e=vec4(.6,.6,.6,.5);float lump=(a.g-.6)*1.+(a.b-.6)*.62+(b.g-.6)*.36+(b.b-.6)*.2;
   if(fine>0){
     // Torn underside: wisps and small heads, none thinner than a step (far off, seen
     // along the layer, they would be drawn lines).
-    vec4 e=textureLod(fine3,p*(1./${f(FINE)}),1.6*(1.-alto.x)+max(0.,log2(foot*${f(N3/FINE)}))+2.*velo);
+    e=textureLod(fine3,p*(1./${f(FINE)}),1.6*(1.-alto.x)+max(0.,log2(foot*${f(N3/FINE)}))+2.*velo);
     lump+=mix(1.-smoothstep(1.6,5.5,foot),1.,alto.x)*(.42*(e.a-.5)+.15*(e.r-.6))+alto.x*(.26*(e.g-.6)+.16*(e.b-.6));
   }
   cav=.5+lump*.9;
@@ -293,7 +294,9 @@ float deck(vec3 p,float foot,int fine){
   }
   open+=part;thinD=mix(1.,mix(.18,1.,smoothstep(.05,.9,open))*(1.-.72*velo),alto.x);
   float s=min(p.y,(strato.z-p.y)*.8)-.5*strato.z*(1.-smoothstep(0.,.75,open))*alto.x+tetto.x*lump;
-  if(fronte.w>1.){
+${rich?`  // Its edge is torn by eddies of 100 down to 12 m, and little water is left in the shreds.
+  if(fine>0)s-=alto.x*(1.-smoothstep(.1,1.15,open))*(26.+300.*(.5-e.a)+80.*(.6-e.r)+70.*(.6-e.g)+40.*(.6-e.b));
+`:''}  if(fronte.w>1.){
     // The shelf: a long roll that hangs out of the front, in steps, smooth and combed.
     // Behind it the deck, before it the bright sky it is coming from.
     float g=(dot(p.xz,fronte.xy)-fronte.z+4200.*(a.a-.5)+1500.*(a.r-.6))*(1./1100.),r=exp(-g*g);
@@ -339,17 +342,20 @@ float dens(vec3 p,float foot,int fine,out float s){
       // (crisp on the crowns, soft toward the foot, where a heap melts into the haze)
       // (s counts through heads as steep as walls: 90 m of it are some 30 m of air. On a
       // small heap there is no room for that)
-      float skin=corpo.y*mix(.5,1.,smoothstep(300.,1100.,m.z))*mix(1.,1.5,fuzz)*mix(1.,mix(1.35,mix(.8,.3,smoothstep(.42,.64,soft)),smoothstep(.15,.65,p.y/max(200.,m.y)))*mix(1.,1.15,smoothstep(900.,1900.,m.z)),APERTO)+.7*foot,b=clamp(s/skin,0.,1.),f=clamp((floorS+12.)/36.,0.,1.);
+      float skin=corpo.y*mix(.5,1.,smoothstep(300.,1100.,m.z))*mix(1.,1.5,fuzz)*mix(1.,mix(1.35,mix(.8,.3,smoothstep(.42,.64,soft)),smoothstep(.15,.65,p.y/max(200.,m.y)))*mix(1.,1.15,smoothstep(900.,1900.,m.z)),APERTO)+.7*foot,b=clamp(s/${rich?'(2.*skin)':'skin'},0.,1.),f=clamp((floorS+12.)/36.,0.,1.);
       pelle=skin;
       // (the foot holds little water, the heads a lot)
       den=corpo.x*b*b*(3.-2.*b)*f*f*(3.-2.*f)*mix(mix(.4,.7,APERTO),1.,smoothstep(0.,420.,p.y))*mix(1.,.26,fuzz);
-      s=min(s,floorS+12.);
+${rich?`      // Round it a thin coat of what evaporates, a finger here and a house there, with holes in it: without it every heap was cut out with scissors.
+      {float M=corpo.w*mix(50.,180.,smoothstep(.36,.66,soft)),v=clamp(1.+s/M,0.,1.);
+      if(v>0.){den=max(den,corpo.x*.07*smoothstep(0.,.55,v-.58+2.3*(trama-.5))*f*f*(3.-2.*f));if(s<0.)s=min(s,-1.);}else s+=M;}
+`:''}      s=min(s,floorS+12.);
     }
   }
   if(strato.w>.001){
     orlo=1.;
     float keep=cav,sd=deck(p-vec3(0.,strato.y,0.),foot,fine);
-    if(sd>s){s=sd;stride=.6;den=max(den,.03*thinD*smoothstep(0.,alto.z*orlo,sd));}else cav=keep;
+    if(sd>s){s=sd;stride=.6;den=max(den,${rich?'mix(.03,.042,alto.x)':'.03'}*thinD*smoothstep(0.,alto.z*orlo${rich?'*(1.+1.6*alto.x)':''},sd));}else cav=keep;
   }
   return den;
 }
@@ -475,8 +481,9 @@ vec2 litDeck(vec3 p,float s,float foot,float phase){
   // the lanes between them bright. Light from the side shows the lumps instead.
   float up=clamp((p.y-.2*strato.z)/(.8*strato.z),0.,1.),lamp=smoothstep(.28,.78,c);
   float t=od*.0052,face=.5+.5*(.45*a1+.55*a2),crease=mix(mix(1.45,.62,lamp),mix(.68,1.1,lamp),max(up,dusk));
-  float sunny=mix(mix(.24,.12,dusk),1.,exp(-1.5*t))*mix(.35,1.3,face)*crease+phase*exp(-7.*t)*.8;
-  return vec2(sunny,(.5+.5*up)*crease);
+  float sunny=mix(mix(.24,.12,dusk),1.,exp(-1.5*t))*${rich?'mix(mix(.35,.1,dusk),mix(1.3,1.4,dusk),smoothstep(0.,1.,face))':'mix(.35,1.3,face)'}*crease+phase*exp(-7.*t)*.8;
+  // (rich: a band that the low sun strikes on one side is grey within and below, or it is one flat cream)
+  return vec2(sunny,(.5+.5*up)*crease${rich?'*mix(1.,mix(.45,1.,exp(-1.5*t)*face),dusk)':''});
 }
 void main(){
   vec3 d=nubiRay(gl_FragCoord.xy/size,heading);
@@ -535,7 +542,8 @@ void main(){
       way+=a*tm*.001;o.rg+=a*vec2(.035+.09*phase,.2);D+=dD;
     }
   }
-  for(int i=0;i<${lite?100:190};i++){
+  // (all looks for every machine: with 100 of them a ray that skims a few heads never came to the next cloud, whose rim then was a saw of single texels, or it was not there at all)
+  for(int i=0;i<190;i++){
     if(t>t1||D>5.)break;
     float h=eye.y+t*d.y+t*t*(1.-d.y*d.y)*7.86e-8-hb;
     vec3 p=vec3(eye.x+d.x*t+drift.x,h,eye.z+d.z*t+drift.y);
@@ -551,7 +559,7 @@ void main(){
     // Land on the surface itself, by the depths on both sides of it.
     if(!inside){
       if(s>2.+foot*.4&&t-last>2.&&seek<8){seek++;t=mix(last,t,(seek&1)==1?clamp(sl/min(-1e-3,sl-s),.05,.9):.5);continue;}
-      facing=smoothstep(.12,.6,(s-sl)/max(1.,t-last));
+      facing=${rich?'s<0.?.6:':''}smoothstep(.12,.6,(s-sl)/max(1.,t-last));${rich?' // (its coat has no side)':''}
       inside=true;seek=0;
     }
     float roofed=strato.w>.001?min(1.,strato.w*2.5)*smoothstep(-1.3*tetto.x-fronte.w,-.3*tetto.x-fronte.w,h-strato.y):0.;
@@ -762,31 +770,11 @@ vec2 nubiUV(vec3 q,vec2 h){
   float e=(atan(q.y,l)+${f(DIP)})*${f(1/(Math.PI/2+DIP))};
   return vec2(.5+(atan(x,z)+${f(FOV)}*x)*.15915494,sat(${f(1+KEL)}*e/(1.+${f(KEL)}*e)));
 }
-${prova?/*glsl*/`uniform vec2 nubiVia; // the drift of the field, as in nubiWind
-vec4 trama=vec4(-1.),filo=vec4(0.);
-// What the panorama of the light game cannot hold: one texel of it is as wide as five dots of a 4K picture, so every heap had an even, soft rim, cut out with
-// scissors. Eddies of 60 and 14 m push the lookup about, eat into what is thin and leave the rim crisp here and frayed there. Seen across the light a
-// heap is brighter on the side of the sun, for its own width a stretch farther in it lies in its own shade.
-vec4 sfrangia(sampler2D map,vec3 from,vec2 h,vec3 d,float t){
-  if(trama.x<0.){
-    vec2 q=(eyePos.xz+d.xz*t+nubiVia+d.xz*inversesqrt(max(1e-8,dot(d.xz,d.xz)))*(d.y*t))*.0017;
-    float l=max(0.,log2(t*.00061));trama=textureLod(fields,q,l)-.5;filo=textureLod(fields,q*4.3+.37,l+2.1)-.5;
-  }
-  vec4 e=trama+.62*filo;vec2 w=vec2(textureSize(map,0)),uv=nubiUV(d*t+from,h)+e.rg*vec2(6.5,4.5)*(1.-.7*rainCloud)/w;
-  vec4 z=textureLod(map,uv,2.4*smoothstep(-.02,.22,trama.a));
-  float a=1.-z.a;if(a<.004)return z;
-  float b=clamp(a+(e.b+.5*e.a)*4.4*a*(1.-a),0.,1.),mu=dot(d,sun),lato=(1.-mu*mu)*(1.-rainCloud);
-  z.rgb*=b/a;z.a=1.-b;
-  float chiaro=textureLod(map,nubiUV((d+(sun-d*mu)*inversesqrt(max(1e-4,1.-mu*mu))*.02)*t+from,h),2.6).a;
-  z.r*=(1.+.5*e.b)*mix(1.,mix(.7,1.24,smoothstep(.05,.8,chiaro)),lato);
-  return z;
-}
-`:''}vec4 nubiOne(sampler2D map,vec3 from,vec2 h,vec3 d,float t,float lod,vec3 key,vec3 fill){
+vec4 nubiOne(sampler2D map,vec3 from,vec2 h,vec3 d,float t,float lod,vec3 key,vec3 fill){
   // First how far the cloud is, from a coarse level, then the cloud itself.
   vec4 z=textureLod(map,nubiUV(d*t+from,h),log2(float(textureSize(map,0).x)*.0027));
   t=(z.b*1000.+t*.03)/(1.03-z.a);
-${prova?`  if(passId<.5&&skyNoDisc<.5){if(z.a<.998)z=sfrangia(map,from,h,d,t);return vec4(key*z.r+fill*z.g,z.a);}
-`:''}  z=textureLod(map,nubiUV(d*t+from,h),lod);
+  z=textureLod(map,nubiUV(d*t+from,h),lod);
   return vec4(key*z.r+fill*z.g,z.a);
 }
 vec3 evening(float mu){return mix(mix(nubiRose,vec3(1.),smoothstep(-.45,.6,mu)),nubiRim,smoothstep(.72,.985,mu));}
@@ -821,8 +809,8 @@ vec3 iceCloud(vec3 d,vec3 c){
   k=sat(k)*smoothstep(.004,.1,d.y);
   float mu=dot(d,sun);
   vec3 col=(keyLight*evening(mu)*(.34+.1*hgN(mix(.7,.5,chiuso),mu))+skyFill*.75)*filtro();
-  // Its crystals bend the light by 22 degrees, red the least: the ring round a winter sun.
-  if(chiuso>.01){vec3 r=acos(clamp(mu,-1.,1.))*57.2958-vec3(21.7,22.,22.4);col*=mix(1.,.62,chiuso)*(1.+.17*chiuso*smoothstep(-.5,.4,r)*exp(-max(r,vec3(0.))*.4));}
+  // Its crystals bend the light by 22 degrees, red the least: the ring round a winter sun. (Faint: where trees and slopes leave a piece of it only, a clear line looked like a scratch in the sky.)
+  if(chiuso>.01){vec3 r=acos(clamp(mu,-1.,1.))*57.2958-vec3(21.7,22.,22.4);col*=mix(1.,.62,chiuso)*(1.+.09*chiuso*smoothstep(-1.5,.9,r)*exp(-max(r,vec3(0.))*.28));}
   return mix(c,col,k*.62);
 }
 vec3 air(vec3 d,float u){
@@ -844,7 +832,8 @@ vec3 air(vec3 d,float u){
   sky=mix(sky,iceCloud(d,sky),smoothstep(.12,.8,cl.a));
   // On the side the light comes from a rain deck is thinner toward the horizon: a
   // bright strip there, and the shafts of rain stand dark before it.
-  float low=smoothstep(.5,1.,rainCloud)*(1.-snowCover),front=sat(stormGap.w*1.6-.6);
+  // (it follows the deck, not the light: the veil before the hills is there as soon as the deck is)
+  float low=(stormGap.w>.01?smoothstep(.5,1.,rainCloud):smoothstep(.12,.6,rainCloud))*(1.-snowCover),front=sat(stormGap.w*1.6-.6);
   if(low+front>.001){
     float y=max(d.y-.01,0.),to=dot(d.xz,sun.xz)*inversesqrt(max(1e-6,dot(d.xz,d.xz)*dot(sun.xz,sun.xz)));
     // (a storm has its bright strip under the front, and a gray one on the other side)
@@ -852,8 +841,13 @@ vec3 air(vec3 d,float u){
   }
   vec3 color=min(sky*cl.a+cl.rgb,vec3(64.));
   // It rains between here and the deck too: low over the land both are one
-  // grey, a shade lighter than the ridges that stand in it.
-  if(terrainLightRect.w>.5)color=mix(color,haze*1.07,mix(.64,.5,front)*low*(1.-smoothstep(.0,mix(.26,.17,front),d.y))*(1.-gap)*(1.-.7*front));
+  // grey, a shade lighter than the ridges that stand in it. (Right over the horizon it is all veil: the far shore of the Hudson was a pale band there.)
+  if(terrainLightRect.w>.5){
+    // (While the deck opens, the air before the hills is in the light again and the cloud behind them is not yet. The sky low behind them has as much of that air
+    // before it as the farthest of them: without it a peak over the lake stood white against the dark, NY-73 at 5500 m.)
+    float basso=stormGap.w>.01?0.:(1.-exp(-480.*rainVeil.y/max(d.y,.02)))*(1.-smoothstep(.05,.17,d.y))*(1.-smoothstep(.7,.92,rainCloud))*(1.-snowCover);
+    color=mix(color,haze*1.07,max(basso,mix(mix(.97,.64,smoothstep(.01,.1,d.y)),.5,front)*low*(1.-smoothstep(.0,mix(.26,.17,front),d.y))*(1.-gap)*(1.-.7*front)));
+  }
   // Lightning far inside the deck: a glow that shows its lumps.
   if(flash.w>.001){
     float m=1.-dot(d,flash.xyz);
@@ -951,7 +945,7 @@ export class Nubi{
     const U=value=>({value})
     Object.assign(u,{nubiA:U(null),nubiB:U(null),nubiVeli:U(null),nubiOmbra:U(null),
       nubiFromA:U(new V3()),nubiFromB:U(new V3()),nubiHead:U(new V4(0,-1,0,-1)),nubiMix:U(new V4(1,1900,0,0)),
-      nubiFall:U(new V4(0,0,1650,0)),nubiWind:U(new V2()),nubiVia:U(new V2()),nubiKey:U(new V3(1,1,1)),nubiFill:U(new V3(.3,.35,.45)),nubiRim:U(new V3(1,1,1)),nubiRose:U(new V3(1,1,1)),nubiIce:U(new V4(0,0,1,0)),nubiReise:U(new V4(1,0,0,0)),nubiDim:U(1)})
+      nubiFall:U(new V4(0,0,1650,0)),nubiWind:U(new V2()),nubiKey:U(new V3(1,1,1)),nubiFill:U(new V3(.3,.35,.45)),nubiRim:U(new V3(1,1,1)),nubiRose:U(new V3(1,1,1)),nubiIce:U(new V4(0,0,1,0)),nubiReise:U(new V4(1,0,0,0)),nubiDim:U(1)})
     // Storm (set by pioggia.js): the bright gap under the front (direction xz, half
     // width, strength) and the lightning inside the deck (direction, strength).
     u.stormGap??=U(new V4());u.flash??=U(new V4(0,1,0,0));u.skyFill??=u.bounce
@@ -1031,7 +1025,7 @@ export class Nubi{
   }
   // Panorama size by quality preset.
   fit(view){
-    const px=view?.pixels??16e6,[w,h,n]=lite?rich?[3072,576,192]:[2048,384,128]:px>=14e6?[8192,1536,112]:px>=4e6?[6144,1024,80]:px>=2e6?[4096,768,64]:[3072,576,64]
+    const px=view?.pixels??16e6,[w,h,n]=lite?rich?[3072,768,256]:[2048,384,128]:px>=14e6?[8192,1536,112]:px>=4e6?[6144,1024,80]:px>=2e6?[4096,768,64]:[3072,576,64]
     if(w===this.width)return
     this.width=w;this.height=h;this.strips=n
     for(const t of this.pans)t.setSize(w,h)
@@ -1223,6 +1217,8 @@ export class Nubi{
     // (the shade of a fair-weather heap is blue-gray, lit by the sky)
     const clear=(1-a5)*(1-cover)
     u.nubiFill.value.set(f.x*(1.12-.05*fair-.1*clear),f.y*(mix(1.15,1.05,a5)-.03*clear),f.z*(mix(1.15,1.36,a5)-.08*fair+.12*clear))
+    // (their shade is a grey violet, and they stay under the white of the picture, where they have a form)
+    if(rich){const q=u.nubiFill.value;q.x*=1+.12*fair;q.y*=1-.16*fair;q.z*=1+.04*fair;u.nubiKey.value.multiplyScalar(1-.2*fair)}
     // Under a rain deck no colour of the low sun is left: blue-gray, a trace of it at most.
     // (the fictional road is exposed darker, and its sun is weaker)
     if(!real){u.nubiKey.value.multiplyScalar(1.45);u.nubiFill.value.multiplyScalar(1.45)}
@@ -1239,7 +1235,7 @@ export class Nubi{
     // The new panorama takes over within a second and then stands alone: two at once
     // are never as sharp as one, and cost twice the fetches.
     u.nubiMix.value.set(this.fresh?1:smooth(0,1,this.next/64),ref.x+(p.deck>.5?p.lift:220),p.ice,p.ripple)
-    u.nubiWind.value.set(mod(this.off.x,TILE*4),mod(this.off.y,TILE*4));u.nubiVia.value.copy(u.nubiWind.value)
+    u.nubiWind.value.set(mod(this.off.x,TILE*4),mod(this.off.y,TILE*4))
     // The high wind has veered and runs half as fast again.
     const [c2,s2]=this.veer,x=this.off.x*1.5,y=this.off.y*1.5
     u.nubiIce.value.set(mod(x*c2+y*s2,2*TILE),mod(y*c2-x*s2,2*TILE),c2,s2)

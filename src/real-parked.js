@@ -9,14 +9,15 @@
 // so that a lot is full from as far as it is seen.
 import {Motor} from './motor.js'
 import {Sosta,cerchi} from './sosta.js'
-import {models,plateSeed} from './fleet.js'
+import {models,plateSeed,mano} from './fleet.js'
 import {real,heading,random,roadPoint} from './route.js'
 import {nearestD} from './real-buildings.js'
 import {calpesto,sgombra} from './calpesto.js'
 import {ingombri} from './ingombri.js'
+import {segna,partiti} from './solchi.js'
 
-// The six bodies of the county, as often as they stand about; no: those the neighbours have already.
-const TIPI=[['sedan',28],['crossover',27],['pickup',20],['4',10],['3',9],['5',6]].map(([f,w])=>[models.findIndex(m=>m.file===f),w]).filter(q=>q[0]>=0)
+// The seven bodies of the county, as often as they stand about; no: those the neighbours have already.
+const TIPI=[['sedan',19],['trillium',10],['suv',27],['crew',20],['4',10],['3',9],['5',6]].map(([f,w])=>[models.findIndex(m=>m.file===f),w]).filter(q=>q[0]>=0)
 const tipo=(h,no=[],giro=[])=>{ // giro: those farther round, each makes its kind rarer
   const L=TIPI.filter(q=>!no.includes(q[0])),K=(L.length?L:TIPI).map(([i,w])=>[i,w/(1+4*giro.filter(v=>v===i).length)]);let t=h*K.reduce((a,q)=>a+q[1],0)
   for(const [i,w] of K){if(t<w)return i;t-=w}
@@ -30,11 +31,11 @@ const COLOURS=[['#e4e4e0',23],['#101214',19],['#3b4046',15],['#a6aaae',12],['#1b
   ['#511318',4],['#23402f',4],['#69775f',1.5],['#b2a488',2],['#4a3423',1.5],['#b4531b',.7],['#8da4b6',1.3]]
 const pickColour=h=>{let t=h*100,i=0;while(i<COLOURS.length-1&&t>=COLOURS[i][1])t-=COLOURS[i++][1];return COLOURS[i][0]}
 // Two cars in each other's way, with room for a door on either side.
-const MEZZO={pickup:[2.99,1.03],crossover:[2.3,.93],3:[2.42,.94],5:[2.4,.96]}
+const MEZZO={crew:[3.02,1.03],suv:[2.34,.93],trillium:[2.43,.92],3:[2.42,.94],5:[2.4,.96]}
 // One row along the road: bumper to bumper .4 to 1.6 m, now and then the room of a car that has left.
 function riga(r,rng,along){
   // (a pickup is a hand wider on either side: none beside a kerb, where the lane it leaves is three metres)
-  const o=[],L=[],n=r.length,larghi=r[0].corsia?TIPI.map(q=>q[0]).filter(i=>models[i].file==='pickup'):[];let e=r[0].d-2.9+.6*rng()
+  const o=[],L=[],n=r.length,larghi=r[0].corsia?TIPI.map(q=>q[0]).filter(i=>models[i].file==='crew'):[];let e=r[0].d-2.9+.6*rng()
   for(const fine=r[n-1].d+2.9;;){
     const v=tipo(rng(),pieni(L.slice(-4),[...L.slice(-1),...larghi])),m=(MEZZO[models[v].file]??[2.42])[0],d=e+m;if(d+m>fine+.2)break
     let q=r[0];for(const b of r)if(Math.abs(b.d-d)<Math.abs(q.d-d))q=b
@@ -95,7 +96,7 @@ function collect(root){
   return root.userData.sosta=posa(tenuti)
 }
 // From the middle to the front and to the rear axle, and half the track
-const PASSI={sedan:[1.49,1.36,.8],crossover:[1.34,1.3,.81],pickup:[1.95,1.75,.87],3:[1.2,1.34,.84],4:[1.32,1.45,.88],5:[1.18,1.31,.82]}
+const PASSI={sedan:[1.49,1.36,.8],suv:[1.345,1.345,.803],trillium:[1.44,1.435,.792],crew:[1.8465,1.8465,.862],3:[1.2,1.34,.84],4:[1.32,1.45,.88],5:[1.18,1.31,.82]}
 export const passi=v=>PASSI[models[v]?.file]??PASSI.sedan
 // Settle on what is drawn under the four wheels. The plane through them gives
 // height, pitch and roll; where the ground is twisted two wheels sink by as much
@@ -120,6 +121,7 @@ function posa(spots){
   return spots.filter(s=>{
     const [a,b,w]=passi(s.variant),[p,q,r,t,n,m]=s.w,F=(p.y+q.y)/2,B=(r.y+t.y)/2,k=(F-B)/(a+b),h=(q.y+t.y-p.y-r.y)/(4*w),twist=Math.abs(p.y-q.y-r.y+t.y)/4
     s.y=F-k*a-.8*twist-.006;s.pitch=Math.atan(k);s.roll=Math.atan(h)
+    s.ruote=[p.y-k*a+h*w,q.y-k*a-h*w,r.y+k*b+h*w,t.y+k*b-h*w].map(y=>y-s.y) // (the ground under each wheel above the plane of the car: front left, front right, rear left, rear right)
     // on a lot or a drive that is drawn at any distance, with every wheel
     s.pad=p.pad&&q.pad&&r.pad&&t.pad;s.w=null
     if(s.lot&&![p,q,r,t].every(v=>v.pad||v.via))return false // (the bays of the summit loop end where its blacktop ends)
@@ -132,17 +134,20 @@ export function realParked(scene,trafficData,u,common,root){
   const release=(t,car)=>{car.removeFromParent();if(!pool.has(t.variant))pool.set(t.variant,[]);pool.get(t.variant).push(car);live.delete(t)}
   const stand=t=>{
     const car=pool.get(t.variant)?.pop()??new Motor(trafficData[t.variant],u,common,t.tint)
-    car.setPaint(t.tint)
+    car.setPaint(t.tint,mano(t.variant,t.tint))
     car.traverse(o=>{o.layers.set(5);o.layers.enable(0)})
     car.position.set(t.x,t.y,t.z)
     car.rotation.set(t.pitch,-t.yaw,t.roll,'YXZ')
     car.poseTraffic({parked:true,speed:0,travel:(t.d*7.3)%40,steer:0,brake:0,pitch:0,roll:0,plate:t.plate,grid:(t.plate%11),leaves:t.leaves,dusty:t.dusty},0,false)
+    // Every tyre stands on its own ground and sinks in by a finger: where the ground is twisted two of them were cut off flat, a hand deep.
+    for(const w of car.rims){const q=w.userData,y=(t.ruote?.[(w.position.z<0?0:2)+(w.position.x>0?1:0)]||0)-.012;q.rideOffset=Math.max(-.04,Math.min(.075,y));w.position.y=q.radius+q.rideOffset+q.hubShift}
+    car.updateCalipers?.()
     if(car.params.rest)car.params.rest.value=1
     car.updateMatrixWorld(true)
     scene.add(car)
     live.set(t,car)
   }
-  let R=0,x=1e9,z=1e9,round=[]
+  let R=0,x=1e9,z=1e9,round=[],orme=null
   // lines: height of the picture that is drawn. A whole car stands there before its melted form
   // begins to go (sosta.js) and stays until that covers it again; one comes per frame, the nearest
   // first, and only after a jump all of them. eye: the camera, where nobody else draws the lists.
@@ -159,6 +164,7 @@ export function realParked(scene,trafficData,u,common,root){
       stand(best);changed=true
     }
     if(changed)sosta.fill(x,z,t=>live.has(t),13)
+    if(u.snowCover.value>.01&&(way>12||!orme)){orme??=[...spots,...partiti(root.userData.posti,spots,heading)];segna(orme,p.x,p.z,(a,b)=>nearestD(a,b).dist)} // (their tracks in the snow: solchi.js, platz.js)
     if(eye)sosta.scelta(eye,p)
   }
   return {update,sosta,stand,drop:t=>release(t,live.get(t)),cars:live,get list(){return spots},get live(){return live.size}}

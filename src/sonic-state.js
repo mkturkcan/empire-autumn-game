@@ -90,9 +90,11 @@ export class SonicState{
   weather(s,camera){
     const p=this.packet,t=s.time??0
     // Prime the right microphone even before the first audio gesture.
-    p[14]=camera===4?1:0
+    // (The open two-seater, scoperta.js: no walls that hum, and the wind at the ears nearly as on the nose of the car.)
+    const open=this.open=camera===4&&fleet[s.carId]?.file==='roadster'
+    p[14]=camera===4?open?.15:1:0
     p[19]=listenerGain[camera]??1
-    p[34]=camera===2?.674:camera===3?1:0
+    p[34]=camera===2?.674:camera===3?1:open?.72:0
     this.rain=clamp(s.rain??0,0,1)
     p[37]=min(1,this.rain*(real?.84+.42*vento.gust:1)) // (real roads: it drums harder in the gust that bends the trees)
     p[38]=p[39]=p[40]=0
@@ -145,7 +147,7 @@ export class SonicState{
     const back=s.gear<0
     const fraction=s.shiftLength>0?s.shift/s.shiftLength:0
     const cfg=setup[s.carId]
-    p[0]=clamp(s.rpm,600,cfg.redline+200)
+    p[0]=clamp(s.rpm,cfg.motor?0:min(600,(cfg.idle??917)*.8),cfg.redline+200)
     p[1]=back?(s.reverseHold>.39?s.brake:0):s.throttle
     p[2]=s.driveLoad
     p[3]=speed
@@ -220,7 +222,8 @@ export class SonicState{
     p[109]=clamp((s.ride?.vibration||0)*125,-1,1)
     p[110]=s.competing?1:0
     p[111]=s.over||0
-    p[112]=max(s.draft||0,min(.62,abs(s.wind||0)*.7)) // the wake of another car, or the gusts of a storm (raffica.js)
+    const lee=s.draft||0,gust=min(.62,abs(s.wind||0)*.7)
+    p[112]=lee>=gust?lee:-gust // the wake of another car (there the wind drops as well), or below zero the gusts of a storm (raffica.js)
     p[113]=s.drift||0
     p[114]=this.voice
     p[35]=p[36]=0

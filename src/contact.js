@@ -1,5 +1,5 @@
 import {lineup} from './motor.js'
-import {setup} from './chassis.js'
+import {setup,mezzo} from './chassis.js'
 import {impactRide} from './ride.js'
 import {LENGTH,RAIL,PAVE,heading,curve,roadPoint,blend,bridges,tunnels,ranges,real,clamp,smooth} from './route.js'
 import {railKind} from './rails.js'
@@ -17,6 +17,8 @@ export const hulls=setup.map((cfg,i)=>{
   const shoulder=i===0 ? .178:i===1 ? .137:.091
   return [[n,-w+shoulder],[n,w-shoulder],[n-.298,w],[-b+.232,w],[-b,w-shoulder],[-b,-w+shoulder],[-b+.232,-w],[n-.298,-w]]
 })
+// How far a corner can stick out over the rail when the car stands across: with 2.42 for everybody the pickup was 28 cm inside before anybody noticed, and thrown back.
+const lungo=hulls.map(h=>max(2.42,.06+max(...h.map(p=>abs(p[0])))))
 
 function proxy(s,isPlayer){
   const pos=roadPoint(s.d,s.l)
@@ -267,7 +269,8 @@ export function receiveReaction(s,t,hit){
 }
 
 export function vehicleContact(player,traffic,isPlayer=true){
-  if(abs(player.d-traffic.d)>5.49||abs(player.l-traffic.l)>5.07)return
+  const far=lungo[isPlayer?player.carId:player.id]+lungo[traffic.id]+.1 // (two cars: under 5.5 m; the school bus alone reaches that far)
+  if(abs(player.d-traffic.d)>max(5.49,far)||abs(player.l-traffic.l)>max(5.07,far))return
   // flying over it
   if(isPlayer&&player.volo?.up>1.15)return
   const a=proxy(player,isPlayer),b=proxy(traffic,false)
@@ -327,15 +330,15 @@ export const roadWidth=larghezza
 // Costs a comparison while the car is on the asphalt.
 // 0 nothing there, 1 a barrier as on the road, 2 the body in space has the car.
 function margine(s){
-  const e=lineup[s.carId].edge*abs(cos(s.yaw))+2.35*abs(sin(s.yaw)),a=abs(s.l)
+  const L=mezzo[s.carId],e=lineup[s.carId].edge*abs(cos(s.yaw))+L*abs(sin(s.yaw)),a=abs(s.l)
   // on the asphalt stands at most a parked car that somebody has pushed there
   const dentro=a+e<PAVE-.12;if(dentro&&!s.solidi.spinta?.corpi.length)return 0
-  const side=s.l<0?-1:1,sp=abs(s.vel),reach=2.3+sp*.03
-  const p=roadPoint(s.d,s.l),near=s.solidi.near(p.x,p.z,2.75+sp*.012)
+  const side=s.l<0?-1:1,sp=abs(s.vel),reach=L-.05+sp*.03
+  const p=roadPoint(s.d,s.l),near=s.solidi.near(p.x,p.z,L+.4+sp*.012)
   let solid=false
   if(near.length){
     const h=heading(s.d)+s.yaw,c=cos(h),n=sin(h),w=lineup[s.carId].edge+.1+sp*.004
-    for(const q of near){const x=q.x-p.x,z=q.z-p.z,al=abs(x*n-z*c)-q.r,ac=abs(x*c+z*n)-q.r;if(al<2.55+sp*.012&&ac<w&&q.kind!=='end'){solid=true;break}if(q.kind==='end'&&al<2.6+sp*.02&&ac<w+.1&&a+e>RAIL-.1){solid=true;break}}
+    for(const q of near){const x=q.x-p.x,z=q.z-p.z,al=abs(x*n-z*c)-q.r,ac=abs(x*c+z*n)-q.r;if(al<L+.2+sp*.012&&ac<w&&q.kind!=='end'){solid=true;break}if(q.kind==='end'&&al<L+.25+sp*.02&&ac<w+.1&&a+e>RAIL-.1){solid=true;break}}
   }
   if(!solid){
     if(dentro)return 0
@@ -354,12 +357,12 @@ export function barrierContact(s,isPlayer=true,rails=s.rails){
   if(open&&margine(s)!==1)return
   const roadWidth=open?riva:larghezza
   const side=s.l<0?-1:1
-  if(abs(s.l)<1.747)return
-  const width=roadWidth(s.d,side,rails)
   const id=isPlayer?s.carId:s.id
+  if(abs(s.l)<4.167-lungo[id])return
+  const width=roadWidth(s.d,side,rails)
   const v=s.yaw+(!isPlayer&&s.sign<0?PI:0),c=cos(v),r=sin(v)
   const upright=lineup[id].edge*abs(c)
-  if(abs(s.l)+upright+2.42*abs(r)+.071<min(PAVE+.057,width))return
+  if(abs(s.l)+upright+lungo[id]*abs(r)+.071<min(PAVE+.057,width))return
   // Arc curvature makes the rail stand closer to the front and rear
   // corners on the outside of a bend. Test each chamfer against that arc.
   const k=curve(s.d),scale=1/max(.8,1-k*s.l),arc=k*scale

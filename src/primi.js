@@ -36,6 +36,9 @@ export class Primi{
     // A new run: what was not understood last time may come again.
     if(s.start!==this.run||s.time<this.clock){this.run=s.start;this.shown.clear();m.turned=0;m.view0=prefs.camera;if(this.now)this.drop(false,s)}
     this.clock=s.time;m.view=prefs.camera
+    // A notice of damage stands in the same place and goes first (hud.js): the hint makes room at once and comes back when the notice has gone.
+    const warned=!!this.app.hud?.announce
+    if(warned&&this.now){const h=this.now;this.drop(false,s);this.shown.delete(h.id)}
     let left=0
     for(const h of steps){
       if(p.hint(h.id))continue
@@ -43,7 +46,7 @@ export class Primi{
       if(h.done(s,input,m)){p.learned(h.id);if(this.now===h)this.drop(true,s);continue}
       if(this.now||s.time<this.rest||this.shown.has(h.id)||p.data.runs<(h.from||0)||!h.when(s))continue
       // One message on the screen at a time: race news first, then the hint.
-      if(this.app.busy>s.time)continue
+      if(warned||this.app.busy>s.time||this.app.comandi?.now)continue
       const touch=matchMedia('(pointer:coarse)').matches&&!this.app.input.controller
       this.shown.add(h.id)
       if(touch&&!h.touch)continue

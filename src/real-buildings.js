@@ -17,10 +17,13 @@
 // material (src/real-casa.js), plus one ground mesh for drives and pads.
 import * as T from 'three'
 import {real,roadPoint,sidePoint,heading,towns,PAVE,mix,smooth,otherRoad,realCover} from './route.js'
+import * as infissi from './infissi.js'
+import * as gronde from './gronde.js'
+import * as minuterie from './minuterie.js'
 import {buildingMaterial,signAtlas,L,C} from './real-casa.js'
 import {suolo} from './suolo.js'
 import {platzMaterial} from './platz.js'
-import {lite} from './leggero.js'
+import {lite,rich} from './leggero.js'
 import {calpesta,basso} from './calpesto.js'
 import {specialStructure,summitGrounds} from './real-special.js'
 import {yardProps,villageStreets,blob,recinti,poi,accosto,primo,buche,passi} from './real-yard.js'
@@ -31,7 +34,7 @@ import {opificio} from './real-opificio.js'
 import {fumo} from './real-fumo.js'
 import {Siepi,siepeMesh} from './real-siepi.js'
 import {fianco,dentro} from './real-fianchi.js'
-import {viale,via,stendiVie,capo,cassetta,presso,bordo,limite,avanti,ritira} from './real-viali.js'
+import {viale,via,stendiVie,capo,presso,bordo,limite,avanti,ritira} from './real-viali.js'
 import {posa} from './lastrico.js' // no plant of the survey stays standing there (landscape.js)
 import {addLamp} from './lumi.js'
 import './luoghi-dati.js'
@@ -39,7 +42,7 @@ import {piazzali,stalli} from './piazzali.js'
 import {scale} from './ottobre.js'
 import {Passaggio} from './cambio.js'
 import {Quartiere,centro,intero} from './quartiere.js'
-import {intera} from './primo.js'
+import {intera,fette} from './primo.js'
 
 // Yards in the land cover (route.js realCover, 10 m cells), once at load,
 // before the ground, grass and trees read it: no tree canopy on or right
@@ -98,11 +101,15 @@ export class Mesh{
     const a=i*3,b=i*4,d=i*2,c=S.col,k=S.k||1,y=p[1]
     this.pos[a]=p[0]-this.ox;this.pos[a+1]=y;this.pos[a+2]=p[2]-this.oz
     this.nrm[b]=n[0]*127;this.nrm[b+1]=n[1]*127;this.nrm[b+2]=n[2]*127
+    // (the wall under a window: how far across it this corner lies, 1 to 7, for the runs of dirt below the horns of the sill, real-casa.js. The three bits below are the level, cambio.js, the fourth says shared, quartiere.js)
+    this.nrm[b+3]=S.largo?1+Math.round(6*Math.max(0,Math.min(1,(u-S.da)/S.largo)))<<4:0
     // S.k: scale the scan on this style (big rough-cut blocks, fine trim)
     this.uv[d]=u*k;this.uv[d+1]=v*k
     // alpha: paint flag; 254 / 1 mark wall under a window sill (streaks)
     this.tint[b]=c[0]*255;this.tint[b+1]=c[1]*255;this.tint[b+2]=c[2]*255;this.tint[b+3]=S.paint?(S.ua?254:255):(S.ua?1:0)
-    this.info[b]=S.code;this.info[b+1]=iy??Math.max(0,Math.min(255,(y-S.g)*10));this.info[b+2]=iz??Math.max(0,Math.min(255,(S.e-y)*10));this.info[b+3]=(S.seed&255)===250?249:S.seed|0
+    // (there the third number says two things: 1 to 15, steps of 20 cm below the sill, and 16 for every half metre from the sill up to the eave)
+    this.info[b]=S.code;this.info[b+1]=iy??Math.max(0,Math.min(255,(y-S.g)*10));this.info[b+2]=iz??(S.largo?S.su+1+Math.max(0,Math.min(14,Math.round((S.e-y)*5))):Math.max(0,Math.min(255,(S.e-y)*10)));this.info[b+3]=S.fine?247:(S.seed&255)===250?249:S.seed|0
+    // S.fine: a bar thinner than a hand, one of many (seed 247): the picture is marked there with .95 in its fourth number, and air.js lays no contact shade on it.
     // S.neve, the height of its top: a small thing that carries a cushion of snow (real-casa.js). Seed 250 says so, and how many centimetres below the top.
     if(S.neve!=null&&iz==null){this.info[b+2]=Math.max(0,Math.min(255,((S.neve.call?S.neve(p):S.neve)-y)*100+.5));this.info[b+3]=250}
     return i
@@ -110,6 +117,7 @@ export class Mesh{
   // convex polygon (3 or 4 points), normal toward hint
   face(pts,uvs,S,hint,iy,iz){
     if(this.diviso&&(S.code===C.GLASS||S.code===C.DOOR)){const k=S.code===C.GLASS&&(S.seed&15)>4&&(S.seed&15)<8?'vetrine':'finestre';return (this[k]??=new Mesh(this.ox,this.oz)).face(pts,uvs,S,hint,iy,iz)}
+    if(iy!=null&&S.code>32.5&&S.code<35.5){iy=Math.min(255,Math.round(iy*5));iz=Math.min(255,Math.round(iz*5))} // panes, doors, shutters: their size in steps of 2 cm (real-casa.js)
     const [a,b,c]=pts
     let nx=(b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]),ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]),nz=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
     let m=Math.hypot(nx,ny,nz);if(m<1e-9){if(pts.length<4)return;const d=pts[3];nx=(c[1]-a[1])*(d[2]-a[2])-(c[2]-a[2])*(d[1]-a[1]);ny=(c[2]-a[2])*(d[0]-a[0])-(c[0]-a[0])*(d[2]-a[2]);nz=(c[0]-a[0])*(d[1]-a[1])-(c[1]-a[1])*(d[0]-a[0]);m=Math.hypot(nx,ny,nz);if(m<1e-9)return}
@@ -130,8 +138,57 @@ export class Mesh{
     for(let k=0;k<pts.length;k++)this.vtx(pts[k],ns[k],uvs[2*k],uvs[2*k+1],S)
     flip?this.idx.push(i,i+2,i+1):this.idx.push(i,i+1,i+2);if(pts.length>3)flip?this.idx.push(i,i+3,i+2):this.idx.push(i,i+2,i+3)
   }
+  // Porch builders say here where their roof stands: frame, from, to, depth, floor, ceiling, and which ends are open to the side.
+  tetto(F,u0,u1,dep,y0,y1,l=1,r=1){this.Y?.tetto(F,u0,u1,dep,y0,y1,l,r);(this.ripari??=[]).push({F,a:u0-(l?.3:.4),b:u1+(r?.3:.4),u0,u1,dep,y0,y1,l,r,k:(this.case??=[0]).length-1})}
+  // a new house begins (what stands under a roof is looked for in its own house only)
+  casa(){this.Y?.casa();(this.case??=[0]).push(this.count);(this.caseF??=[0]).push(this.finestre?.count||0)}
+  // Under such a roof one sees less of the sky: the wall behind is darker than the rail before it. The faces are cut along the edges of that room, and what lies
+  // inside carries its shade in the paint flag, which says only 0, 1, 254 and 255: 2–112 and 143–253 were free. No attribute and no program more.
+  ombreggia(){
+    const S=this.case||[0],I=this.idx,per=[],out=[],buio=new Map();for(const r of this.ripari)(per[r.k]??=[]).push(r)
+    let k=0
+    for(let t=0;t<I.length;){
+      const a=I[t],b=I[t+1],c=I[t+2],due=I[t+3]===a&&t+5<I.length;while(k+1<S.length&&a>=S[k+1])k++
+      const p=due&&I[t+4]===c?[a,b,c,I[t+5]]:due&&I[t+5]===b?[a,I[t+4],b,c]:[a,b,c],m=p.length===4?6:3,V=per[k]
+      let q=[p];if(V&&!ASCIUTTE.has(this.info[a*4]))for(const r of V)q=q.flatMap(z=>this.taglia(z,r,buio))
+      if(q.length===1&&q[0]===p)for(let j=0;j<m;j++)out.push(I[t+j]);else for(const z of q)for(let j=2;j<z.length;j++)out.push(z[0],z[j-1],z[j])
+      t+=m
+    }
+    this.idx=out;const T4=this.tint
+    for(const [i,s] of buio){const v=Math.round(110*s);if(v)T4[i*4+3]=T4[i*4+3]>127?253-v:2+v}
+  }
+  // one face against one roof: the same face back, or its pieces
+  taglia(p,r,buio){
+    const F=r.F,b4=p[0]*4,nx=this.nrm[b4]/127,ny=this.nrm[b4+1]/127,nz=this.nrm[b4+2]/127,fuori=nx*F.nx+nz*F.nz,lato=Math.abs(nx*F.tx+nz*F.tz)>.5,hi=r.dep-.26,E=1e-3
+    const lo=fuori>.5?-.3:-.004,y0=ny<-.3?r.y0+.5:r.y0-.03,y1=ny>.3?r.y0+1.4:ny<-.3?r.y1+.04:r.y1,a=lato&&r.l?r.u0-.01:r.a,b=lato&&r.r?r.u1+.01:r.b
+    const q=p.map(i=>{const x=this.pos[i*3]+this.ox-F.ox,z=this.pos[i*3+2]+this.oz-F.oz;return [x*F.tx+z*F.tz,x*F.nx+z*F.nz,this.pos[i*3+1],i]}),est=k=>{let u=1e9,v=-1e9;for(const c of q){u=Math.min(u,c[k]);v=Math.max(v,c[k])}return [u,v]}
+    const [ua,ub]=est(0);if(ub<a+E||ua>b-E)return [p]
+    const [oa,ob]=est(1);if(ob<lo+E&&!(ob>=lo&&fuori>.5)||oa>hi-E)return [p]
+    const [ya,yb]=est(2);if(yb<y0+(Math.abs(ny)>.3?0:.03+E)||ya>y1-E)return [p]
+    const om=c=>{const t=Math.max(0,(r.y1-c[2])/(r.y1-r.y0)),z=1-Math.min(1,Math.max(0,c[1]/r.dep)),e=Math.max(0,Math.min(1,r.l?(c[0]-r.a)/1.2:1,r.r?(r.b-c[0])/1.2:1));return e*(ny>.3?.08+.85*z:ny<-.3?.4+.45*z:Math.max(.1,1-.72*t)*(.45+.55*z))}
+    const scuro=(c,i)=>buio.set(i,Math.max(buio.get(i)||0,Math.min(1,om(c))))
+    // (what is shorter than a step goes in or stays out as a whole. Along the open ends the shade fades over a step and a half: long faces are cut there as well)
+    const piani=[];if(ub-ua>.7)piani.push([0,a],[0,b]);if(ob-oa>.7)piani.push([1,hi]);if(yb-ya>.7)piani.push([2,y1]);if(ub-ua>1.5&&r.b-r.a>3){if(r.l)piani.push([0,r.a+1.2]);if(r.r)piani.push([0,r.b-1.2])}
+    let P=[q],tagliato=false;const nati=new Map()
+    for(const [k,v] of piani)P=P.flatMap(z=>{let g=false,h=false;for(const c of z){if(c[k]<v-E)g=true;if(c[k]>v+E)h=true}if(!g||!h)return [z]
+      tagliato=true;const A=[],B=[]
+      z.forEach((c,j)=>{const d=z[(j+1)%z.length],s=c[k]-v,w=d[k]-v;if(s<=E)A.push(c);if(s>=-E)B.push(c)
+        if(s<-E&&w>E||s>E&&w<-E){const [e,f]=c[3]<d[3]?[c,d]:[d,c],key=e[3]+','+f[3]+','+k+','+v;let m=nati.get(key);if(!m){const g=(v-e[k])/(f[k]-e[k]);nati.set(key,m=[0,1,2].map(j=>e[j]+(f[j]-e[j])*g));m.push(this.fra(e[3],f[3],g,buio))}A.push(m);B.push(m)}})
+      return [A,B].filter(z=>z.length>2)})
+    const dentro=z=>{let u=0,o=0,y=0;for(const c of z){u+=c[0];o+=c[1];y+=c[2]}u/=z.length;o/=z.length;y/=z.length;return u>a&&u<b&&(o>lo||fuori>.5&&o>-.3)&&o<hi&&y>y0&&y<y1+E}
+    if(!tagliato){if(dentro(q))for(const c of q)scuro(c,c[3]);return [p]}
+    const copie=new Map();return P.map(z=>dentro(z)?z.map(c=>{let i=copie.get(c[3]);if(i==null){copie.set(c[3],i=this.fra(c[3],c[3],0,buio));scuro(c,i)}return i}):z.map(c=>c[3]))
+  }
+  // a new corner between two others
+  fra(i,j,f,buio){
+    const n=this.count++;if(n>=this.cap)this.grow()
+    for(const [A,k,R] of [[this.pos,3],[this.nrm,4,1],[this.uv,2],[this.tint,4,1],[this.info,4,1]])for(let c=0;c<k;c++){const v=A[i*k+c]+(A[j*k+c]-A[i*k+c])*f;A[n*k+c]=R?A===this.nrm&&c>2?Math.round(v/16)*16:Math.round(v):v}
+    const s=(buio.get(i)||0)*(1-f)+(buio.get(j)||0)*f;if(s)buio.set(n,s)
+    return n
+  }
   geometry(){
     if(!this.idx.length)return null
+    if(this.ripari){if(this.finestre){this.finestre.ripari=this.ripari;this.finestre.case=this.caseF}this.ombreggia()}
     const g=new T.BufferGeometry(),n=this.count
     g.setAttribute('position',new T.BufferAttribute(this.pos.slice(0,n*3),3))
     g.setAttribute('nrm',new T.BufferAttribute(this.nrm.slice(0,n*4),4,true))
@@ -145,6 +202,20 @@ export class Mesh{
     return g
   }
 }
+// (glass, signs, lamps, ground, leaves and poles keep their paint flag: it says other things there)
+const ASCIUTTE=new Set([33,37,39,40,43,45,47,48,49,58])
+// The third level: what one sees from the pavement only, sills and gutters, handles and bolts. It joins the detail and the near cells under 38 m from the car.
+// Cells of 24 m, on roads of 15 km hundreds of them, and all together one draw (quartiere.js; built at the end of real-luoghi.js, with the atlas of the small
+// prints). Every near writer X carries the one of the place it stands at as X.Y, or null where the road is too far away for it ever to be seen.
+const PASSO=24;export const minuzie=new Map()
+export const minuta=(x,z)=>{if(lite&&!rich)return null;const i=Math.floor(x/PASSO),j=Math.floor(z/PASSO),k=i+','+j;let c=minuzie.get(k);if(!c)minuzie.set(k,c=new Mesh((i+.5)*PASSO,(j+.5)*PASSO));return c}
+// What FACADE's carpenters make (infissi.js, gronde.js, minuterie.js) is drawn on top of the plain house, and the finest of it only where the road sees that wall
+// from within 38 m: a back wall keeps what it had.
+const fa={...infissi,...gronde,...minuterie},{finestra,persiane,porta}=infissi,{canale,pluviale,mensola,rampa,cornice}=gronde
+const veduta=(F,u,o=0,giro)=>{const x=F.ox+F.tx*u+F.nx*o,z=F.oz+F.tz*u+F.nz*o,q=toDL(x,z);if(!q||Math.abs(q.l)>40)return false
+  for(let t=-36;t<=36;t+=6){const d=q.d+t;if(d<0||d>real.length)continue;const p=roadPoint(d,0,0,vista),a=p.x-x,b=p.z-z;if((giro||a*F.nx+b*F.nz>.6)&&a*a+b*b<1444)return true}return false}
+const vista=new T.Vector3();let attrezzi;const mano=()=>attrezzi??=kit()
+const strati=(M,X,F,u,o,giro)=>({M,X,Y:X?.Y&&veduta(F,u,o,giro)?X.Y:null}) // (giro: seen from every side, a post, a chimney)
 // a frame on the ground: origin, unit axis t, unit side axis n (both in x,z)
 export const frame=(ox,oz,tx,tz,nx=tz,nz=-tx)=>({ox,oz,tx,tz,nx,nz})
 const at=(F,u,o,y)=>[F.ox+F.tx*u+F.nx*o,y,F.oz+F.tz*u+F.nz*o]
@@ -161,8 +232,11 @@ export function box(M,F,u0,u1,o0,o1,y0,y1,S,faces='fblrtd'){
   if(faces.includes('d'))M.face([at(F,u0,o0,y0),at(F,u1,o0,y0),at(F,u1,o1,y0),at(F,u0,o1,y0)],[u0,o0,u1,o0,u1,o1,u0,o1],S,[0,-1,0])
 }
 const sty=(code,col,o={})=>({code,col,paint:0,g:-1e4,e:1e4,seed:0,...o})
+// What a porch floor is made of: grey enamel, boards gone silver, the old oxblood and green. Lumber as it came from the photographs lay orange between white railings.
+const ASSITI=[[.17,.18,.18],[.215,.2,.17],[.145,.15,.15],[.25,.232,.2],[.1,.03,.022],[.035,.06,.045]]
+export const tavolato=(h,o)=>sty(L.LUMBER,ASSITI[Math.min(5,Math.max(0,Math.floor(h*6)))],{paint:1,seed:3,...o})
 // icicles hanging from an eave line a -> b (world x,y,z): crossed blades
-// whose tips are folded up to the eave by the vertex shader unless it snows
+// whose tips lie at the eave until the vertex shader lets them down when it snows
 const ICE={code:C.ICE,col:[1,1,1],paint:0,g:0,e:0,seed:0}
 export function icicles(X,a,b,seed){
   const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz);if(len<.5)return
@@ -176,7 +250,7 @@ export function icicles(X,a,b,seed){
       const i0=X.count,nrm=[-uz,0,ux]
       X.vtx([x-ux*w,y,z-uz*w],nrm,0,0,ICE,0,own)
       X.vtx([x+ux*w,y,z+uz*w],nrm,1,0,ICE,0,own)
-      X.vtx([x,y-L_,z],nrm,.5,1,ICE,Math.round(L_*100),own)
+      X.vtx([x,y,z],nrm,.5,1,ICE,Math.round(L_*100),own) // (it lies folded: only the visible program lets it down in frost. The shadow maps draw what is here, and in dry weather dark drips hung under every eave)
       X.idx.push(i0,i0+1,i0+2,i0,i0+2,i0+1)
     }
   }
@@ -393,15 +467,21 @@ function wall(M,F,u0,u1,y0,y1,S,holes,ctx,uoff=0){
   }
   // columns between every hole edge; in each, the wall between the holes
   // that cover it (storeys of windows stack in one column)
-  const xs=[...new Set([u0,u1,...hs.flatMap(h=>[Math.max(u0,h.u0),Math.min(u1,h.u1)])])].sort((p,q)=>p-q)
+  // (the piece under a window reaches a hand past the horns of its sill, half way to the next opening at most: there the program draws what runs off them.
+  // Beside the window a strip on either side fills up what is missing)
+  const R=hs.map(h=>{const m=s=>{if(h.kind!=='win'||h.casing===false)return 0;let t=Math.min((S.code>9&&S.code<18?.08:(h.cw??.1)+.04)+.1,s<0?h.u0-u0:u1-h.u1);for(const o of hs)if(o!==h&&o.v0<h.v1+.1&&o.v1>h.v0-.1){const g=s<0?h.u0-o.u1:o.u0-h.u1;if(g>-1e-4)t=Math.min(t,o.kind==='win'?g/2:g)}return t<.06?0:t};return {h,u0:h.u0-m(-1),u1:h.u1+m(1),v0:h.v0,v1:h.v1}})
+  const xs=[...new Set([u0,u1,...R.flatMap(h=>[Math.max(u0,h.u0),Math.min(u1,h.u1)])])].sort((p,q)=>p-q)
   for(let i=1;i<xs.length;i++){
     const a=xs[i-1],b=xs[i];if(b-a<1e-4)continue
-    const cover=hs.filter(h=>h.u0<=a+1e-4&&h.u1>=b-1e-4).sort((p,q)=>p.v0-q.v0)
+    const cover=R.filter(h=>h.u0<=a+1e-4&&h.u1>=b-1e-4).sort((p,q)=>p.v0-q.v0)
     let y=y0
     // the wall under a window measures its streaks from the sill
-    for(const h of cover){if(h.v0>y)W(a,b,y,Math.min(h.v0,y1),h.kind==='win'&&h.v0-y>.3?{...S,e:h.v0-.05,ua:1}:S);y=Math.max(y,h.v1)}
+    for(const r of cover){if(r.v0>y)W(a,b,y,Math.min(r.v0,y1),r.h.kind==='win'&&r.v0-y>.3?{...S,e:r.v0-.05,su:16*Math.max(0,Math.min(15,Math.round(2*(S.e-r.v0)))),ua:1,da:r.u0+uoff,largo:r.u1-r.u0}:S);y=Math.max(y,r.v1)}
     if(y<y1)W(a,b,y,y1)
   }
+  for(const {h,u0:a,u1:b} of R){const c=Math.max(y0,h.v0),d=Math.min(y1,h.v1);if(h.u0-a>.01)W(a,h.u0,c,d);if(b-h.u1>.01)W(h.u1,b,c,d)}
+  // (how much wall there is under it down to the next opening: rain's streaks from a sill hung as cloths of clapboard before the doors and shop panes below)
+  for(const h of hs)if(h.kind==='win')h.sotto=Math.min(99,...hs.map(o=>o!==h&&o.u0<h.u1+.1&&o.u1>h.u0-.1&&o.v0<h.v0?h.v0-o.v1:99))
   for(const h of hs)opening(M,F,h,S,ctx,uoff)
 }
 function opening(M,F,h,S,ctx,uoff=0){
@@ -421,7 +501,8 @@ function opening(M,F,h,S,ctx,uoff=0){
   }
   const dep=h.depth??(isDoor?.16:.13)
   // reveals: jambs, head, sill board
-  const J=sty(C.TRIM,kind==='barn'||kind==='garage'?S.col:trim.col,{g:S.g,e:S.e})
+  // (a window without a casing in a brick or stone wall: the wall itself goes round the corner)
+  const J=h.casing===false&&kind==='win'&&(S.code===L.BRICK||S.code===L.PBRICK||S.code===L.BLOCK||S.code===L.GRANITE)?S:sty(C.TRIM,kind==='barn'||kind==='garage'?S.col:trim.col,{g:S.g,e:S.e})
   // (they start at the face of the casing, which stands proud of the wall: from
   // the wall on, a strip of siding looked out between frame and reveal)
   const mas=S.code===L.BRICK||S.code===L.PBRICK||S.code===L.BLOCK||S.code===L.BLUESTONE||S.code===L.FIELD,po=h.casing===false||kind==='garage'||kind==='bay'||mas&&kind==='win'?0:.028
@@ -437,7 +518,16 @@ function opening(M,F,h,S,ctx,uoff=0){
     M.face([at(F,u+o,-.1,h.v0+.12),at(F,u+o,-.02-d,h.v0+.12),at(F,u+o,-.02-d,a-.1),at(F,u+o,-.1,a-.1)],[0,0,d,0,d,a-h.v0-.22,0,a-h.v0-.22],sty(C.DOOR,h.col??trim.col,{seed:0}),N,d*10,(a-h.v0-.22)*10)
   }
   const X=ctx.X
-  if(X&&kind==='win'&&style<4&&ht>.7&&w<1.6){
+  // the carpenter's window or door (infissi.js): its sashes, sill, mouldings and storm window lie over the plain one
+  const cw=h.cw??(kind==='shop'?.14:.1),fino=X&&dep<.4&&h.casing!==false&&(kind==='win'&&style<4.5&&dep>.09&&w>.3&&w<2.2||kind==='door'&&style<1.5&&w<1.25&&ht>1.85),neg=X&&kind==='door'&&style===1&&dep>.45&&dep<.95&&ht>2&&w<1.3,uc=(h.u0+h.u1)/2
+  if(fino){const q={w,h:ht,dep,po,cw,stile:style,trim:trim.col,anni:S.seed,seed:Math.floor(hash(h.u0*3.7+h.v0*1.3+F.ox,5)*229),g:S.g,e:S.e,muro:h.sotto>1.25?S:null,uoff},W=strati(M,X,F,uc,0)
+    if(kind==='win')finestra(W,mano(),F,uc,0,h.v0,{...q,vetro:P,sash:col,mas,capo:h.hood&&h.hood!=='arch'?'cornice':'goccia',davanzale:!h.lume&&!(h.sotto<.3)}),h.ac&&ht>1&&w>.62&&fa.condizionatore(W,mano(),F,uc,0,h.v0,{vano:w,w:Math.min(.52,w-.14),dep,muro:q.muro,uoff,seed:q.seed})
+    else porta(W,mano(),F,uc,0,h.v0,{...q,col})}
+  else if(neg||X&&dep>.08&&(kind==='garage'||kind==='barn'&&w>.8)){const W=strati(X,X,F,uc,0),q={w,h:ht,dep,col,trim:kind==='garage'?trim.col:h.trim||trim.col,seed:Math.floor(hash(h.u0*3.7+h.v0*1.3+F.ox,5)*229),g:S.g}
+    if(neg)fa.bottega(W,mano(),F,uc,0,h.v0,{...q,cw,casing:h.casing!==false,e:S.e})
+    else if(kind==='garage'){fa.saracinesca(W,mano(),F,uc,0,h.v0,q);if(!mas)for(const [a,b] of [[h.u0-.1,h.u0],[h.u1,h.u1+.1]])box(X,F,a,b,0,.026,h.v0,h.v1,trim,'flr')}
+    else fa.portone(W,mano(),F,uc,-dep,h.v0+.01,{...q,w:w-.03,h:ht-.01,ante:w>1.7?2:1,tipo:'battente'})}
+  else if(X&&kind==='win'&&style<4&&ht>.7&&w<1.6){
     // double-hung: the lower sash stands 4.5 cm proud of the upper one (near
     // detail); sometimes raised a hand's width, a window air conditioner in
     // a few
@@ -456,15 +546,15 @@ function opening(M,F,h,S,ctx,uoff=0){
   if(h.casing===false)return
   // flat casing boards, a drip cap and a sill; on masonry a stone lintel
   // and sill instead
-  const cw=h.cw??(kind==='shop'?.14:.1),pr=.028
+  const pr=.028
   if(mas&&kind==='win'){
     const stone=sty(L.CONCRETE,[.98,.95,.88],{k:.6,seed:S.seed}) // smooth: the granite scan is coursed, its joints broke the lintel up
-    box(M,F,h.u0-.1,h.u1+.1,-.005,.03,h.v1,h.v1+.24,stone,'flrtd')
-    box(M,F,h.u0-.08,h.u1+.08,0,.07,h.v0-.09,h.v0,stone,'flrtd')
+    box(M,F,h.u0-.1,h.u1+.1,-.005,.03,h.v1,h.v1+.24,stone,fino?'f':'flrtd')
+    box(M,F,h.u0-.08,h.u1+.08,0,.07,h.v0-.09,h.v0,stone,fino?'ft':'flrtd')
   }else if(kind!=='garage'&&kind!=='bay'){
     // (their faces in the cell's mesh, the 3 cm returns only in the near one)
     const E=X||M
-    for(const [S1,s0,s1,s2,s3] of X?[[M,'f','f','f','ft'],[E,'l','r','lrt','d']]:[[M,'fl','fr','flrt','ftd']]){
+    for(const [S1,s0,s1,s2,s3] of fino||neg?[[M,'f','f','f','ft']]:X?[[M,'f','f','f','ft'],[E,'l','r','lrt','d']]:[[M,'fl','fr','flrt','ftd']]){
       box(S1,F,h.u0-cw,h.u0,0,pr,h.v0-(isDoor?0:.02),h.v1,trim,s0)
       box(S1,F,h.u1,h.u1+cw,0,pr,h.v0-(isDoor?0:.02),h.v1,trim,s1)
       box(S1,F,h.u0-cw-.03,h.u1+cw+.03,0,pr+.02,h.v1,h.v1+cw+.05,trim,s2)
@@ -477,7 +567,8 @@ function opening(M,F,h,S,ctx,uoff=0){
         for(const e of [a-.02,b-.06])box(M,F,e,e+.08,0,.1,y-.32,y,trim,'flrd')
       }else{box(M,F,a,b,0,.05,y,y+.1,trim,'f');box(M,F,a-.07,b+.07,0,.13,y+.1,y+.16,trim,X?'ft':'flrtd');if(X){box(X,F,a,b,0,.05,y,y+.1,trim,'lr');box(X,F,a-.07,b+.07,0,.13,y+.1,y+.16,trim,'lrd')}}}
   }else box(M,F,h.u0-.08,h.u1+.08,0,.03,h.v1,h.v1+.12,trim,'frltd')
-  if(h.shutter){
+  if(h.shutter&&X)persiane(strati(M,X,F,uc,0),mano(),F,uc,0,h.v0,{w,h:ht,cw,col:h.shutter,seed:Math.floor(hash(h.u0*5.3+h.v0*2.9+F.oz,43)*229),g:S.g,e:S.e})
+  else if(h.shutter){
     const sw=Math.min(.45,w*.5),sc=sty(C.SHUTTER,h.shutter,{seed:S.seed})
     // one in twenty gone, a few hanging out of true, the odd one standing off
     // the wall on a loose hinge
@@ -530,13 +621,11 @@ function gableRoof(M,R,top,pitch,ctx,o={}){
     M.face([P(-U,ve,ye-th),P(U,ve,ye-th),P(U,ve,ye),P(-U,ve,ye)],[-U,0,U,0,U,th,-U,th],TR,[R.nx*s,0,R.nz*s])
     if(o.gutter!==false){
       const G=frame(...(([a,,b])=>[a,b])(P(0,ve,0)),R.tx,R.tz,R.nx*s,R.nz*s)
-      box(M,G,-U+.05,U-.05,0,.13,ye-th-.02,ye-th+.1,sty(C.TRIM,ctx.gutter),'fbtd')
+      const Z=strati(M,ctx.X,G,0,0),tondo=hash(ctx.seed,57)<.16,tubi={col:tondo?undefined:ctx.gutter,seed:Math.floor(hash(ctx.seed,58)*229)}
+      canale(Z,mano(),G,0,0,ye-.02,{l:2*U-.1,tipo:tondo?'mezzo':'K',...tubi})
       for(const e of [-1,1])if(hash(ctx.seed+e,31)<.8||e<0){
-        const D=frame(...(([a,,b])=>[a,b])(P(e*(hu-.12),s*(hv+.02),0)),R.tx,R.tz,R.nx*s,R.nz*s)
-        box(M,D,-.04,.04,0,.08,ctx.base+.05,ye-th,sty(C.TRIM,ctx.gutter),'fblr')
-        box(M,D,-.04,.04,.04,ov+.08,ye-th-.1,ye-th-.02,sty(C.TRIM,ctx.gutter),'lrtd')
-        // the elbow kicks out onto a concrete splash block
-        if(ctx.X){const g=ctx.base+.55;box(ctx.X,D,-.045,.045,0,.3,g-.05,g+.03,sty(C.TRIM,ctx.gutter),'flrt');box(ctx.X,D,-.14,.14,.12,.62,g-.6,g-.5,sty(L.CONCRETE,[.9,.88,.85]),'flrt')}
+        const D=frame(...(([a,,b])=>[a,b])(P(e*(hu-.16),s*hv,0)),R.tx,R.tz,R.nx*s,R.nz*s),g=Math.max(ctx.base+.35,groundAt(D.ox+D.nx*.25,D.oz+D.nz*.25)??ctx.base+.5)
+        if(ye-.11-g>1.6)pluviale(strati(M,ctx.X,D,0,.1),mano(),D,0,0,g,{h:ye-.11-g,sporto:ov+.06,tipo:tondo?'tondo':'quadro',piede:hash(ctx.seed+e*3+s,59)<.7?'blocco':'tubo',...tubi})
       }
     }
     if(ctx.X){
@@ -572,10 +661,17 @@ function gableRoof(M,R,top,pitch,ctx,o={}){
     }
     // the triangle, split around an attic window
     if(holes.length){
-      M.face([at(F,0,0,top),at(F,2*hv,0,top),at(F,hv,0,ridge)],[0,top,2*hv,top,hv,ridge],S,[F.nx,0,F.nz])
-      // cover the window area: draw the window over the gable on a hair offset
-      const F2=frame(F.ox+F.nx*.03,F.oz+F.nz*.03,F.tx,F.tz,F.nx,F.nz)
-      for(const h of holes)opening(M,F2,{...h,depth:.02},S,ctx)
+      if(ctx.far){
+        M.face([at(F,0,0,top),at(F,2*hv,0,top),at(F,hv,0,ridge)],[0,top,2*hv,top,hv,ridge],S,[F.nx,0,F.nz])
+        const F2=frame(F.ox+F.nx*.03,F.oz+F.nz*.03,F.tx,F.tz,F.nx,F.nz);for(const h of holes)opening(M,F2,{...h,depth:.02},S,ctx)
+      }else{
+        // the triangle in strips between the edges of its windows; in each the wall under, between and over them
+        const yo=u=>top+rise*(1-Math.abs(u-hv)/hv),xs=[...new Set([0,hv,2*hv,...holes.flatMap(h=>[h.u0,h.u1])])].sort((p,q)=>p-q),pezzo=(a,b,y0,ya,yb)=>{const p=[[a,y0],[b,y0]];if(yb-y0>1e-3)p.push([b,yb]);if(ya-y0>1e-3)p.push([a,ya]);if(p.length>2)M.face(p.map(([u,y])=>at(F,u,0,y)),p.flat(),S,[F.nx,0,F.nz])}
+        for(let i=1;i<xs.length;i++){const p=xs[i-1],q=xs[i];if(q-p<1e-4)continue;let y=top
+          for(const h of holes.filter(h=>h.u0<=p+1e-4&&h.u1>=q-1e-4).sort((g,h)=>g.v0-h.v0)){if(h.v0-y>1e-3)pezzo(p,q,y,h.v0,h.v0);y=h.v1}
+          pezzo(p,q,y,yo(p),yo(q))}
+        for(const h of holes)opening(M,F,h,S,ctx)
+      }
     }else{
       M.face([at(F,0,0,top),at(F,2*hv,0,top),at(F,hv,0,ridge)],[0,top,2*hv,top,hv,ridge],S,[F.nx,0,F.nz])
       // a louvred vent high in the gable
@@ -605,6 +701,7 @@ function gableRoof(M,R,top,pitch,ctx,o={}){
       const y0=top-ov*pitch
       const q0=P(e*U,s*(hv+ov),y0),q1=P(e*U,0,ridge)
       M.face([[q0[0],q0[1]-th,q0[2]],[q1[0],q1[1]-th,q1[2]],q1,q0],[0,0,1,0,1,th,0,th],TR,[R.tx*e,0,R.tz*e])
+      if(ctx.X){const v=s*e<0?1:-1;rampa(strati(null,ctx.X,F,hv,rk),mano(),F,v>0?-ov:2*hv+ov,rk,y0,{l:v*(hv+ov),pend:v*pitch,d:th,tetto:RS,col:ctx.trim,seed:Math.floor(hash(ctx.seed,61)*229)})}
       const w0=P(e*hu,s*(hv+ov),y0-.02),w1=P(e*hu,0,ridge-.02)
       M.face([w0,w1,[q1[0],q1[1]-th,q1[2]],[q0[0],q0[1]-th,q0[2]]],[0,0,1,0,1,1,0,1],TR,[0,-1,0])
     }
@@ -637,8 +734,7 @@ function hipRoof(M,R,top,pitch,ctx,o={}){
         const G=frame(w0[0],w0[2],tx,tz,nx,nz),n=Math.max(1,Math.round((len-.6)/1.5))
         box(M,G,0,len,0,.03,top-.75,top-.02,TR,'f')
         for(let k=0;k<=n;k++)for(const dd of [-.14,.14]){const u=.3+(len-.6)*k/n+dd
-          box(M,G,u-.045,u+.045,.03,ov-.06,top-.2,top-.02,TR,'flrd')
-          box(M,G,u-.045,u+.045,.03,.26,top-.62,top-.2,TR,'flrd')}
+          mensola(strati(M,ctx.X,G,u,.03),mano(),G,u,.03,top-.02,{w:.09,sporto:ov-.09,alto:.6,tipo:1,col:ctx.trim,seed:k*2+(dd>0?1:0)})}
       }
       if(ctx.X)icicles(ctx.X,[a[0],a[1]-th,a[2]],[b[0],b[1]-th,b[2]],ctx.seed*1.9+i)
     }
@@ -692,7 +788,7 @@ function flatRoof(M,ring,top,ctx,o={}){
     box(M,F,0,len,-.25,0,top,top+par,muro,'fb')
     if(ctx.far){box(M,F,-.05,len+.05,-.3,.05,top+par,top+par+.08,cap,'t');continue}
     box(M,F,-.05,len+.05,-.3,.06,top+par,top+par+.1,cap,'fbtd')
-    if(o.cornice)box(M,F,-.25,len+.25,0,.32,top-.45,top-.1,sty(C.TRIM,o.cornice),'ftd')
+    if(o.cornice)cornice(strati(M,ctx.X,F,len/2,0),mano(),F,len/2,0,top-.1,{l:len+.02,tipo:'bottega',alto:.56,sporto:.36,col:o.cornice})
   }
 }
 function edgeFrame(a,b,ring){
@@ -732,7 +828,7 @@ function scalini(M,X,F,c,y,g,seed=0){
 }
 export function kit(){
   if(!roadEnd){const p=new T.Vector3();roadPoint(real.length-1,0,0,p);roadEnd={x:p.x,z:p.z}}
-  return {frame,box,at,sty,wall,opening,flatRoof,gableRoof,hipRoof,groundAt,partFrame,partWalls,rectangles,inRect,obb,beam,cieca,paved,corsia:sullaVia,nearestD,summit:summitState,end:roadEnd,icicles,steps,scalini,blob,hash}
+  return {frame,box,at,sty,wall,opening,flatRoof,gableRoof,hipRoof,groundAt,partFrame,partWalls,rectangles,inRect,obb,beam,cieca,paved,corsia:sullaVia,nearestD,tavolato,summit:summitState,end:roadEnd,icicles,steps,scalini,blob,hash,strati,fa}
 }
 // is a ground point on the route's pavement and shoulder, a mapped lot or a drive?
 function paved(x,z,pad=1.5){
@@ -839,6 +935,7 @@ function building(ctx,f,k,lod){
   let p=f.p.map(q=>q.slice())
   if(area(p)<0)p.reverse()
   const A=Math.abs(area(p));if(A<5)return
+  ctx.M.casa?.();ctx.X?.casa?.()
   const B=diFronte(f,p,A,obb(p)),rect=A/(4*B.hu*B.hv)
   let type=f.tipo??=classify(f,A,B,rect) // once: the name it hands out would make another kind of house of the far shell
   const alpine=type==='toll'
@@ -1252,14 +1349,14 @@ function dormer(M,R,top,pitch,s,uc,w,ridge,C_,shed){
 // stoop or porch at the front door
 function stoop(M,F,door,o,R,w){
   const {floor,g,H,type}=o
-  const T_=sty(C.TRIM,o.trim),deck=sty(L.LUMBER,[.75,.72,.68],{seed:3}),ground=g
+  const T_=sty(C.TRIM,o.trim),deck=tavolato(H(97)),ground=g
   const rise=floor-ground
   const porch=o.porch&&H(90)<(look()==='suburb'?.35:.65)&&w.len>5.5&&rise>.15&&(o.room??99)>3.9
   const c=(door.u0+door.u1)/2
   const so={X:o.X,room:o.room,wlen:w.len}
   if(o.far){
     if(porch){const pw=Math.min(w.len-.6,Math.max(4,w.len*(.5+.45*H(91)))),u0=Math.max(.3,Math.min(w.len-.3-pw,c-pw/2)),dep=2.3
-      box(M,F,u0,u0+pw,0,dep,floor-.25,floor,deck,'ft')
+      box(M,F,u0,u0+pw,0,dep,floor-.25,floor,deck,'ft');M.tetto(F,u0,u0+pw,dep,floor,floor+2.95)
       const roofS={...o.roof,g:-1e4,e:1e4}
       M.face([at(F,u0-.2,0,floor+3.05),at(F,u0+pw+.2,0,floor+3.05),at(F,u0+pw+.2,dep+.35,floor+2.7),at(F,u0-.2,dep+.35,floor+2.7)],[0,0,pw,0,pw,dep,0,dep],roofS,[F.nx*.3,1,F.nz*.3])
     }
@@ -1267,7 +1364,7 @@ function stoop(M,F,door,o,R,w){
   }
   if(porch){
     const pw=Math.min(w.len-.6,Math.max(4,w.len*(.5+.45*H(91)))),u0=Math.max(.3,Math.min(w.len-.3-pw,c-pw/2)),u1=u0+pw,dep=2.2+.5*H(92)
-    R.porch={F,u0,u1,dep,floor,c,ground,door}
+    R.porch={F,u0,u1,dep,floor,c,ground,door};for(const W of [M,o.X])W?.tetto(F,u0,u1,dep,floor,floor+3.07)
     // deck, skirt, posts, rails, roof
     box(M,F,u0,u1,0,dep,floor-.22,floor,deck,'ft')
     box(M,F,u0,u1,0,dep,Math.min(ground,floor-.22)-.3,floor-.22,sty(C.LATTICE,o.trim),'flr')
@@ -1275,8 +1372,9 @@ function stoop(M,F,door,o,R,w){
     // posts with a plinth and a capital; on village houses sawn brackets
     // into the beam, on camps peeled log posts
     const vic=look()!=='adirondack'&&H(94)<.55,X=o.X
-    for(let k=0;k<posts;k++){const u=u0+.1+(pw-.2)*k/(posts-1);box(M,F,u-.07,u+.07,dep-.2,dep-.06,floor,floor+ph,T_,'fblr')
-      if(!X)continue
+    for(let k=0;k<posts;k++){const u=u0+.1+(pw-.2)*k/(posts-1)
+      if(X){fa.colonna(strati(M,X,F,u,dep,1),mano(),F,u,dep-.13,floor,{h:ph,tipo:vic?'tornita':'smussata',col:o.trim,mensole:vic?(u-u0>.5?'l':'')+(u1-u>.5?'r':''):'',seed:k});continue}
+      box(M,F,u-.07,u+.07,dep-.2,dep-.06,floor,floor+ph,T_,'fblr');if(!X)continue
       box(X,F,u-.1,u+.1,dep-.23,dep-.03,floor,floor+.22,T_,'fblrt')
       box(X,F,u-.1,u+.1,dep-.23,dep-.03,floor+ph-.16,floor+ph-.06,T_,'fblrd')
       if(vic)for(const s of [-1,1])if((s<0?u-u0:u1-u)>.5){
@@ -1291,12 +1389,14 @@ function stoop(M,F,door,o,R,w){
     const sw=1.5,gap0=c-sw/2,gap1=c+sw/2
     for(const [a,b] of [[u0+.17,gap0],[gap1,u1-.17]]){
       if(b-a<.4)continue
+      if(X){fa.ringhiera(strati(M,X,F,(a+b)/2,dep,1),mano(),F,(a+b)/2,dep-.13,floor,{l:b-a,h:.93,col:o.trim,montanti:a===gap1?'a':'b'});continue}
       box(M,F,a,b,dep-.17,dep-.09,floor+.86,floor+.93,T_,'fbt')
       box(M,F,a,b,dep-.16,dep-.1,floor+.08,floor+.14,T_,'fbt')
       const nb=Math.floor((b-a)/.14)
       for(let q=1;q<nb;q++){const u=a+(b-a)*q/nb;box(M,F,u-.02,u+.02,dep-.15,dep-.11,floor+.14,floor+.86,T_,'fblr')}
     }
     for(const [u,a,b] of [[u0+.07,.1,dep-.2],[u1-.07,.1,dep-.2]]){
+      if(X){const p=at(F,u,0,0),G=frame(p[0],p[2],F.nx,F.nz,F.tx,F.tz);fa.ringhiera(strati(M,X,F,u,dep/2,1),mano(),G,(a+b)/2,0,floor,{l:b-a,h:.93,col:o.trim,montanti:''});continue}
       box(M,F,u-.035,u+.035,a,b,floor+.86,floor+.93,T_,'lrt')
       const nb=Math.floor((b-a)/.14)
       for(let q=1;q<nb;q++){const v=a+(b-a)*q/nb;box(M,F,u-.02,u+.02,v-.02,v+.02,floor+.14,floor+.86,T_,'fblr')}
@@ -1324,7 +1424,7 @@ function stoop(M,F,door,o,R,w){
 const MESTIERI=['HARDWARE & STOVES','FLOUR · FEED · GRAIN','DRY GOODS & NOTIONS','FURNITURE · CARPETS','GENERAL MERCHANDISE','HARNESS & SADDLERY','COAL · ICE · WOOD','BOOTS & SHOES','LIVERY & FEED STABLE','CROCKERY · TINWARE']
 function muraria(ctx,M,F,a,b,y0,y1,S,H){
   const row=ctx.signs.length;if(row>=32)return
-  const v=Math.floor(H(133)*3),k=Math.floor(H(134)*MESTIERI.length),t=MESTIERI.map((_,i)=>MESTIERI[(i+k)%MESTIERI.length]).find(t=>!ctx.signs.some(s=>s[0]===t));if(!t)return
+  const v=Math.floor(H(133)*2),k=Math.floor(H(134)*MESTIERI.length),t=MESTIERI.map((_,i)=>MESTIERI[(i+k)%MESTIERI.length]).find(t=>!ctx.signs.some(s=>s[0]===t));if(!t)return
   ctx.signs.push([t,v===1?'#26221d':'#e9e2cd',(b-a)/(y1-y0),'700 46px "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif'])
   M.face([at(F,a,.012,y0),at(F,b,.012,y0),at(F,b,.012,y1),at(F,a,.012,y1)],[1,0,0,0,0,1,1,1],sty(C.SIGN,S.col,{seed:200+10*v}),[F.nx,0,F.nz],31-row,0)
 }
@@ -1360,6 +1460,11 @@ function steps(M,F,c,w,o0,top,ground,S,rail,o={}){
     return
   }
   scale.push({F,c,w,o0,n,r,top}) // where the pumpkins stand
+  if(X&&n>1){const legno=S.code===L.LUMBER,Z=strati(M,X,F,c,o0+run/2),seed=Math.floor(hash(c*3.1+F.ox,71)*200)
+    if(!legno)box(M,F,c-w/2,c+w/2,o0,o0+.28*(n-1)-.01,g-1.2,g-.02,S,'flr')
+    fa.gradini(Z,mano(),F,c,o0+.004,top-n*r,{w,n,alz:r,ped:.28,tipo:legno?'legno':S.code===L.CONCRETE?'cemento':'pietra',...(legno&&S.paint?{col:S.col}:{}),alzata:rail?.col??undefined,mat:legno?undefined:S,seed})
+    if(rs&&rise>.45)for(const s of [-1,1]){const p=at(F,c+s*(w/2-.06),0,0),G=frame(p[0],p[2],F.nx,F.nz,F.tx,F.tz),l=run-.2;fa.ringhiera(strati(M,X,F,c,o0+run/2,1),mano(),G,o0+.06+l/2,0,top,{l,dy:-(rise-r*.6),montanti:'ab',tipo:legno?'quadri':'ferro',col:rs.col,seed})}
+    return}
   for(let i=0;i<n;i++){const y=top-r*(i+1),oo=o0+.28*i;box(M,F,c-w/2,c+w/2,oo,oo+.28,g-1.2,y,S,'flrt')}
   if(X&&rs&&rise>.45)for(const s of [-1,1]){const u=c+s*(w/2-.04)
     beam(X,at(F,u,o0+.05,top),at(F,u,o0+.05,top+.9),.06,rs);beam(X,at(F,u,o0+run-.1,g),at(F,u,o0+run-.1,g+.9),.06,rs)
@@ -1587,7 +1692,7 @@ function yard(ctx,R,o){
       const q=D.linea;ctx.drives.push([q[0][0],q[0][2],...D.fine]);D.bidoni=H(301)<.5?-1:1
       for(let i=0;i<q.length-1;i+=2){const a=q[i],b=i+2<q.length-1?q[i+2]:[D.fine[0],0,D.fine[1]];solco([a[0],a[2],b[0],b[2]])}
       // the mailbox beside its mouth, clear of the plough; the bins go to the other side
-      if(st.route&&!ctx.far){const D_=D,d=D.d-D.bidoni*2.5;poi(()=>{const p=primo(d,-D_.bidoni*.7,D_.side*accosto(d,D_.side,.25),.6),y=p&&groundAt(p.x,p.z);if(y==null)return;buche.push(D_.side*d);cassetta(ctx.M,{frame,box,at,sty,beam},p.x,p.z,y,D_.dir,H(113)*97)})}
+      if(st.route&&!ctx.far){const D_=D,d=D.d-D.bidoni*2.5;poi(()=>{const p=primo(d,-D_.bidoni*.7,D_.side*accosto(d,D_.side,.25),.6),y=p&&groundAt(p.x,p.z);if(y==null)return;buche.push(D_.side*d);buche.posti.push([d,D_.side,p.x,p.z,y,...D_.dir])})} // (arredo.js puts it up: there are the prints for the numbers)
       if(ctx.cars&&H(114)<.55&&q.length>4){
         const i=Math.min(q.length-3,Math.max(1,Math.round((q.length-1)*(.18+.3*H(115))))),a=q[i-1],b=q[i+1]
         ctx.cars.push({x:q[i][0],y:q[i][1]-.005,z:q[i][2],yaw:Math.atan2(b[0]-a[0],-(b[2]-a[2]))+(H(116)<.5?Math.PI:0),seed:H(117)})
@@ -1667,7 +1772,7 @@ export function* erigiCase(u){
     return nears.get(key)}
   // shrubs: fewer and larger sprays in the yards away from the road, only the
   // core where single leaves can never show
-  const vicino=(x,z,d)=>{const X=nearOf(x,z).X;X.siepi.k=d<45?1:d<95?.55:0;return X}
+  const vicino=(x,z,d)=>{const X=nearOf(x,z).X;X.siepi.k=d<45?1:d<95?.55:0;X.Y=d>46?null:minuta(x,z);return X}
   const drives=[]
   catasto.length=0;fari.length=0;solchi.clear()
   const stubNear=[]
@@ -1733,7 +1838,7 @@ export function* erigiCase(u){
   const {material,muri,vetro,ready}=buildingMaterial(u,atlas)
   // Without its uniforms: clone() would copy every texture and warn about the render targets.
   const own=material.uniforms;let ground
-  if(lite){
+  if(lite&&!rich){
     material.uniforms={};ground=material.clone()
     material.uniforms=ground.uniforms=own
     ground.polygonOffset=true;ground.polygonOffsetFactor=-2;ground.polygonOffsetUnits=-4
@@ -1818,12 +1923,15 @@ export async function warmRealBuildings(root,r,camera){
   const target=new T.WebGLRenderTarget(4,4),scene=new T.Scene(),back=r.getRenderTarget()
   scene.matrixWorldAutoUpdate=false
   try{
+    // (in pieces by the clock, primo.js: with a timer behind every six of them the start stood still for a second, nine tenths of it waiting)
     const list=root.userData.meshes
-    for(let i=0;i<list.length;i+=6){
-      r.setRenderTarget(target)
-      for(const m of list.slice(i,i+6)){const p=Object.create(m);p.frustumCulled=false;p.visible=true;p.children=[];scene.children=[p];r.render(scene,camera)}
-      r.setRenderTarget(back)
-      await new Promise(res=>setTimeout(res,0))
-    }
+    await fette(function*(){
+      for(let i=0;i<list.length;i+=6){
+        r.setRenderTarget(target)
+        for(const m of list.slice(i,i+6)){const p=Object.create(m);p.frustumCulled=false;p.visible=true;p.children=[];scene.children=[p];r.render(scene,camera)}
+        r.setRenderTarget(back)
+        yield
+      }
+    }())
   }finally{scene.children=[];r.setRenderTarget(back);target.dispose()}
 }

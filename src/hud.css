@@ -13,7 +13,7 @@
 #hud button{pointer-events:auto}
 /* Slanted plates */
 .rankPlate,#gaps:not([hidden]),.routeUnit,#timer:not([hidden]),#paceNote,#split,.tally,#signal{position:relative;isolation:isolate}
-.rankPlate:before,#gaps:before,#paceNote:before,#split:before,.tally:before,#signal:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:var(--plate)}
+.rankPlate:before,#gaps:before,.routeUnit:before,#paceNote:before,#split:before,.tally:before,#signal:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:var(--plate)}
 
 /* top left: place, the two next to you, the way to go */
 .objective{position:absolute;top:var(--bottom);left:var(--edge);display:grid;justify-items:start;gap:.62em;white-space:nowrap}
@@ -33,7 +33,10 @@
 #gaps span{font-size:.94em;font-weight:560}#gaps .alone i{visibility:hidden}
 #gaps b{font:400 1.2em/1 var(--type-show);min-width:2em;text-align:right}
 #gaps .front b{color:var(--gold)}#gaps .rear.close b{color:var(--bad)}
-.routeUnit{display:grid;gap:.28em;min-width:14em}
+#gaps .comes i{animation:comes .34s ease-in-out infinite alternate}#gaps .rear.comes i{border-top-color:var(--bad)}
+@keyframes comes{to{transform:translateY(-.16em) scale(1.3)}}
+/* (on a plate as well: over snow and bright sky neither the place nor the line of the climb could be read) */
+.routeUnit{display:grid;gap:.28em;min-width:14.6em;box-sizing:border-box;padding:.5em .95em .44em .85em}
 .objectiveTitle{display:none}
 .nextLeg{display:flex;align-items:baseline;gap:.5em}
 .waypoint{width:.8em;height:.8em;color:var(--gold);align-self:center;filter:drop-shadow(0 1px 2px #000b)}
@@ -42,9 +45,9 @@
 .trackRule{position:relative;display:block;height:max(3px,.2em);background:#ffffff57;transform:skewX(-20deg);box-shadow:0 1px 4px #0007}
 #progress{display:block;width:100%;height:100%;background:var(--gold);transform:scaleX(0);transform-origin:0 50%}
 .profile{position:relative;height:auto;width:auto}
-#profileBox{width:14em;height:2.1em;margin-top:.1em}
-#profileBox canvas{display:block;width:100%;height:100%}
-#height{position:absolute;left:calc(100% + .6em);bottom:.1em;font-size:.78em;color:#eef4ef}
+#profileBox{display:flex;align-items:flex-end;justify-content:space-between;gap:.5em;margin-top:.1em}
+#profileBox canvas{flex:none;width:11em;height:1.65em}
+#height{font-size:.78em;line-height:1.1;color:#eef4ef}
 #now{position:absolute;top:calc(100% + .5em);left:0;font-weight:560;color:var(--gold);opacity:0;transform:translate3d(-.8em,0,0);transition:transform .24s var(--out),opacity .2s linear;white-space:normal;width:max-content;max-width:min(60vw,24em)}
 #now.in{opacity:1;transform:none}
 
@@ -61,7 +64,8 @@
 .quick button{display:grid;place-items:center;width:2em;height:2.08em}
 .quick button svg{width:1.05em;height:1.05em}
 .quick .tapCamera{display:none}
-@media (pointer:fine){.rolling .quick:not(:hover):not(:focus-within){opacity:.34}}
+/* On snow and under a pale sky two thin grey signs were lost: they stand on a dark plate like everything else, and while driving step back less. */
+@media (pointer:fine){.quick{position:relative;isolation:isolate;padding:0 .3em}.quick:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:var(--plate)}.rolling .quick:not(:hover):not(:focus-within){opacity:.62}}
 @media (hover:hover) and (pointer:fine){.quick button:hover{color:var(--gold)}}
 #fps{position:absolute;right:0;top:5em;font-size:.68em;white-space:nowrap;letter-spacing:.06em}
 
@@ -120,7 +124,26 @@
 #split:not([hidden])~#hint{top:calc(var(--bottom)*.9 + 6em)}#lights:not([hidden])~#hint{top:calc(var(--bottom) + 6em)}
 #hint:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:#06120ed9;box-shadow:inset 0 2px var(--gold)}
 #hint.in{opacity:1;transform:none}#hint.done:before{background:#1d5c3df0}
+#hud.warned #hint{opacity:0;transition:none}
 #hint kbd{border-color:var(--gold);color:var(--gold);text-shadow:none}
+
+/* the keys nobody finds by himself, one at a time in the lower middle; afterwards the name of the view when it changes (comandi.js) */
+#guida{position:absolute;left:50%;bottom:3.4vh;translate:-50% 0;display:flex;align-items:center;gap:.62em;padding:.52em 1.15em .48em;font-size:1.36em;font-weight:600;line-height:1.1;white-space:nowrap;isolation:isolate;text-shadow:none;opacity:0;transform:translate3d(0,.7em,0);transition:opacity .16s linear,transform .32s var(--out)}
+#guida:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:#06120ee0;box-shadow:inset .2em 0 var(--gold)}
+#guida.in{opacity:1;transform:none}
+#guida .caps{display:flex;gap:.28em}#guida kbd{min-width:1.72em;height:1.62em;padding:.1em .42em 0;border:0;border-radius:.24em;font:700 1em/1 var(--type-text);color:#0a1510;background:var(--gold);box-shadow:0 .13em #9a6200;transition:translate .08s linear,box-shadow .08s linear}
+#guida kbd.down,#guida.done kbd{translate:0 .1em;box-shadow:0 .03em #9a6200}#guida kbd svg{width:1.1em;height:1.1em}
+#guida .what{display:grid;justify-items:start}#guida .what>*{grid-area:1/1}#guida .what small{grid-area:2/1;font-size:.68em;font-weight:500;color:var(--dim)}
+#guida .what .new{animation:nameIn .3s var(--out) both}#guida .what .old{animation:nameOut .14s linear both}
+@keyframes nameIn{from{opacity:0;transform:translate3d(1.1em,0,0)}}@keyframes nameOut{to{opacity:0;transform:translate3d(-.8em,0,0)}}
+#guida:has(.pips) .what{min-width:6.2em}
+#guida .pips{display:flex;gap:.2em}#guida .pips i{width:.42em;height:.86em;background:#ffffff42;transform:skewX(calc(-1*var(--lean)));transition:background-color .12s linear}#guida .pips .on{background:var(--gold)}
+#guida .tick{position:absolute;inset:0 auto 0 calc(100% + .2em);width:2em;display:grid;place-items:center;isolation:isolate;opacity:0;transform:translate3d(-.9em,0,0)}
+#guida .tick:before{content:"";position:absolute;inset:0;z-index:-1;background:#1d6a45;transform:skewX(calc(-1*var(--lean)))}
+#guida .tick svg{width:1.15em;height:1.15em;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:square;stroke-dasharray:24;stroke-dashoffset:24}
+#guida.done .tick{opacity:1;transform:none;transition:opacity .1s linear,transform .24s var(--out)}#guida.done .tick path{stroke-dashoffset:0;transition:stroke-dashoffset .22s .08s linear}
+#hud .quick .here{outline:2px solid var(--gold);outline-offset:1px;border-radius:.4em}
+@media (pointer:coarse),(max-aspect-ratio:1/1){#guida{bottom:31vh}}
 
 /* lower corners: map and dial */
 .navigator,.instruments{position:absolute;aspect-ratio:1/1}
@@ -136,7 +159,7 @@
 #units{top:72.5%;font-weight:560;font-size:max(.056em,10px);color:var(--dim);white-space:nowrap}
 #gear{top:28%;font:400 .128em/1 var(--type-show);min-width:1.1em;padding:.14em .2em .06em;color:var(--ink);text-shadow:none;isolation:isolate}
 #gear:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:var(--gold)}
-#gear.sequential{min-width:1.7em}
+#gear b{display:block;font:inherit}#gear.sequential{min-width:1.7em}
 #gear.shiftReady:before{background:#ff5a35}#gear.shiftReady{color:#fff}
 .assists{display:flex;align-items:center;justify-content:center;top:81.5%;width:70%;font-size:max(.05em,9px);font-weight:600}
 #abs,#tcs{position:absolute;color:var(--gold);opacity:0;transition:opacity .2s linear}
@@ -149,7 +172,7 @@
 
 /* damage: what is wrong, and the key that repairs it */
 #signal{position:absolute;top:calc(var(--bottom)*.9 + 7.2em);left:50%;translate:-50% 0;display:flex;align-items:center;gap:.7em;padding:.5em 1.3em .42em 1.1em;font-weight:600;color:#ffd68c;white-space:pre;text-align:left}
-#signal[hidden],#signal:empty{display:none}
+#signal[hidden],#signal:empty{display:none}@media(min-width:701px){#lights:not([hidden])~#signal{top:calc(var(--bottom) + 10em)}}
 #signal:before{box-shadow:inset .22em 0 var(--gold)}#signal.severe:before{box-shadow:inset .22em 0 var(--bad)}
 #signal b{display:block;font-weight:600}#signal small{display:block;font-weight:460;color:var(--dim)}
 #signal svg{height:1.7em;width:auto}
@@ -192,6 +215,6 @@
  #signal:enabled{min-height:44px}
  #hud.compact .instruments{font-size:max(calc(var(--dial)*.72),83px)}
 }
-@media (prefers-reduced-motion: reduce){#hud *,#load *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media (prefers-reduced-motion: reduce){#hud *,#load *{animation-duration:.01ms!important;transition-duration:.01ms!important}#hud #guida{transform:none;transition:opacity .2s linear!important}#hud #guida .tick{transform:none}}
 /* Fictional road: free driving shows the section above the way. */
 #hud:not(.real) .objectiveTitle{display:flex;align-items:center;gap:1em;font-size:.74em;font-weight:600;letter-spacing:.1em;text-transform:uppercase}

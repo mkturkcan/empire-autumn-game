@@ -5,7 +5,7 @@
 // gets a stand-in for the game's state that only knows where everybody was.
 import {Quaternion,Vector3} from 'three'
 import {PAVE,LENGTH,clamp,smooth,real,timeStr} from './route.js'
-import {sees,stake} from './appostamento.js'
+import {sees,stake,arrivo} from './appostamento.js'
 
 const {abs,cos,exp,max,min,sign,PI}=Math
 const STEP=1/60,KEEP=80,ROOM=KEEP*60        // the last 80 s are kept
@@ -230,6 +230,7 @@ export class Moviola{
 
   // Is the film running? Behind the finish page after a moment, or on its own.
   run(now){
+    if(this.close)return true
     const page=this.app.menu.page,full=page==='replay'
     if(!full&&page!=='finish'||!this.ready||!full&&this.app.reducedMotion?.matches){if(this.on)this.stop();return false}
     if(!this.on)this.start(full?0:WAIT)
@@ -258,7 +259,26 @@ export class Moviola{
     this.cue(this.began+end+u)
     this.orbit={azimuth:(this.state.l<0?-1:1)*(past.azimuth+past.turn*x),pitch:past.pitch+past.climb*x,radius:(past.radius+past.dolly*x)*FAR,height:past.height,fov:past.fov,shift:GAP,film:true}
   }
+  // ---- the photo finish (taglio.js, foto) ----
+  // The last moment before the line once more, from a post behind it: the cars come at the lens, slower and slower, and stand as the player crosses it.
+  arrive(rival,seconds=.62){
+    this.dress()
+    const n=this.cars.indexOf(rival),end=this.length,me=this.at(end,0,{}),him=n>0?this.at(end,n,{}):me
+    this.close={...arrivo(me,him),t:max(0,end-seconds),n}
+    this.on=true;this.app.game.force=true
+    this.near(0)
+  }
+  get stands(){return !!this.close&&this.close.t>=this.length-1e-4}
+  near(seconds){
+    const c=this.close,end=this.length
+    c.t=min(end,c.t+min(.05,seconds)*(.2+1.15*(end-c.t)))
+    for(let i=0;i<this.cast.length;i++)this.at(c.t,i,this.cast[i])
+    this.cue(this.began+c.t)
+    this.orbit={post:c.post,aim:c.aim,wide:c.wide,shift:0,fov:40,radius:6,pitch:.1,azimuth:0,film:true}
+    this.sound()
+  }
   stop(){
+    this.close=null
     if(!this.on)return
     this.on=false;this.rest=0;this.ear=0
     this.app.audio?.film?.(null,this.app.menu.page)
@@ -274,6 +294,7 @@ export class Moviola{
     else st.removeProperty('--curtain')
   }
   step(seconds){
+    if(this.close)return this.near(seconds)
     const next=this.list.find(q=>q.seek)
     if(next)this.settle(next,1.2)
     // The film advances .05 s per picture at most, so that nothing jumps. In the dark of a cut nobody sees a jump, and a machine with few pictures

@@ -15,7 +15,7 @@ import * as T from 'three'
 import {real} from './route.js'
 import './graffio.js' // (first: it marks the share of the sun in every program, the short ones too)
 import {lite,machine} from './leggero.js'
-import {anticipo,pronto,attendi,corsie} from './anticipo.js'
+import {anticipo,pronto,attendi,corsie,parte,conta} from './anticipo.js'
 
 const q=new URLSearchParams(globalThis.location?.search||''),asked=q.get('relay')
 export const relay=typeof document!=='undefined'&&!!real&&(asked!=null?asked!=='0':q.get('test')!=='1'&&(!globalThis.navigator?.webdriver||q.has('title')))
@@ -54,28 +54,51 @@ export function shorten(full){
   })
   // (the stripes and numbers of a car are there from the first picture on: in the light game only a car that wears some has them in its program, vernice.js)
   if(!lite&&text.includes('LEGGERO')){cuts++;text='#define LEGGERO 1\n'+(text.includes('LIVREA')?'#define LIVREA 1\n':'')+text}
+  if(text!==plain(text)){cuts++;text=plain(text)}
   return cuts?text:null
 }
-// On a Mac (guardia.js) the full game stays on the short ones, and the light one does too once this browser has refused a long one.
-const SHORT='empire-autumn-short'
-function refused(){try{return localStorage.getItem(SHORT)===navigator.userAgent}catch{return false}}
-// One family: all materials with the same text. out: the long program has taken over.
+// The light game of a strong Mac (leggero.js): its short form is what the light game draws on every other computer, half as long. (The corners stay with the
+// long text: depth and colour of the trees are two programs that have to meet.)
+const plain=text=>lite?text.replaceAll('#define RICCO 1\n',''):text
+// On a Mac (guardia.js) the full game stays on the short ones. In the light one a family gives way whose long one this browser has refused, alone and also on
+// later visits. It is known by its text: after an update it is asked once more.
+const REFUSED='empire-autumn-refused'
+let memory={};if(machine.metal)try{const o=JSON.parse(localStorage.getItem(REFUSED));if(o?.ua===navigator.userAgent)memory=o.list??{}}catch{}
+const sign=text=>{let h=5381;for(let i=0;i<text.length;i++)h=h*33^text.charCodeAt(i);return text.length+'.'+(h>>>0).toString(36)}
+const kept=Object.keys(memory).length>0
+// For a report (misurino.js): what was refused on an earlier visit and still holds. (Not the whole list: what an older version of the game was refused stays in it,
+// but nothing here has that text any more.)
+let dillo=null;const vecchi=[]
+export const ricordi=f=>{dillo=f;for(const x of vecchi)f(x)}
+// The light game on a Mac has the long ones from the start, each drawn once behind the loading screen (guardia.js). There a program is finished by its first draw and
+// not by its link. The long ones took over while the title or a menu was open, and what stood nowhere in that picture (rock, brook, lake, the other cars) was
+// finished in the first pictures of the race after it: ten on ny73, up to half a second each (Dec 22, 2026). The short ones wait for the case that this driver
+// refuses a long one (ritira); from then on this browser starts with them.
+const whole=relay&&lite&&machine.metal&&asked==null
+// One family: all materials with the same text, and with the same short one where that is a text of its own. (The bank beside the road and the far land are one long
+// program, pendio.js, but two short ones. Under one name the land across the Hudson wore the one of the bank, which ends 900 m off: it was not there at all.)
+// out: the long program has taken over.
 // stay: remain on the short ones (scelta.js, for a machine that already misses its frame rate with them).
-const families=new Map(),stage={on:relay,over:!relay,began:false,ready:false,stay:asked==='short'||machine.metal&&(!lite||refused()),ms:0,long:0,left:0,swaps:[]}
+const families=new Map(),stage={on:relay,over:!relay,began:false,ready:false,stay:asked==='short'||machine.metal&&!lite,ms:0,long:0,left:0,swaps:[]}
 export const staffetta=stage
 let enlist=null
+// (the paint is one text and up to three programs: body, glass and what wears a livery, veli.js. Whichever is refused gives way alone, the others keep theirs)
+const twice={livery:new Map(),glass:new Map()},sort=m=>m.defines?.LIVREA?'livery':m.defines?.VETRI?'glass':'',marked=(text,k)=>{let t=twice[k].get(text);if(!t)twice[k].set(text,t=text+'\n// '+k);return t}
 function family(m){
   if(!stage.on||m.userData.intera||typeof m.fragmentShader!=='string'||Object.hasOwn(m,'onBeforeCompile'))return null
-  let f=families.get(m.fragmentShader)
+  const own=m.userData.corta,k=whole?sort(m):'',name=own?own+m.fragmentShader:k?marked(m.fragmentShader,k):m.fragmentShader
+  let f=families.get(name)
   if(f===undefined){
-    const own=m.userData.corta,short=stage.over?null:own??(dear(m.fragmentShader)?shorten(m.fragmentShader):null)
-    f=short?{full:m.fragmentShader,short,own:!!own,out:false,materials:new Set(),variants:new Map(),rank:own?0:1}:null
-    families.set(m.fragmentShader,f)
+    const short=stage.over&&!whole?null:own?plain(own):dear(m.fragmentShader)?shorten(m.fragmentShader):null
+    const was=whole&&kept&&short?memory[sign(name)]:'';if(was){vecchi.push(was);dillo?.(was)}
+    f=short?{full:m.fragmentShader,key:name,short,own:!!own,out:whole&&!was,materials:new Set(),variants:new Map(),eye:/\babitacolo\(/.test(m.fragmentShader)?0:/^(trees|carte|radici)/i.test(m.name)?1:2}:null
+    families.set(name,f)
   }
   return f
 }
 const corta=m=>{const f=family(m);return f&&!f.out?f:null}
 export const isShort=m=>!!corta(m)
+export const riserva=m=>!!(whole&&family(m)?.out) // (guardia.js: something shorter is still at hand)
 if(relay){
   // three.js asks every material for its key, and hands out the text once per key: here the short one goes in. The material keeps the long one.
   const P=T.ShaderMaterial.prototype,mark=P.onBeforeCompile
@@ -84,7 +107,7 @@ if(relay){
     const f=corta(this)
     if(f)p.fragmentShader=f.short
     mark.call(this,p,r)
-    if(!f)return
+    if(!f){if(whole)family(this)?.materials.add(this);return}
     f.materials.add(this)
     const kind=+!!p.instancing+'/'+ +!!p.instancingColor+'/'+JSON.stringify(this.defines??0)+'/'+this.side+this.transparent+(this.vertexShader.length)
     if(!f.variants.has(kind)){const v={m:this,instanced:!!p.instancing,colour:!!p.instancingColor};f.variants.set(kind,v);enlist?.(f,v)}
@@ -102,21 +125,53 @@ function twin(v){
   o.frustumCulled=false;return o
 }
 const nap=ms=>new Promise(r=>setTimeout(r,ms)),cores=()=>globalThis.navigator?.hardwareConcurrency??4
-// How many side by side: most of the processor while a menu is open, a quarter while somebody drives (a weak machine: none).
-let driving=()=>false,game=null
-const lanes=()=>driving()?lite?0:Math.max(1,cores()>>2):machine.metal?2:Math.max(2,Math.min(16,cores()*3>>2)) // (on a Mac: guardia.js)
+// How many side by side. The browser opens another road only when the driver is through with all that this page has begun, and one of these takes up to half
+// a minute. So never more than two (a Mac: guardia.js), and none after a click that leaves (parte). On a page with a way out (bivio: since when the title,
+// the roads, a pause or a finish stands there) the click mostly comes in the first seconds: until then none, later one at a time, in the full game none
+// at all on the title page. A weak machine: none while somebody drives.
+const CALM=5e3
+let driving=()=>false,bivio=()=>null,guest=()=>q.has('drive'),stays=()=>!guest(),game=null
+// The light game, behind the loading screen of a drive that has been chosen: what the eye misses first is finished before the curtain opens, the car (glass,
+// wheels and paint are one program, the longest of all: 5 to 7 s on a fast processor) and the trunks. The car begins beside the first programs of the start if
+// there are eight threads, the trunks when all of the start's own are under way (warmup.js), and the curtain waits for them at most so long. Not behind the front
+// page: there the next click may be another road, which would have to wait for them.
+const CURTAIN=3e3
+let early=0,finish=null,wake=()=>{} // early: 1 the car, 2 the trunks too
+const chosen=()=>guest()||!!document.getElementById('load')?.classList.contains('open')
+// all: the start has given out everything of its own.
+export function anzi(g,all){
+  if(early){if(all&&early<2){early=2;wake()}return}
+  if(!lite||whole||!stage.on||stage.began||stage.stay||parte()||!chosen())return
+  if(all||cores()>=8&&[...families.values()].some(f=>f?.eye===0&&f.variants.size)){early=all?2:1;begin(g)}
+}
+const lanes=()=>{
+  if(parte())return 0
+  if(early)return Math.max(1,cores()>>2)
+  if(driving())return lite?0:Math.max(1,Math.min(2,cores()>>3))
+  const since=bivio();return since===null?2:performance.now()-since<CALM?0:1
+}
 export async function rincorsa(g){
-  if(!stage.on||stage.began||stage.stay)return
+  if(whole){game=g;stage.ready=stage.over=true;return}
+  if(!stage.on||stage.stay){early=0;return}
+  if(!stage.began){early=lite&&chosen()?2:0;begin(g)}
+  const f=finish;finish=null;await f?.()
+}
+function begin(g){
   stage.began=true;game=g
-  const r=g.r,jobs=[],t0=performance.now();let busy=0,done=0,running=false,ring=()=>{}
-  // What fills the picture first: road, ground and car, the far and the crumpled ones last.
-  const weight=j=>(j.f.own?0:1e6)+(j.v.m.defines?.LITE!=null?5e5:0)-j.f.full.length
+  const r=g.r,jobs=[],t0=performance.now();let busy=0,big=0,done=0,first=0,slowest=0,running=false,ring=()=>{};wake=()=>ring()
+  const heavy=j=>j.f.own||j.f.full.length>15e4
+  // What fills the picture first: road and ground, then the player's car and all others, of each the shorter ones first. The time of one grows with the square
+  // of its length (a few seconds, or half a minute for road and slopes): so on a featured drive, where the next road is one click away, the length alone
+  // counts, and the first two of all are the shortest, whether the browser remembers them or not.
+  let probing=true
+  // (The light game: by what the eye misses, `eye`.)
+  const weight=j=>lite?(probing&&!early?0:j.f.eye*1e6)+j.f.full.length:(probing||guest()||j.f.own?0:1e6)+(j.v.m.defines?.LITE!=null?5e5:0)+j.f.full.length
   const run=async({f,v})=>{
-    const o=twin(v),group=new T.Group();group.children=[o]
+    const o=twin(v),group=new T.Group(),t=performance.now();group.children=[o]
     const back=r.getRenderTarget();let task
     // (__turno: tools/itch-ask.mjs tells by it which programs come later)
-    try{globalThis.__turno=2;r.setRenderTarget(g.mainTarget);task=r.compileAsync(group,g.camera,g.scene)}finally{globalThis.__turno=0;r.setRenderTarget(back)}
-    await task
+    try{globalThis.__turno=2;r.setRenderTarget(g.mainTarget);task=conta(r.compileAsync(group,g.camera,g.scene))}finally{globalThis.__turno=0;r.setRenderTarget(back)}
+    await task;slowest=Math.max(slowest,performance.now()-t)
     // Reading its uniforms makes the first picture with it wait; so do that between two pictures.
     const p=r.properties?.get(o.material)?.currentProgram;p?.getUniforms();p?.getAttributes();(f.twins??=[]).push(o.material)
     done++;if(--f.left===0)f.ready=performance.now()
@@ -124,22 +179,33 @@ export async function rincorsa(g){
   const drain=async()=>{
     running=true;stage.ready=false
     // Somebody is at them already (anticipo.js, itch.io edition): when that is through, all of them come out of the browser's memory.
-    if(!pronto(2)){const pace=setInterval(()=>corsie(pronto(1)?lanes():Math.max(1,cores()>>3,lanes())),500);await attendi(2);clearInterval(pace)}
+    // (in the light game what is not drawn yet, poi.js, goes on while somebody drives)
     while(jobs.length||busy){
+      if(!early&&!pronto(2)){const pace=setInterval(()=>corsie(lite&&!pronto(1)?Math.max(lanes(),Math.min(4,driving()?cores()>>3:cores()>>1),1):lanes()),500);await attendi(2);clearInterval(pace)}
       if(r.getContext().isContextLost())return
-      if(jobs.length&&busy<lanes()){busy++;const j=jobs.shift();run(j).catch(e=>console.warn('relay',String(e))).then(()=>{busy--;stage.left--;ring()});await nap(0);continue}
+      // (the heaviest, road, slopes, paint and its crumpled form, half a minute and more each: one at a time, and on a featured drive not in the first minute and a half)
+      const i=busy<lanes()?jobs.findIndex(j=>early?j.f.eye<early:!heavy(j)||!big&&stays()):-1
+      if(i>=0){const j=jobs.splice(i,1)[0],b=heavy(j);busy++;if(b)big++;run(j).catch(e=>console.warn('relay',String(e))).then(()=>{busy--;if(b)big--;if(j.f.eye<2)first--;stage.left--;ring()});await nap(0);continue}
       await Promise.race([new Promise(k=>{ring=k}),nap(400)])
     }
     running=false;stage.ready=true;stage.ms=performance.now()-t0
   }
   // (also for those that come later: a car that is seen for the first time)
-  enlist=(f,v)=>{f.left=(f.left??0)+1;f.ready=0;stage.left++;stage.long++;jobs.push({f,v});jobs.sort((a,b)=>weight(a)-weight(b));if(!running)drain()}
+  enlist=(f,v)=>{f.left=(f.left??0)+1;f.ready=0;if(f.eye<2)first++;stage.left++;stage.long++;jobs.push({f,v});jobs.sort((a,b)=>weight(a)-weight(b));if(!running)drain()}
   running=true;for(const f of families.values())if(f&&!f.out)for(const v of f.variants.values())enlist(f,v)
   drain()
-  // From the browser's cache they are there at once: stay behind the loading screen as long as one comes after the other.
-  const begin=performance.now(),count=()=>done+anticipo.n[1]+anticipo.n[2]
-  for(let seen=count(),t=begin;!stage.ready&&performance.now()-t<800&&performance.now()-begin<6000;await nap(30))if(count()>seen){seen=count();t=performance.now()}
-  if(stage.ready)cambio()
+  finish=async()=>{
+    const drive=!!early
+    if(early){early=2;wake()
+      for(const t=performance.now();first>0&&!parte()&&performance.now()-t<CURTAIN;await nap(20));early=0;ring()}
+    // From the browser's cache they are there at once (10 to 40 ms each): stay behind the loading screen as long as one comes after the other. When not
+    // even one of the first two is back in a moment, the browser has none of them, and nobody waits.
+    const from=performance.now(),count=()=>done+anticipo.n[1]+anticipo.n[2],start=count()
+    // (One of the first ones took longer than a second: it has none, the curtain opens.)
+    if(!drive||slowest<1200)for(let seen=start,t=from;!stage.ready&&performance.now()-t<(seen>start?500:250)&&performance.now()-from<6000;await nap(20))if(count()>seen){seen=count();t=performance.now()}
+    probing=false;jobs.sort((a,b)=>weight(a)-weight(b))
+    if(stage.ready||drive)cambio()
+  }
 }
 // A linked program is not ready to be drawn. The graphics driver translates it once more, in the background, and the first picture with it waits
 // for that: on the graphics of an office computer .8 to 3 s right after the link, 6 to 30 ms eight seconds later. So each of them rests first.
@@ -159,6 +225,15 @@ export function cambio(one,rest=0){
 export function osserva(app){
   if(!stage.on)return
   driving=()=>!app.menu.page&&!app.sigla.on
+  let came=0
+  guest=()=>{if(!app.ospite)came=0;else came||=performance.now();return !!app.ospite}
+  stays=()=>!guest()||performance.now()-came>9e4
+  // (the tools want them all, wherever they look: itch-ask.mjs)
+  bivio=()=>{
+    const {page,since=0}=app.menu
+    if(q.has('diagnostics')||!page)return null
+    return /^(title|roads|routes|race|events|course)$/.test(page)?lite||machine.metal?since:Infinity:/^(pause|finish)$/.test(page)?since:null
+  }
   let shot=app.sigla.shot,view=app.prefs.camera,page=app.menu.page,moved=0,cut=-1e4,last=0
   const look=()=>{
     if(stage.over)return
@@ -180,16 +255,30 @@ export function osserva(app){
   }
   requestAnimationFrame(look)
 }
-// The driver has refused this program: if it is one of the long ones, its short one goes on, for good.
-export function ritira(program){
-  const P=game?.r.properties;if(!P)return false
-  for(const f of families.values())if(f?.out&&[...f.materials].some(m=>P.get(m)?.currentProgram?.program===program)){
-    f.out=false;f.ready=0;stage.stay=true;for(const m of f.materials)m.needsUpdate=true
-    try{localStorage.setItem(SHORT,navigator.userAgent)}catch{}
+// The driver has refused this program: if it is one of the long ones, its short one goes on, for good. (r: behind the loading screen nobody has said yet who draws.)
+export function ritira(program,r=game?.r){
+  const P=r?.properties;if(!P)return false
+  for(const f of families.values())if(f?.out&&[...f.materials].some(m=>P.get(m)?.currentProgram?.program===program&&family(m)===f)){
+    f.out=false;f.ready=0;if(!whole)stage.stay=true;for(const m of f.materials)m.needsUpdate=true
+    memory[sign(f.key)]=(f.title??'?')+' ('+new Date().toISOString().slice(0,10)+')';try{localStorage.setItem(REFUSED,JSON.stringify({ua:navigator.userAgent,list:memory}))}catch{}
     return true
   }
   return false
 }
+// What to call a program that has no name of its own: by its family. (short: in its short form)
+const titolo=(f,m,o)=>f.eye===0?(/Crumpled/.test(m.name)?'Crumpled coachwork':'Car paint')+(sort(m)?', '+sort(m):''):m.name||o||'letters '+f.full.length
+// (o: the object it is tried with, for materials without a name: guardia.js)
+export function nome(program,r=game?.r,o=''){
+  for(const f of families.values())for(const m of f?.materials??[])if(r?.properties.get(m)?.currentProgram?.program===program&&family(m)===f){f.title??=titolo(f,m,o);return f.title+(f.out?'':', short')}
+  return ''
+}
 // For the tools (?relay=1): back to the short ones and forth again, to compare; what is short, what is under way.
 export function mostra(short){for(const f of families.values())if(f){f.out=!short;for(const m of f.materials)m.needsUpdate=true}if(game)game.force=true}
+// The settings name what runs with a simpler program for good, and let one ask for the long ones again (menu, under Picture quality).
+const parola=f=>{const n=[...f.materials].map(m=>m.name).find(Boolean)??'';return f.eye===0?'cars':f.eye===1?'trees':/building|siding|roof/i.test(n)?'houses':/water|lake|river|torrente|acqua/i.test(n)?'water':/snow/i.test(n)?'snow':/\bsotto\(/.test(f.full)?'road':'ground'}
+export function ridotti(){
+  const out=new Set();if(whole)for(const f of families.values())if(f&&!f.out)out.add(parola(f))
+  return ['houses','cars','trees','ground','road','water','snow'].filter(x=>out.has(x))
+}
+export function riprova(){try{localStorage.removeItem(REFUSED)}catch{}}
 export const lista=()=>[...families.values()].filter(Boolean).map(f=>[[...f.materials].map(m=>m.name).find(Boolean)??'',f.full.length,f.short.length,f.variants.size,f.left??-1,f.out])

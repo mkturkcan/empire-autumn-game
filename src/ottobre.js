@@ -8,6 +8,7 @@
 // (arredo.js). Everything goes into the near-detail mesh, gone past 120 m.
 import {L,C} from './real-casa.js'
 import {mum} from './real-yard.js'
+import {ghirlanda as intrecciata,mais as covone,fieno} from './cortile.js'
 
 const TAU=Math.PI*2
 const hsh=(x,k=0)=>{const s=Math.sin(x*12.9898+k*78.233)*43758.5453;return s-Math.floor(s)}
@@ -76,6 +77,7 @@ export function zucca(X,x,y,z,r,o={}){
 const paglia=[[.5,.39,.2],[.42,.31,.15],[.57,.47,.27],[.36,.3,.13],[.48,.36,.17]]
 export function mais(X,x,y,z,o={}){
   const s=o.seed??x*2.3+z*4.1,H=o.h??2+.35*hsh(s,1),n=o.n??16,w=H*.47,g=o.r??1
+  if(X.Y){covone({X,Y:X.Y},{hash:hsh,sty},frame(x,z,1,0),0,0,y,{seed:Math.abs(s)%97,alto:H,r:o.palo??.035,fiocco:1});return}
   for(let i=0;i<n;i++){
     const a=TAU*(i+.7*hsh(s+i,2))/n,b=a+.9*(hsh(s+i,3)-.5),r0=g*(.08+.16*hsh(s+i,4)),r1=g*(.05+.06*hsh(s+i,5)),r2=g*(.05+.2*hsh(s+i,6)),h=H*(.84+.2*hsh(s+i,7)),S=sty(C.STRAW,paglia[(i*3+Math.floor(Math.abs(s)))%5],{seed:(i*23+Math.abs(s)*31)%190})
     const p0=[x+Math.cos(a)*r0,y,z+Math.sin(a)*r0],p1=[x+Math.cos(a)*r1,y+w,z+Math.sin(a)*r1],p2=[x+Math.cos(b)*r2,y+h,z+Math.sin(b)*r2]
@@ -99,6 +101,7 @@ export function fiocco(X,F,u,o,y,s,col){
 }
 // a straw bale of the small square kind, its strings, wisps along the edges
 export function balla(X,F,u,o,y,s=0,a=0){
+  if(X.Y){fieno({X,Y:X.Y},{hash:hsh,sty},gira(F,u,o,a),0,0,y,{seed:Math.abs(s)%97,n:1});return y+.36}
   const G=gira(F,u,o,a),S=sty(C.STRAW,scegli([[.58,.45,.22],[.62,.5,.27],[.52,.41,.21]],hsh(s,1)),{seed:Math.floor(hsh(s,2)*190)}),l=.47,w=.23,h=.36,D=sty(C.TRIM,[.33,.17,.05])
   cassa(X,G,-l,l,-w,w,y-.03,y+h,S)
   for(const e of [-.21,.2]){cassa(X,G,e-.006,e+.006,-w-.004,w+.004,y-.02,y+h+.004,D,'fbt')}
@@ -118,6 +121,7 @@ export function vaso(X,x,y,z,r,s,o={}){
 // a wreath of oak and maple leaves, a burlap bow under it
 const foglie=[[.36,.085,.018],[.48,.27,.04],[.2,.028,.025],[.42,.16,.025],[.17,.09,.035],[.17,.17,.05]]
 export function ghirlanda(X,F,u,o,y,r=.24,s=0){
+  if(X.Y){intrecciata({X,Y:X.Y},{hash:hsh,sty},F,u,o-.13,y,{seed:s%97,r:r*.95});return} // (o: before the wall; it hangs on the leaf of the door)
   for(let i=0;i<34;i++){
     const a=TAU*i/34,k=r*(.78+.42*hsh(s+i,1)),c=[u+Math.cos(a)*k,o+.02+.05*hsh(s+i,2),y+Math.sin(a)*k],t=hsh(s+i,3)*TAU,w=.055+.03*hsh(s+i,4),q=(p,v)=>{const cs=Math.cos(t),sn=Math.sin(t);return at(F,c[0]+(p*cs-v*sn)*w,c[1]+(p*.45*(hsh(s+i,5)-.3)+v*.3)*w,c[2]+(p*sn+v*cs)*w)}
     X.face([q(-1,0),q(0,-.62),q(1.1,0),q(0,.62)],[0,0,.06,0,.06,.06,0,.06],sty(C.TRIM,foglie[Math.floor(hsh(s+i,6)*6)%6].map(v=>v*(.75+.5*hsh(s+i,7)))),[F.nx+F.tx*(hsh(s+i,8)-.5),.5*(hsh(s+i,9)-.3),F.nz+F.tz*(hsh(s+i,8)-.5)])}

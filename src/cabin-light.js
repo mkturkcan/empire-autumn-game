@@ -17,10 +17,12 @@ export const cabinSun=/*glsl*/`
   uniform float cabinStep;
   float sunThroughTrim(vec3 p,vec3 n,float cosine){
     if(cabinStep<=0.)return 1.;
-    vec3 receiver=p+n*(.00042+cabinStep*(2.62-1.964*cosine));
+    // A low sun runs almost along the top of the dash: there half of this distance drew the sheet's own stripes on it, and half of the width below
+    // saw teeth at the edge of every shadow. Black hide hid both, the painted sheet of the old trucks does not.
+    vec3 receiver=p+n*(.00042+cabinStep*(6.2-5.2*cosine));
     vec3 t=(cabinVP*vec4(receiver,1.)).xyz;
     t.z-=.00023;
-    vec2 spread=vec2(.787,.352)*cabinStep;
+    vec2 spread=vec2(1.18,.528)*cabinStep;
     vec2 crosswise=vec2(-spread.y,spread.x);
     float taps=textureLod(cabinShadow,t+vec3(spread,0.),0.)
               +textureLod(cabinShadow,t-vec3(spread,0.),0.)
@@ -44,10 +46,11 @@ export class CabinLight{
     this.scene.matrixWorldAutoUpdate=false
     const material=new T.ShaderMaterial({...shader,uniforms:units,colorWrite:false,side:T.DoubleSide})
     material.name='Compartment | sunlight'
+    const mano=new T.ShaderMaterial({...shader,uniforms:units,colorWrite:false,side:T.DoubleSide,defines:{MANO:''}});mano.name='Compartment | sunlight on the hands'
     this.hosts=[body,wheel,hands]
     this.column=column
     for(const host of this.hosts){
-      const o=new T.Mesh(host.geometry,material)
+      const o=new T.Mesh(host.geometry,host===hands?mano:material)
       o.matrixAutoUpdate=o.matrixWorldAutoUpdate=o.frustumCulled=false
       this.scene.add(o)
     }

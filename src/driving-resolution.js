@@ -11,12 +11,12 @@ export function resolutionPlan(profile,width,height,dpr,rate=60,room=Infinity,fi
   const area=min(max(4,width*height*dpr*dpr),profile.pixels)
   const maxScale=profile.scale||1
   // The light game with a canvas of its own size (fidelity.js output): Passo below. f: the share of the screen's side that the scene is drawn with. From
-  // half of it on the resolve makes a sharp picture; .42 is soft, but better than half the pictures. It begins at two thirds at most (a strong Mac not
-  // below .55: nobody should see the first seconds of a drive blurred) and finds what the card can do in seconds. A strong Mac never goes below the half:
+  // half of it on the resolve makes a sharp picture; .42 is soft, but better than half the pictures. It begins at two thirds at most (a strong Mac
+  // between .55 and three quarters: nobody should see the first seconds of a drive blurred) and finds what the card can do in seconds. A strong Mac never goes below the half:
   // what is late there for longer than that is not late because of the points.
   if(profile.output){
     const at=f=>f*sqrt(max(4,width*height*dpr*dpr)/area),floor=min(maxScale,at(profile.rich?.5:.42))
-    return {floor,initial:limit(min(sqrt(room*1e6/area),at(.67)),profile.rich?min(maxScale,at(.55)):floor,maxScale),maxScale,cool:at(.76),passo:true}
+    return {floor,initial:limit(min(sqrt(room*1e6/area),at(profile.rich?.75:.67)),profile.rich?min(maxScale,at(.55)):floor,maxScale),maxScale,cool:at(.76),passo:true}
   }
   // Keep the dynamic range on small windows and 2x displays. A 4K monitor
   // need not start a drive by shading four times the pixels of a HD screen.
@@ -98,8 +98,9 @@ export function urgentScale(current,plan,timer){
 //   down  three of the last eight pictures late (five in the first twelve seconds of a drive), and the card is the reason: at once, by as much as its time asks for, by a twelfth where it has no clock.
 //         Did four such steps, half of the points, change nothing, it was not the card after all: back to where it was, and half a minute of peace,
 //         then a whole one … (Two would prove nothing: a picture that takes 22 ms and one that takes 18 are equally late on a screen with 60 Hz.)
-//   up    after three seconds without a late one, while the card has time left: an eightieth or two; in the first ten seconds of a drive after one, and as
-//         far as the card's own time allows, a tenth at most. Late again soon after that: this size is out of reach for 20 s, then for 40, for 80 …
+//   up    after three seconds without a late one, while the card has time left: an eightieth or two. In the first ten seconds of a drive, by which a
+//         player judges the picture, after less than one and by 4 to 10 %, as long as nothing has been late (no clock: 6 %, not beyond plan.cool). There the
+//         clock's word of now counts and not what it foretells: a chip that saves power is nearly busy at any size. Late again soon after that: this size is out of reach for 20 s, then for 40, for 80 …
 // ms: what the card says, 0 where there is no clock at all, below 0 while it has not said anything yet: after every step it begins anew, and a third of a
 // second without news is not a browser without a clock.
 // plan.floor, plan.maxScale: the ends (misurino.js sets both to one value and gets it). plan.cool: from here on only while the card is hardly busy.
@@ -130,12 +131,12 @@ export class Passo {
     }
     // Every picture on time, but by a hair: a little less before it is seen.
     if(ms>.95*budget&&now-this.moved>1200)return to(scale*.97,'close')
-    const fresh=ms>0&&now-this.born<11000
-    if(now-this.last<(fresh?700:3000)||now-this.moved<(fresh?700:1500)||scale>=maxScale)return scale
-    const next=min(maxScale,fresh?scale*limit(sqrt(max(0,1+(.72*budget-ms)/(SHARE*ms))),1.03,1.1):scale+(ms>0&&ms<.5*budget?.0375:.025))
+    const fresh=now-this.born<11000&&this.roof===Infinity,wait=ms>0?700:900
+    if(now-this.last<(fresh?wait:3000)||now-this.moved<(fresh?wait:1500)||scale>=maxScale)return scale
+    const next=min(fresh&&!(ms>0)?max(scale,min(maxScale,plan.cool??1)):maxScale,fresh?scale*(ms>0?limit(sqrt(max(0,1+(.72*budget-ms)/(SHARE*ms))),1.04,1.1):1.06):scale+(ms>0&&ms<.5*budget?.0375:.025))
     if(now<this.until&&next>this.roof)return scale
     const room=next>(plan.cool??Infinity)?.66:.84
-    if(ms>0?ms*(1+SHARE*(next*next/(scale*scale)-1))>room*budget:work>.7*budget)return scale
+    if(ms>0?ms*(fresh?1:1+SHARE*(next*next/(scale*scale)-1))>room*budget:work>.7*budget)return scale
     this.rose=now;this.tries=0
     return to(next,'free')
   }

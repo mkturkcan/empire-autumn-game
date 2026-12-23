@@ -1,6 +1,7 @@
 import {STAGE,sections,timeStr,storeKey} from './route.js'
+import {mark} from './fisica.js'
 
-const key=storeKey('empire-autumn-sectors-1')
+const key=storeKey(mark('empire-autumn-sectors-1'))
 const full=sections.length
 const clean=x=>Number.isFinite(x)&&x>0&&x<1e6
 const speed=(v,imperial)=>Math.round(v*(imperial?.621371:1))+(imperial?' mph':' km/h')

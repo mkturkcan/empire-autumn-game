@@ -16,9 +16,11 @@
 // closed as it is, walked through along the line of sight (bosco), so that crowns
 // hide the feet of those behind them and throw their shade on them. Only the trees
 // on a skyline stay cards. Both ask popolo() what grows at a point of the world.
+import {distanzaGLSL} from './distanza.js'
 import * as T from 'three'
 import {real} from './route.js'
 import {mix as flora,mixGLSL} from './miscela.js'
+import {rich} from './leggero.js'
 
 const f=x=>x.toFixed(3),sr=Math.sin(real?.rot??0),cr=Math.cos(real?.rot??0),bare=flora?.bare??[0,0]
 // The tree tops, 128 m square and seamless, half a metre a texel. Layer 0 round
@@ -75,14 +77,17 @@ vec2 particella(vec2 xz,vec4 na,vec4 nb){return floor((xz+110.*(na.rg-.5)+34.*(n
 Bosco popolo(vec2 xz,float E,float north,float cavo,float share){
   Bosco b;
   b.na=textureLod(fields,xz*.00213+vec2(.31,.17),0.);b.nb=textureLod(fields,xz*.0071+vec2(.71,.43),0.);
+  // One picture of the noise is 470 m wide: from a summit its groves stood there 400 times, side by side. So two scales, turned against each other,
+  // and a slow third that gathers the groves in one valley and leaves the next without.
+  vec4 nc=textureLod(fields,mat2(.8,-.6,.6,.8)*xz*.00131+vec2(.53,.29),0.);float lento=textureLod(fields,mat2(.8,.6,-.6,.8)*xz*.00023+vec2(.11,.67),0.).r-.5;
   b.gola=smoothstep(.5,3.2,cavo);b.dorso=smoothstep(.5,3.2,-cavo);
   // north faces and heights are colder: hemlock and fir, bare birch
   b.cold=E+260.*clamp(north,-.6,.6)+90.*b.gola+60.*b.dorso;
   // Even a cell mapped evergreen holds a quarter of hardwoods, in groves along
   // the gullies: gold low down, bare grey birch on the heights.
-  b.pine=.03+.88*smoothstep(.36,1.02,share+.9*(b.na.b-.5)+.5*(b.nb.a-.5)+.3*smoothstep(640.,1080.,b.cold)+.2*b.gola+.12*b.dorso+.16*clamp(north*1.6,-.7,1.));
-  // (hemlocks keep company: dark groves of 60 to 90 m, a tenth of the slope)
-  b.pine=max(b.pine,.86*smoothstep(.66,.72,b.na.r+.1*b.gola));
+  b.pine=.03+.88*smoothstep(.36,1.02,share+1.29*(mix(b.na.b,nc.a,.45)-.5)+.5*(b.nb.a-.5)+.3*smoothstep(640.,1080.,b.cold)+.2*b.gola+.12*b.dorso+.16*clamp(north*1.6,-.7,1.));
+  // (hemlocks keep company: dark groves of 60 to 90 m, a tenth of the slope; fewer where the map says hardwoods)
+  b.pine=max(b.pine,.86*smoothstep(.62,.665,mix(b.na.r,nc.r,.45)+.08*b.gola+.13*lento+.16*clamp(share-.3,-.25,.4)));
   if(E>1000.)b.pine=mix(b.pine,1.,smoothstep(1000.,1150.,E));
   b.band=smoothstep(560.,680.,b.cold)*smoothstep(.46,.56,b.nb.b); // birch, where fire and slides have been
   b.cell=particella(xz,b.na,b.nb);
@@ -110,7 +115,8 @@ uniform highp sampler2DArray manto;
 // Metres across the view in a pixel. (Asked once at the start: a derivative inside a branch makes
 // Microsoft's compiler work off both sides of it, in every pixel.)
 float gWide=1.;
-void misura(vec3 p){vec3 D=p-cameraPosition;float l=length(D);D/=l;gWide=max(length(dFdx(D)),length(dFdy(D)))*l;}
+vec3 gFaccia=vec3(0.,1.,0.); // (the triangle's own direction, of any length: how steep the land really is there)
+void misura(vec3 p){gFaccia=cross(dFdx(p),dFdy(p))*1.e4;if(gFaccia.y<0.)gFaccia=-gFaccia;vec3 D=p-cameraPosition;float l=length(D);D/=l;gWide=max(length(dFdx(D)),length(dFdy(D)))*l;}
 // The low wood beneath the trees, from 60 to 450 m: beech and maple whips in their last
 // gold, hobblebush, young spruce. The relief of the tree tops once more, a quarter the
 // size, and of it only what stands above a threshold: between the bushes lies the floor that
@@ -174,7 +180,7 @@ vec4 macchia(vec3 p,vec3 n,float sh,float pine,float sassi){
   #endif
 }
 `:''
-export const boscoGLSL=real?mixGLSL+versanteGLSL+macchiaGLSL+/*glsl*/`
+export const boscoGLSL=real?mixGLSL+versanteGLSL+macchiaGLSL+distanzaGLSL+/*glsl*/`
 uniform vec4 prova3;
 // Mean reflectance of a crown seen from afar, leaves, twigs and the shade between
 // them (the pigments of fogliame.js, h its hue 0 green .3 gold .5 orange .7 red 1 wine).
@@ -195,6 +201,12 @@ vec3 bosco(vec3 p,vec3 n,float lit,float cavo,float share){
   float E=p.y+dist*dist*7.85e-8+${f(real.datum??0)};
   vec2 g=-n.xz/max(n.y,.25); // the ground rises by g per metre
   Bosco b=popolo(p.xz,E,-dot(g,vec2(${f(-sr)},${f(-cr)})),cavo,share);
+  // On a face steeper than some 50 degrees the crowns as seen from above ran down the slope in streaks five to ten times as long as wide (ny73 5500, across the lake): there they are laid on from the side,
+  // height for length, on the nearest of eight walls. (How steep it is the triangle itself says: the normal of a grid of 20 m is rounded, a wall of 65 degrees passes for a bank.)
+  vec2 gf=-gFaccia.xz/max(gFaccia.y,.2*length(gFaccia.xz)+1.e-12);if(dot(gf,gf)<dot(g,g))gf=g;
+  bool parete=length(gf)>1.2+.6*(b.nb.g-.5);vec3 asseU=vec3(1.,0.,0.),asseV=vec3(0.,0.,1.),fuori=vec3(0.,1.,0.),muro=n;
+  if(parete){float w8=floor(atan(gf.y,gf.x)*1.2732395+.5)*.7853982;vec2 e8=vec2(cos(w8),sin(w8));asseU=vec3(-e8.y,0.,e8.x);asseV=vec3(0.,.8,0.);fuori=vec3(-e8.x,0.,-e8.y);muro=normalize(vec3(-gf.x,1.,-gf.y));}
+  vec2 pz=vec2(dot(p,asseU),dot(p,asseV)),Dz=vec2(dot(D,asseU),dot(D,asseV));
   float spire=step(.6,b.pine);
   // The pattern lies turned, shifted and in another size on every patch of some
   // 100 m, cut along a wandering line: nothing repeats, and no cut can be seen
@@ -203,16 +215,17 @@ vec3 bosco(vec3 p,vec3 n,float lit,float cavo,float share){
   vec3 q=fract(sin(vec3(12.9898,78.233,39.425)*(i+1.7))*43758.5453);
   float s=mix(.74,1.24,q.y)*mix(1.,.66,step(930.,b.cold+140.*(b.nb.g-.5))),c0=cos(6.2831853*q.x),s0=sin(6.2831853*q.x),k=1./(${TILE}.*s),H=${HIGH}.*s;
   mat2 m=mat2(c0,s0,-s0,c0);
-  float lod=max(0.,log2(wide/(${(TILE/SIDE).toFixed(2)}*s)));
   // Down from the height of the highest tops to the floor along the line of sight.
-  float fall=max(dot(D.xz,g)-D.y,.05),run=min(H/fall,75.),h0=min(1.,run*fall/H);
-  vec2 end=m*p.xz*k+q.zx*7.3,way=m*D.xz*(run*k);
+  float fall=max(parete?-dot(D,muro):dot(D.xz,g)-D.y,.05),run=min(H/fall,parete?20.:${rich?'mix(75.,46.,spire)':'75.'}),h0=min(1.,run*fall/H);
+  // (on a slope that turns away one row of pixels skips whole crowns: there the relief goes soft, or it broke up into single points that sparkled)
+  float lod=max(0.,log2(${rich?'max(wide,.5*wide/fall)':'wide'}/(${(TILE/SIDE).toFixed(2)}*s)));
+  vec2 end=m*pz*k+q.zx*7.3,way=m*Dz*(run*k);
   float t=1.,giu=0.;vec4 c;
-  #ifndef LEGGERO
-  if(wide<9.){
+  #if !defined(LEGGERO)||defined(RICCO)
+  if(wide<${rich?'5.':'9.'}){
     float t0=0.,d0=h0,d1=0.;
-    for(int j=1;j<=12;j++){
-      t=float(j)/12.;
+    for(int j=1;j<=${rich?8:12};j++){
+      t=float(j)/${rich?'8.':'12.'};
       c=textureLod(manto,vec3(end-way*(1.-t),spire),lod);
       d1=h0*(1.-t)-c.r;
       if(d1<0.)break;
@@ -220,7 +233,7 @@ vec3 bosco(vec3 p,vec3 n,float lit,float cavo,float share){
     }
     // (between the last step in the open and the first inside a crown: halved three times)
     float t1=t;
-    for(int j=0;j<3;j++){
+    for(int j=0;j<${rich?2:3};j++){
       t=.5*(t0+t1);c=textureLod(manto,vec3(end-way*(1.-t),spire),lod);
       if(h0*(1.-t)<c.r)t1=t;else t0=t;
     }
@@ -230,12 +243,12 @@ vec3 bosco(vec3 p,vec3 n,float lit,float cavo,float share){
     giu=smoothstep(.04,.3,c.r-h0*(1.-t));
   }else
   #endif
-  c=textureLod(manto,vec3(end,spire),max(lod,5.));
+  c=textureLod(manto,vec3(end,spire),max(lod,${rich?'2.5':'5.'}));
   vec2 at=end-way*(1.-t),skin=c.ba*2.-1.,lean=skin*m; // (lean: the slope of the crown's skin in the world)
-  vec3 nb=vec3(lean.x,sqrt(max(.05,1.-dot(skin,skin))),lean.y);
+  vec3 storto=asseU*lean.x+asseV*lean.y,nb=storto+fuori*sqrt(max(.05,1.-dot(skin,skin)));if(parete)nb=safeNorm(nb+vec3(0.,.6,0.));
   // whose crown it is; single trees melt into their stand as they shrink below a pixel or two
   float own=1.-smoothstep(2.6,4.4,lod);vec4 suoi=mix(vec4(.5),textureLod(manto,vec3(at,spire+2.),lod),own);float u=suoi.x,v1=suoi.y,v2=suoi.z,v3=suoi.w;
-  vec2 seat=p.xz-D.xz*(run*(1.-t))-lean*mix(5.,1.8,spire)*s,cell=particella(seat,b.na,b.nb);
+  vec2 seat=p.xz-(parete?vec2(0.):D.xz*(run*(1.-t))+lean*mix(5.,1.8,spire)*s),cell=particella(seat,b.na,b.nb);
   float con=mix(b.pine,smoothstep(b.pine+.03,b.pine-.03,u),own);
   float slot=b.cold>880.||vh(cell*3.1+1.9)<.8*b.band${flora?.alto?`||vh(cell*4.7+.3)<${f(flora.alto[2])}*smoothstep(${f(flora.alto[0])},${f(flora.alto[1])},b.cold)`:''}?2.:kindOf(mix(vh(cell*1.17+2.3),v2,step(.7,v3)*own)),r=mix(vh(cell*1.31+7.7),v3,step(.72,v1)*own);
   vec4 stage=stageOf(slot,r);
@@ -245,12 +258,13 @@ vec3 bosco(vec3 p,vec3 n,float lit,float cavo,float share){
   float empty=mix(${f(bare[0])},${f(bare[1])},smoothstep(700.,960.,b.cold));empty=mix(empty,1.-smoothstep(empty-.03,empty+.03,v2),own);
   float tono=mix(vh(cell*2.7+8.8),v3,.5);
   vec3 rho=mix(chiomaMedia(.1+.9*h,brown),vec3(.14,.119,.103),empty)*(.66+.42*tono),fir=vec3(.05,.073,.03)*(.74+.4*tono)*(.8+.4*v1);
+  rho=lontananza(rho,dist);fir=lontananzaAghi(fir,dist); // (one curve with the crowns that stand on it, distanza.js)
   // Light. Open to the sky at the top, dark between the crowns, and the shade of the
   // neighbour toward the sun: two looks along its rays.
   float mid=textureLod(manto,vec3(at,spire),lod+3.).r,a=sat(.62+1.5*(c.r-mid))*(1.-.8*giu),sh=lit;
-  vec2 su=sun.xz/max(length(sun.xz),.05);
-  float rise=(sun.y/max(length(sun.xz),.05)-dot(g,su))/H,ombra=1.;
-  #ifndef LEGGERO
+  vec2 su=vec2(dot(sun,asseU),dot(sun,asseV));float sL=max(length(su),.05);su/=sL;
+  float rise=(dot(sun,fuori)/sL-(parete?0.:dot(g,su)))/H,ombra=1.;
+  #if !defined(LEGGERO)||defined(RICCO)
   vec2 ray=m*su*(s*k);
   for(int j=0;j<2;j++){float d=j<1?4.:10.;ombra*=1.-.78*smoothstep(-.02,.15,textureLod(manto,vec3(at+ray*d,spire),lod+.4).r-c.r-.02-d*s*rise);}
   #endif
@@ -269,11 +283,22 @@ vec3 bosco(vec3 p,vec3 n,float lit,float cavo,float share){
   // needles keep it to themselves (crownLight)
   vec3 dark=fir*(bounce*1.35*(.16+1.25*sky)*(.25+.8*inner)*(1.+.4*nb.y)+keyLight*(.3+.7*sh)*(.05+.17*sat(a*1.6))*.38+keyLight*sv*sh*(.35+.65*inner)*(.3+.62*sat(dot(nb,sun)))*.72);
   col=mix(col,dark,con);
+  if(snowCover>.01){
+    // Winter. The hardwoods stand bare: a haze of violet-grey twigs, and between the stems the snow on the ground, the more of it the steeper one
+    // looks down. Spruce and fir are near black, white where their tops lie open to the sky, and grown over with rime on the heights.
+    float piano=smoothstep(3.2,5.,lod),brina=smoothstep(960.,1250.,b.cold);
+    vec3 nv=normalize(vec3(n.x,max(n.y,.3),n.z)+.85*storto);
+    float chiaro=mix(mix(.34,1.14,a),.8,piano),luce=(max(0.,dot(nv,sun))*1.1+.05)*mix(ombra*(1.-.85*giu),.72,piano)*lit;
+    float cima=mix(smoothstep(.45,.95,a)*smoothstep(.25,.85,nb.y),.42,piano),fondo=mix(.14,.5,sat(1.25*fall))*mix(1.-smoothstep(.25,.75,c.r),.5,piano)*(1.-.6*giu);
+    vec3 rami=vec3(.135,.116,.12)*(.62+.66*tono)+vec3(.2,.215,.24)*(.12+.7*brina),bianco=vec3(.68,.72,.79);
+    vec3 r=mix(mix(rami,bianco*.72,fondo),mix(vec3(.026,.036,.031)*(.7+.6*tono),bianco,cima*(.16+.42*v1*own+.21*(1.-own))+.38*brina*(.5+.5*a)),con);
+    col=mix(col,r*(bounce*chiaro+keyLight*luce),snowCover);
+  }
   if(prova3.y>1.5){float q9=prova3.y;return vec3(q9<2.5?c.r:q9<3.5?u:q9<4.5?lod/8.:q9<5.5?a:q9<6.5?ombra:q9<7.5?t:s*.5)*.6;}
   // up to some 2.4 km single trees stand on it (lontano.js) and it lies in their shade
   col*=mix(.76,1.,smoothstep(1900.,2600.,dist));
   // the air within a slope of trees: blue shade between the crowns, and less colour the farther it lies
-  col=mix(col,vec3(dot(col,vec3(.3,.59,.11))),.3*smoothstep(1600.,7000.,dist)*(1.-dusk));
-  return mix(col,bounce*.5,.15*smoothstep(350.,1900.,dist)+.13*smoothstep(2400.,8000.,dist))*(1.-.3*rainCloud*(1.-snowCover));
+  col=mix(col,vec3(dot(col,vec3(.3,.59,.11))),.15*smoothstep(1600.,7000.,dist)*(1.-dusk));
+  return mix(col,bounce*.5,(.05*smoothstep(350.,1900.,dist)+.05*smoothstep(2400.,8000.,dist))*(1.-.7*snowCover))*(1.-.3*rainCloud*(1.-snowCover));
 }
 `:''

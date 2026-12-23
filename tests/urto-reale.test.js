@@ -2,12 +2,13 @@
 // road, parked cars that give way, the moment of impact, and the beam that bends.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {sameArray} from './uguale.mjs'
 globalThis.__route='ny23a';globalThis.location={search:''}
 const R=await import('../src/route.js')
 const {Drive}=await import('../src/drive.js')
 const {Solidi,terra}=await import('../src/solidi.js')
 const {Spinta}=await import('../src/spinta.js')
-const {colpo,STUN}=await import('../src/colpo.js')
+const {colpo,GUARDA}=await import('../src/colpo.js')
 const {RailHistory,railKind}=await import('../src/rails.js')
 const {BarrierMeshes}=await import('../src/rail-repair.js')
 const {roadData,corridor}=await import('../src/road.js')
@@ -75,9 +76,30 @@ test('Impact feel: off leaves the clock alone, full stops it for a moment and gi
   for(let i=0;i<240;i++){run+=colpo.tempo(s,1/60);wall+=1/60}
   assert(wall-run>.2&&wall-run<1.4)
   assert(Math.abs(colpo.tempo(s,1/60)-1/60)<1e-9)
-  // the driver is back at the wheel after the first shock
-  const w={wrecked:true,wreckTime:STUN+.01,time:9,event(){}};assert.equal(colpo.dopo(w),false);assert.equal(w.wrecked,false)
   colpo.clear()
+})
+test('A real crash is looked at for 1.0 to 1.6 s on the wall, slow, and then the car has to be set back; a light hit interrupts nothing',()=>{
+  // seconds on the wall until the car is asked back; a car that stands (volo null), or one that still flies and rolls
+  const look=(dv,more={},wall=4)=>{
+    const s={time:9,wrecked:dv>=15,wreckTime:0,volo:null,...more};colpo.clear();colpo.forza=more.forza??1;colpo.cinema=more.cinema??true
+    colpo.hit(s,{deltaV:dv,normal:[0,0,-1],critical:dv>=15})
+    let t=0,drive=0;while(t<wall){const run=colpo.tempo(s,1/60);t+=1/60;drive+=run;s.time+=run;if(s.wrecked)s.wreckTime+=run;if(colpo.dopo(s))break}
+    return {t,drive,again:colpo.dopo(s)}
+  }
+  const light=look(15.5),hard=look(38),race=look(38,{competing:true}),trial=look(38,{racing:true}),flies=look(16,{volo:{grounded:0,level:.2}})
+  assert(Math.abs(light.t-GUARDA[0])<.06,'just over the limit: '+light.t.toFixed(2));assert(Math.abs(hard.t-GUARDA[1])<.04,'the worst: '+hard.t.toFixed(2))
+  assert(Math.abs(race.t-1)<.04&&Math.abs(trial.t-1)<.04,'in a race and against the clock');assert(Math.abs(flies.t-GUARDA[1])<.04,'as long as it flies one looks on')
+  for(const e of [light,hard,race])assert(e.drive<e.t*.75,'slow: '+e.drive.toFixed(2)+' s of the drive in '+e.t.toFixed(2))
+  assert(hard.again,'it is asked back in every tick until that is done')
+  const calm=look(38,{cinema:false});assert(Math.abs(calm.t-GUARDA[1])<.04&&calm.drive>1.4,'with the slow motion switched off the time stays the same')
+  assert(look(11).t>=4&&!look(11).again,'11 m/s: he drives on')
+  const corner=look(13);assert(Math.abs(corner.t-GUARDA[0])<.06&&corner.again,'13 m/s, though the car would still drive: '+corner.t.toFixed(2)) // (a crash ends in the recovery)
+  // a car that never was in a crash, but lies on its roof, hangs somewhere or is far out, is asked back as before
+  for(const b of [{stuck:.8},{far:.3},{wedged:2.7}])assert.equal(colpo.dopo({wrecked:false,wreckTime:0,volo:{grounded:4,level:1,stuck:0,far:0,wedged:0,...b}}),true)
+  assert.equal(colpo.dopo({wrecked:false,wreckTime:0,volo:{grounded:4,level:1,stuck:.2,far:0,wedged:.3}}),false)
+  // two at one road have two clocks: they wait as they did
+  assert.equal(colpo.dopo({pair:{},wrecked:true,wreckTime:2}),false);assert.equal(colpo.dopo({pair:{},wrecked:true,wreckTime:2.5}),true)
+  colpo.clear();colpo.forza=1;colpo.cinema=true
 })
 test('A beam bends bay by bay to the same shape as all at once, and stands still after it has trembled',()=>{
   const material=new MeshBasicMaterial(),materials=Object.fromEntries(['hill','road','hard','stream','sign'].map(k=>[k,material]))
@@ -93,8 +115,8 @@ test('A beam bends bay by bay to the same shape as all at once, and stands still
   assert(shaken>.0005,'it trembled')
   const two=new RailHistory();for(const [d,dv] of strikes)two.strike(k*80+d,1,dv,30,true,paint);two.tremito=null
   const B=make();new BarrierMeshes().apply(two,B,k,0)
-  assert.deepEqual(hard(A).position.array,hard(B).position.array)
-  assert.deepEqual(hard(A).enamel.array,hard(B).enamel.array)
+  sameArray(hard(A).position.array,hard(B).position.array)
+  sameArray(hard(A).enamel.array,hard(B).enamel.array)
   let bent=0;const base=B.get(k).getObjectByName('hard').geometry,old=roadData(k*80).find(q=>q.name==='hard').packet.position
   for(let i=0;i<old.length;i++)bent=Math.max(bent,Math.abs(old[i]-hard(A).position.array[i]))
   assert(base&&bent>.1&&bent<.6,'bent by '+bent.toFixed(2))
@@ -106,6 +128,9 @@ test('Every part of a body belongs to the region its name says',()=>{
   const at=(x,y,z)=>list.filter(r=>dentro(r.zona,x,y,z,0)>0).map(r=>r.name)
   assert(at(0,.4,-2.2).includes('muso'));assert(at(0,.4,2.15).includes('coda'))
   assert(!at(0,1.25,0).length,'the roof stays')
+  // the hand's breadth of sheet between a bumper and the wheel arch goes with the bumper (left to the wing it swept across the wheel, a tongue down to the road)
+  for(const x of [-.9,.9]){assert.equal(at(x,.4,-1.65)[0],'muso');assert.equal(at(x,.4,1.6)[0],'coda');assert.equal(at(x,.75,-1.65)[0],x<0?'parafL':'parafR','the wing above it stays a wing')}
+  assert(!at(.3,.4,-1.65).includes('muso')&&!at(.3,.4,1.6).includes('coda'),'and nothing of the floor between the wheels')
 })
 test('Glass, grit and sparks: written once, in a ring that never grows',()=>{
   const U=v=>({value:v}),u={sun:U(new Vector3(0,1,0)),keyLight:U(new Vector3()),bounce:U(new Vector3()),under:U(0)},p=new Vector3(3,1,2),v=new Vector3(8,0,0),o=new Vector3(),n=new Vector3(0,1,0)
@@ -152,7 +177,7 @@ test('A mailbox is found in the drawn mesh, breaks off under the car, flies, and
   const now=mesh.geometry.index.array;assert(now.slice(0,72).every(i=>i===now[0]),'it left the merged mesh');assert.deepEqual(now.slice(72),before.slice(72))
   assert(stay.children.some(m=>Math.hypot(m.position.x-a.x,m.position.z-a.z)>1.5),'it flew')
   assert(stay.children.every(m=>[m.position.x,m.position.y,m.position.z].every(Number.isFinite)))
-  B.restore();assert.deepEqual(mesh.geometry.index.array,before);assert(!box.gone&&!stay.children.length)
+  B.restore();sameArray(mesh.geometry.index.array,before);assert(!box.gone&&!stay.children.length)
 })
 test('A heap of raked leaves bursts once, costs nothing, lies flat afterwards and is raked again for a new start',()=>{
   const L=5.9,a=R.roadPoint(D,L,0),y=terra(D,L,a.x,a.z),mesh=scatole([[a.x,y+.12,a.z,.45,.16,.45,47]]),before=mesh.geometry.index.array.slice()
@@ -168,7 +193,7 @@ test('A heap of raked leaves bursts once, costs nothing, lies flat afterwards an
   go(D-10,L-.3-Math.sin(.06)*10,.06,15);for(let i=0;i<120;i++){s.tick({throttle:0,turn:0,brake:0,hand:0},H);fx.time=s.time;B.step(s,H,null)}
   assert.deepEqual(seen.map(e=>e.kind),['mucchio']);assert(s.vel>13,'nothing stops the car: '+s.vel);assert(fx.vetri.used>120,'leaves in the air: '+fx.vetri.used);assert(!stay.children.length)
   const q=g.attributes.position.array;for(let i=0;i<8;i++)assert(q[3*i+1]<y+.09);assert.deepEqual(q.slice(24),was.slice(24))
-  B.restore();assert.deepEqual(q,was);assert.deepEqual(mesh.geometry.index.array,before);assert(!heap.gone)
+  B.restore();assert.deepEqual(q,was);sameArray(mesh.geometry.index.array,before);assert(!heap.gone)
 })
 test('Smoke and steam end up as fast as the wind',()=>{
   const p={p:new Vector3(),v:new Vector3(4,1,0),gravity:0,drag:1.6,wx:2,wz:-1};let x=0

@@ -10,25 +10,28 @@
 import * as T from 'three'
 import {common} from './light.js'
 import {ventoGLSL,ramaGLSL} from './vento.js'
-import {fustoGLSL,crownBoundGLSL} from './fogliame.js'
+import {sorteggioGLSL,fustoGLSL,crownBoundGLSL} from './fogliame.js'
 import {presi,luceFoglie} from './fronda.js'
 import {PINO,SOLO} from './aghi.js'
 import {mix} from './miscela.js'
+import {lite} from './leggero.js'
 
 const f2=x=>x.toFixed(2)
 // (the light of light.js, asked at a corner: there is no pixel there)
-const corners=common.replaceAll('gl_FragCoord','vec4(.5,.5,0.,.02)')
+// (without the ground mist: it lies a few metres deep, dense at the foot of a tree and gone at half its height. As a straight line from corner to corner it
+// went up to the tip: at every lake and in every valley the trees stood white before a dark slope, each morning. A point asks for it, below.)
+const corners=common.replaceAll('gl_FragCoord','vec4(.5,.5,0.,.02)').replace('if(groundMist.z>0.){','if(false){')
 const varying=/*glsl*/`
 varying vec3 P,vInk,vAir,vVia; // the point, colour of its own, light of the air before it, and how much of its own light comes through
 varying vec4 vC; // picture xy, height on the card, height in the crown
 varying vec4 vA; // the way it faces (xz), how much of it is there, sun
 varying vec4 vB; // species, its number, colour code, how deep in the wood
-varying vec2 vD; // distance: 0 beside the road .. 1 where a crown is a few pixels; 1 a far crown, 0 the tree line
+varying vec3 vD; // distance: 0 beside the road .. 1 where a crown is a few pixels; 1 a far crown, 0 the tree line; sun on the mist there
 `
-export const vertice=(NEAR,FAR,LAST)=>corners+varying+ventoGLSL+ramaGLSL+fustoGLSL+crownBoundGLSL+/*glsl*/`
+export const vertice=(NEAR,FAR,LAST)=>corners+varying+(lite?'#define VENTO_PRATO 1\n':'')+ventoGLSL+ramaGLSL+sorteggioGLSL+fustoGLSL+crownBoundGLSL+/*glsl*/`
 uniform float woodScale,woodRear,odometer,mirrorWood;
 uniform vec4 woodRange;
-uniform vec2 terrainReach;
+uniform vec2 terrainReach,piccoli; // (piccoli: cambio.js, the way to a tree counts by its size)
 invariant gl_Position;
 // The needle trees (aghi.js aghiVert: keep in step). Which of the eight painted ones, where its top broke off, the way out of its crown toward the sun.
 int varieta(float slot,float pick,float mis,float code){
@@ -45,7 +48,7 @@ float uscita(vec3 p,vec3 s,float slot){
 }
 void main(){
   gl_Position=vec4(3.,3.,3.,1.);
-  P=vInk=vAir=vVia=vec3(0.);vC=vA=vB=vec4(0.);vD=vec2(0.);
+  P=vInk=vAir=vVia=vec3(0.);vC=vA=vB=vec4(0.);vD=vec3(0.);
   vec4 A=instanceMatrix[0],B=instanceMatrix[1],C=instanceMatrix[2],D=instanceMatrix[3];
   vec3 q=D.xyz,local;
   float x=position.x,t=position.y,code=C.w,keep=1.,sc=max(.02,C.z),pick,sp,out_,H,bow,high,top;bool bare;vec2 c;
@@ -57,11 +60,11 @@ void main(){
     if(passId>.5){
       keep=passId<1.5&&mirrorWood>.5?max(float(distant),smoothstep(12.*woodScale,19.*woodScale,near+.229*phase)):1.;
       keep*=1.-smoothstep(105.,126.,near);if(passId>1.5)edge=min(edge,126.);
-    }else keep=max(float(distant),clamp(2.*(near+phase-woodRange.y)/max(1.,woodRange.z-woodRange.y),0.,1.))*(1.-smoothstep(.824*woodRange.w,woodRange.w,near));
+    }else keep=max(float(distant),clamp(2.*((code>.0004||C.z<.3&&code>-.0002?near:near/clamp(piccoli.x*C.z,piccoli.y,1.))+phase-woodRange.y)/max(1.,woodRange.z-woodRange.y),0.,1.))*(1.-smoothstep(.824*woodRange.w,woodRange.w,near));
     keep=min(keep,1.-smoothstep(.866*edge,edge,abs(delta)));
     if(keep<.00001||code*17.7778>7.984)return; // (a broken trunk has no crown)
     float tile=B.w,slot=floor(tile*.25),side=mod(tile,4.);
-    pick=fract(sin(dot(q.xz,vec2(41.37,17.93)))*4375.85);
+    pick=sorteggio(q.xz);
     float pine=slot>2.5&&slot<3.5?step(.7,fract(pick*53.7))*step(.5,C.z):0.;
     // measured extents of the painted trees (tools/chiome.mjs): clear sky round a crown is most of what a forest of cards costs
     vec4 ext=slot<.5?vec4(.16,.95,.94,.82):slot<1.5?vec4(.14,.58,.8,.66):slot<2.5?vec4(.16,.53,.61,.39):slot<3.5?pine>.5?vec4(.1,.7,.95,.86):vec4(1.,.96,.73,.31):vec4(.85,.69,.51,.19);
@@ -90,7 +93,7 @@ void main(){
     float form=slot>2.5&&slot<3.5?slot+.4*pine:slot;vec3 g=vec3(A.x/(slot<3.5?11.125:8.6),sc,A.x/(slot<3.5?11.125:8.6));
     out_=slot>2.5?uscita(local/g,sun/g,form):sunEntry(local/sc,sun,form)*sc;
     H=(slot<.5?17.:slot<1.5?17.4:slot<2.5?20.3:slot<3.5?20.5+4.*pine:14.9);bow=ys*alta/H;H*=sc;
-    top=slot<2.5?.24:.02;high=t;vInk=instanceColor;vD=vec2(smoothstep(130.,480.,dist),0.);
+    top=slot<2.5?.24:.02;high=t;vInk=instanceColor;vD.x=smoothstep(130.,480.,dist);
   }else{
     // A crown of the far slopes: grows in and out at the rims of its ring, stands on the ground that is drawn there.
     float ring=floor(C.y),big=fract(C.y)*1.0101,grow=ring<1.5?1.-smoothstep(${NEAR-260}.,${NEAR-40}.,dist):ring<3.?smoothstep(${NEAR-320}.,${NEAR-100}.,dist)*(1.-smoothstep(${FAR-700}.,${FAR-100}.,dist)):smoothstep(${FAR-760}.,${FAR-160}.,dist)*(1.-smoothstep(${LAST-900}.,${LAST-100}.,dist));
@@ -114,7 +117,7 @@ void main(){
     H=(B.x-.84)*B.y;bow=(t*B.x-.84)*B.y/H;H*=sc;out_=9.*sc;
     top=.24;high=t+.34*(big-.45);
     vec2 s=instanceColor.gb;
-    vInk=vec3(instanceColor.r*mix(.68,1.1,smoothstep(-.12,.62,dot(vec3(-s.x,1.,-s.y),sun)*inversesqrt(1.+dot(s,s)))));vD=vec2(smoothstep(60.,330.,dist),1.);
+    vInk=vec3(instanceColor.r*mix(.68,1.1,smoothstep(-.12,.62,dot(vec3(-s.x,1.,-s.y),sun)*inversesqrt(1.+dot(s,s)))));vD.xy=vec2(smoothstep(60.,330.,dist),1.);
   }
   // it leans with the wind like the 3D tree it stands for (vento.js)
   vec4 aria;vec3 land=ventoThere(q.xz);
@@ -125,9 +128,11 @@ void main(){
   shadeLite=true;
   vA=vec4(toward,keep,surfaceLight(P+sun*out_,vec3(0.,.6,0.)));
   vec3 wood=groveAt(P);vB=vec4(sp,pick,code,1.-exp(-1.6*(wood.x+1.2*wood.y)));
+  if(groundMist.z>2e-6)vD.z=mix(.35,1.,ridgeSun(P));
   vAir=aerial(vec3(0.),P);vVia=aerial(vec3(1.),P)-vAir; // (the air only adds and takes: two numbers say it all)
 }`
-export const frammento=common+varying+/*glsl*/`
+// (the snow on near needles, aghi.js neveQuota, asks where it lies on its bough. Nobody calls it here, but it has to compile)
+export const frammento=common+varying+'\n#define vFusto vec3(1.,0.,.06)\n#define vTree vec4(0.)\n#define vMode vec4(0.)\n'+/*glsl*/`
 uniform sampler2D treeline,foglie;
 uniform float damp,trapasso;
 uniform vec2 canopySample;
@@ -158,8 +163,10 @@ void main(){
     float k=clamp(lod-.5,0.,3.),g0=.3-.014*k-.03*snowCover,cov=smoothstep(g0,g0+.08-.007*k,fa.g)*smoothstep(.45-.017*k-.1*snowCover,.75-.033*k-.12*snowCover,fa.a);
     edge=(cov-.5)/max(fwidth(cov),.02)+aHash*.8;
   }else wood=smoothstep(.5,.62,fa.b);
+  bool morto=ago&&code*17.7778>=7.; // a dead tree: its needles are gone, what is left is wood (frondaFondo)
   if(!ago)edge-=max(.36*snowCover,.42*smoothstep(.3,1.,fract(pick*9.17))*(.45+.55*vC.w))*.2/slope;
-  if(edge<0.||ago&&code*17.7778>=7.&&wood<.5)discard;
+  if(edge<0.||morto&&fa.b<.56*exp2(-.45*max(0.,lod-1.)))discard;
+  if(morto)wood=1.;
   // The crown of a card is a dome.
   vec3 V=cameraPosition-P;float reach=length(V);V/=max(reach,1e-3);
   vec3 d=normalize(vec3((fract(vC.x*(ago?8.:4.))-.5)*2.6,(fract(vC.y*8.)-.58)*2.2,.75));
@@ -169,14 +176,15 @@ void main(){
   if(ago){
     inner*=pari.x*(.55+.9*fa.g);nl=normalize(nb+V*pari.y);
     float cell=hash21(floor(P.xz*4.3)+floor(P.y*5.1)),secco=.85*(1.-smoothstep(.04,.27,a))*smoothstep(.2,.6,cell)+.07*fract(seed*17.3),al=2.*fa.g,pad=0.;
-    c=aghiTinta(float(kind),seed,smoothstep(0.,.7,a),secco,pick)*pari.z*mix(vec3(1.),vec3(.95,.93,.8),away);
+    c=aghiTinta(float(kind),seed,smoothstep(0.,.7,a),secco,pick)*pari.z*mix(vec3(1.),vec3(.95,.93,.8),away);c=mix(lontananzaAghi(c,reach),c,snowCover);
     c*=mix(al*.55,al*1.08,sat(al));
     c=mix(c,mix(vec3(.09,.08,.068)*(.5+fa.g*1.3)*.5,vec3(.2,.225,.175)*(.35+fa.g*.9),smoothstep(.56,.72,fa.g)),wood);
     if(snowCover>.01){
-      pad=snowCover*neveRami(vC.xy,sp>6.5&&sp<7.5,pick,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y));
-      c=mix(c,vec3(.755,.857,1.)*mix(vec3(.7,.76,.86),vec3(1.),smoothstep(.1,.7,inner+.2))*neveTinta(.5),pad*.93);inner=mix(inner,.55+.45*inner,pad);nl=normalize(nl+vec3(0.,.001,0.));
+      pad=snowCover*(morto?.4:neveRami(vC.xy,sp>6.5&&sp<7.5,pick,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y)));
+      c=mix(c,neveColore(inner,sh),pad*.93);inner=mix(inner,.4+.6*inner,pad);
     }
     col=aghiLuce(c,a,nb,nl,inner,sh,V,1.,1.)*(1.-.2*soak*(1.-pad));
+    if(snowCover>.01)col=neveOmbra(col,c,nl,inner,a,sh,pad);
   }else{
     inner*=.46;
     float shut=a,turned=0.;
@@ -185,6 +193,7 @@ void main(){
     float zone=.5+.22*sin(P.x*.31+pick*40.)*sin(P.z*.27+P.y*.4);
     c=leafPigment(sp,code,seed,min(1.,fa.b*2.5),expo,vC.w,zone,pick,0.,turned);
     c=mix(c,mix(dot(c,vec3(.3,.59,.11))*vec3(1.16,.98,.58),c,.72)*.9,away);
+    c=lontananza(c,reach)*(1.-.4*snowCover); // (scarlet goes to rust, distanza.js; under snow a leaf is wet: the same colour, darker)
     if(snowCover>.01){c=mix(c,mix(vec3(.17,.08,.035),vec3(.28,.155,.075),fract(seed*29.3))*(.75+.5*seed),(sp<1.5?.85:.3)*snowCover);c=mix(c,dot(c,vec3(.3,.59,.11))*vec3(1.14,1.,.88),.25*snowCover);}
     if(!fines)c*=mix(vec3(1.),mix(vec3(.86,.74,.6),vec3(1.05,1.14,1.1),smoothstep(.12,.7,a)*mix(.6,1.,smoothstep(-.4,.6,dot(nb,sun)))),.6);
     c=min(c*(2.*fa.g)*1.1,vec3(.55));
@@ -203,7 +212,7 @@ void main(){
       col*=mix(1.,mix(1.,mix(1.,mix(.3,1.,open),deep),lit)/(1.+6.*dot(col,vec3(.3,.59,.11))/dot(keyLight,vec3(.3,.59,.11))),front);
     }
     float Lc=dot(col,vec3(.3,.59,.11));
-    col=max(vec3(0.),mix(vec3(Lc),col,1.+.25*soak))*(1.-.12*soak);
+    col=max(vec3(0.),mix(vec3(Lc),col,1.+.375*soak))*(1.-.25*soak);
   }
   col+=c*airToward*(.45*dusk*dusk*smoothstep(.2,.95,vC.w)*(.4+.6*sat(.5+.5*dot(nb,normalize(vec3(sun.x,.3,sun.z)))))*(.35+.65*inner));
   col=mix(col,bounce*.5,.15*smoothstep(350.,1900.,reach))*(1.-.26*smoothstep(2600.,4200.,reach));
@@ -211,7 +220,9 @@ void main(){
   col*=ink;
   float peak=max(col.r,max(col.g,col.b)),high=max(0.,peak-.591);
   col*=(min(peak,.591)+high/(1.+high*2.85))/max(peak,.0001);
-  gl_FragColor=vec4(sano(col*vVia+vAir),1.);
+  col=col*vVia+vAir;
+  if(groundMist.z>2e-6){vec4 m=mistOver(P,reach,-V,0.,vD.z);col=mix(col,m.rgb,m.a);} // (the last step of aerial(), light.js)
+  gl_FragColor=vec4(sano(col),1.);
 }`
 // uniforms: those of the near trees (vegetation.js), so that both fade by the same numbers.
 export const cartaMaterial=(uniforms,near,far,last)=>new T.ShaderMaterial({name:'Carte',uniforms,vertexShader:vertice(near,far,last),fragmentShader:frammento,defines:{LIEVE:1},side:T.DoubleSide})

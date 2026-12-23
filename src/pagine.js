@@ -2,9 +2,10 @@
 // pezzi.js; menu.js decides which page stands and what a button does. The look
 // is in stile.css. Nothing here reads or changes the game.
 import {preferenceRows} from './settings.js'
-import {difficultyNames,raceGrid,slotOf,startPlace} from './race.js'
+import {difficultyNames,gridIn,slotOf,startPlace} from './race.js'
 import {mio} from './officina.js'
 import {raceTable,raceResult,medalFor,medalBadge,medalNames} from './classification.js'
+import {racconto,linea} from './cronaca.js'
 import {icon,brand} from './icons.js'
 import {apertures,focusLabels,cabinFocus} from './lens.js'
 import {photoLabels} from './photo-views.js'
@@ -13,13 +14,15 @@ import {corners} from './notes.js'
 import {sections,sprints,LENGTH,STAGE,bridges,tunnels,altitude,timeStr,finishName,towns,routeName,real} from './route.js'
 import {card,allRoads,sprintInfo,sprintTitle,roadTitle,roadEnds,bothUnits,heightLabel,plateURL,thumbURL,clean,skyName,bestLook,bestLooks,whereabouts,position} from './itinerary.js'
 import {weatherNames} from './climate.js'
-import {lineup,colours} from './motor.js'
+import {lineup,colours,rimessa,inFila} from './motor.js'
 import {designOptions,raceNumbers} from './livery.js'
 import {row,adjust,tabs,swatches,tile,meter,stats,hints,medal,head,topBar,driver} from './pezzi.js'
 import {profileSVG,hasRelief} from './mappa.js'
 import {driftTargets,slalomTargets} from './sfide.js'
-import {cards,phase,nextDrive,driven} from './invito.js'
+import {cards,phase,nextDrive,driven,film,makers} from './invito.js'
+import {fisica} from './fisica.js'
 import {proprie} from './ospite.js'
+import {tasti} from './tastiera.js'
 
 const page=(kind,body,foot,top)=>'<div class="page '+kind+'">'+top+body+'<div class="foot"><p class="help"></p>'+foot+'</div></div>'
 const backHint=()=>hints(['select','Select','Enter'],['back','Back','Esc'])
@@ -89,7 +92,7 @@ export function title(app,saved){
   return '<div class="iv" style="'+phase()+'">'+cards(true,driven().at(-1))+'</div><div class="page title"><div class="topBar"><div class="mark">'+brand+'</div>'+driver(app)+'</div>'+
     '<div class="titleFoot" data-n="'+list.length+'"><p class="thisRoad fade"><span class="shield">'+card.shield+'</span><b>'+roadName+'</b><span>'+bothUnits(LENGTH,p.imperial)+'</span><span class="wide">'+lookName(routeName,p.sky,p.weather)+'</span></p>'+
       '<nav class="strip">'+list.join('')+'</nav></div>'+
-    '<div class="foot"><button class="quietLink" data-action="credits">Credits and licenses</button>'+hints(['select','Select','Enter'])+'</div></div>'
+    '<div class="foot"><div class="links">'+(film?'<button class="quietLink" data-action="prologo">Watch the intro</button>':'')+'<button class="quietLink" data-action="credits">Credits and licenses</button></div><p class="madeBy">'+makers+'</p>'+hints(['select','Select','Enter'])+'</div></div>'
 }
 // Six roads side by side as slanted strips; the chosen one opens. Where a strip
 // is cut out of the road's picture, as a share of its width: the falls and the
@@ -149,10 +152,10 @@ function fictionRoutes(menu){
   return page('sidePage','<section class="stack">'+head('Upstate New York','Race routes')+'<div class="rows">'+list+'</div></section>',backHint(),topBar(app))
 }
 // One sprint: what it is, how it is raced, who else starts.
-// What a level means in seconds: Club follows the player's own times, the
-// others drive to the clock (race.js, carriera.js).
+// What a level means in seconds. On Club the field goes by the player's own times; on Pro and Expert it goes with him too (duello.js).
+// In 219 simulated races the winner needed about 1.09 (Pro) and 1.04 (Expert) of the par time, half of them within 0.06 of that.
 function rivalNote(app,i){
-  const t=app.fair?.(i),share=[0,.985,.92][app.prefs.difficulty]
+  const t=app.fair?.(i),share=[0,1.09,1.04][app.prefs.difficulty]
   if(!real||!(t>0))return ''
   return ' <small class="aside">'+(share?'Winner in about '+(t*share<60?Math.round(t*share)+' s':timeStr(t*share).replace(/^0/,'').replace(/\.\d+$/,'')):'Keep to your pace')+'</small>'
 }
@@ -160,9 +163,11 @@ export function course(menu,labels){
   const {app}=menu,p=app.prefs,s=app.state,c=sprints[menu.course]??sprints[0],info=sprintInfo(c.index),records=app.records
   const targets=app.medalTargets?.(c.index,s.carId),pace=app.paceTime?.(c.index),car=lineup[s.carId]
   const own=kind=>(real?records?.best(c.index,app.discipline(kind),p.weather,s.carId):records?.best(c.index,kind))||0
+  // Times of the older driving model stay in sight, in small: they are no measure for the new one (fisica.js).
+  const past=kind=>{const t=real&&fisica?records?.best(c.index,app.discipline(kind,p.start,0),p.weather,s.carId):0;return t?'<br><small>'+timeStr(t)+' with the earlier handling</small>':''}
   const best=i=>bestLook&&[p.sky,p.weather][i]===bestLook[i]?' <em class="tag">Best here</em>':''
   const bestT=own('trial'),bestR=own('race'),km=v=>(v*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
-  const time=t=>t?medalBadge(medalFor(t,targets))+timeStr(t):'—'
+  const time=t=>t?medalBadge(medalFor(t,targets))+timeStr(t):'—' // (a race on a real road: there the place wins the medal, not the time)
   return page('coursePage','<div class="cols"><section class="stack">'+
       head((real?'<span class="shield">'+card.shield+'</span> '+roadName+' &nbsp;·&nbsp; ':sections[c.region].name+' &nbsp;·&nbsp; ')+'Sprint '+(c.index+1)+' of '+sprints.length,real&&info.to?info.to:c.name,real&&info.from?'From '+info.from:'')+
       '<p class="detail in">'+scenery(c)+'</p>'+
@@ -173,9 +178,9 @@ export function course(menu,labels){
       adjust('set-sky','Time of day'+best(0),labels.sky[p.sky])+
       row('garage','Car','',car.name+icon('arrow',15))+'</div></section>'+
     '<section class="viewer fade">'+(real&&hasRelief(routeName)?'<canvas class="relief" aria-hidden="true"></canvas><div class="profileBox">'+profileSVG(routeName,{from:c.start/LENGTH,to:c.finish/LENGTH,imperial:p.imperial,label:false})+'</div>':'')+
-      figures([[real?miles(info.length,p.imperial):km((c.finish-c.start)/1000),'long'],...(info.climb!=null?[[metres(info.climb,p.imperial),'climb']]:[]),[time(bestT),'your best trial'],[time(bestR),'your best race'],...(real?[]:[[pace?timeStr(pace):app.par?timeStr(app.par(c.index)):'—',pace?'Reference pace':'Par · Corsa 6S, dry']])])+
-      (targets?'<div class="medalTargets">'+targets.map((t,i)=>'<div>'+medalBadge(3-i)+'<span>'+medalNames[3-i]+'</span><b>'+timeStr(t)+'</b></div>').join('')+'</div>':'')+
-      '<div class="gridList"><h2>On the grid</h2><ol>'+raceGrid.map((r,i)=>[r.name,r.carId,r.paint??colours[r.tint][1],slotOf(i,c.index)]).concat([['You',s.carId,mio.paint??colours[p.paints[s.carId]][1],startPlace(s,c.index,p.difficulty)-1.5]]).sort((a,b)=>a[3]-b[3]).map(([name,id,hex],i)=>'<li class="rise'+(name==='You'?' you':'')+'" style="--paint:'+hex+'"><b>'+(i+1)+'</b><span>'+name+'<small>'+lineup[id].name+'</small></span></li>').join('')+'</ol></div></section></div>',
+      figures([[real?miles(info.length,p.imperial):km((c.finish-c.start)/1000),'long'],...(info.climb!=null?[[metres(info.climb,p.imperial),'climb']]:[]),[time(bestT),'your best trial'+past('trial')],[real&&bestR?timeStr(bestR):time(bestR),'your best race'+past('race')],...(real?[]:[[pace?timeStr(pace):app.par?timeStr(app.par(c.index)):'—',pace?'Reference pace':'Par · Corsa 6S, dry']])])+
+      (targets?'<div class="medalTargets">'+(real?'<h2>Time trial</h2>':'')+targets.map((t,i)=>'<div>'+medalBadge(3-i)+'<span>'+medalNames[3-i]+'</span><b>'+timeStr(t)+'</b></div>').join('')+'</div>':'')+
+      '<div class="gridList"><h2>On the grid</h2><ol>'+gridIn(p.weather===4).map((r,i)=>[r.name,r.carId,r.paint??colours[r.tint][1],slotOf(i,c.index)]).concat([['You',s.carId,mio.paint??colours[p.paints[s.carId]][1],startPlace(s,c.index,p.difficulty)-1.5]]).sort((a,b)=>a[3]-b[3]).map(([name,id,hex],i)=>'<li class="rise'+(name==='You'?' you':'')+'" style="--paint:'+hex+'"><b>'+(i+1)+'</b><span>'+name+'<small>'+lineup[id].name+'</small></span></li>').join('')+'</ol></div></section></div>',
     hints(['decrease','Less','←'],['increase','More','→'],['back','Back','Esc']),topBar(app))
 }
 // What there is beside racing (sfide.js): the list on the left; where it is, what counts and what it takes on the right.
@@ -223,9 +228,11 @@ export function pause(menu,{bookmark,times,event,coarse}){
   let list
   if(s.pair)list=go('resume','Resume','resume')+(s.pair.peer.active?row('duo-regroup','Regroup','duo'):'')+row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+row('exitPair','End private drive','close')
   else{
-    const challenge=s.competing?row('standings','Standings','chequers',s.race.place+' / '+s.race.total)+row('endRace','Leave race','road'):(s.racing?'':row('race','Road race','chequers'))+row('trial',s.racing?'Leave time trial':'Time trial','timer')
-    list=go('resume','Resume','resume')+nextUp(app)+row('routes','Races','chequers')+(event&&s.started&&!s.finished?'':row('garage','Garage','car'))+(!event&&app.duo.online?row('lobby','Private drive','duo'):'')+bookmark+row('route','Route map','pin')+challenge+times+
-      row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+row('restart','Restart','restart')+(real?row('title','Main menu','left'):'')
+    // What belongs to this moment, and no more: in a race once more from the grid, the standings and the way out; in a free drive where to go next. (The races over the whole road stand on the page Races.)
+    const last=times+row('photo','Photo mode','photo')+row('settings','Settings','tune').replace('class="row','class="row apart')+row('controls','Controls','controls'),out=real?row('title','Main menu','left'):''
+    list=go('resume','Resume','resume')+(event?row('restartNow',s.competing?'Restart race':s.sfida?'Start again':'Restart time trial','restart')+(s.competing?row('standings','Standings','trophy',s.race.place+' / '+s.race.total):'')+row('routes','Other races','chequers')+last+
+        (s.competing?row('endRace','Leave race','road'):row('trial',s.sfida?'Leave event':'Leave time trial','road'))+out
+      :nextUp(app)+row('routes','Races','chequers')+row('garage','Garage','car')+(app.duo.online?row('lobby','Private drive','duo'):'')+bookmark+row('route','Route map','pin')+last+row('restart','Restart','restart')+out)
   }
   return page('sidePage pausePage','<div class="cols"><section class="stack">'+head(real?'<span class="shield">'+card.shield+'</span> '+roadName:'Upstate New York','Paused')+'<nav class="rows">'+list+'</nav></section>'+runNow(app)+'</div>',
     coarse?hints(...(event?[]:[['pilotDrive',s.autopilot?'Stop cruise':'Cruise','V']]),['repairDrive','Repair','R']):hints(['select','Select','Enter'],['resume','Resume','Esc']),topBar(app))
@@ -233,22 +240,17 @@ export function pause(menu,{bookmark,times,event,coarse}){
 export const settings=(menu,labels)=>page('settingsPage','<section class="sheet">'+head('','Settings')+preferenceRows(menu.app,labels,menu.group)+'</section>',
   hints(['nextTab','Category','Q / E'],['decrease','Less','←'],['increase','More','→'],['back','Back','Esc']),topBar(menu.app))
 export function controls(menu,coarse){
-  const p=menu.app.prefs
-  // Keyboard and controller side by side; the pad column follows input.js.
-  const keys=[['Accelerate',['W','↑'],['RT']],['Brake, then reverse',['S','↓'],['LT']],['Steer',['A','D','←','→'],['Left stick']],['Slide (handbrake)',['Space'],['A']],...(menu.app.state.brio?[['Boost',['Shift'],p.gearbox?['B']:['B','LB']]]:[]),
-    ['Shift down, up',['Z','X'],['LB','RB']],['Reset to the road',['R'],['X']],['Change camera',['C'],['Y']],['Look left, right',['Q','E'],['Right stick']],['Look back',['B'],p.gearbox?['Right stick ↓']:['RB']],
-    ['Cruise control',['V'],['Left stick press']],['Photo mode',['P'],['View']],['Pause',['Esc'],['Menu']],['Picture without display',['H'],[]],['Sound, next song',['M','N'],[]],['Fullscreen',['F'],[]]]
-  const caps=list=>list.map(v=>'<kbd>'+v+'</kbd>').join(''),slider=p.steering===0,tilted=p.steering===2
-  const body=coarse?'<div class="touchGuide">'+
+  const {app}=menu,p=app.prefs
+  // On a phone what the fingers do; else the keyboard and the controller as drawings (tastiera.js).
+  if(!coarse)return page('sidePage wide controlsPage drawn','<section class="stack">'+head('','Controls')+tasti(app)+'</section>',hints(['back','Back','Esc']),topBar(app))
+  const slider=p.steering===0,tilted=p.steering===2
+  return page('sidePage wide controlsPage','<section class="stack">'+head('','Controls')+'<div class="touchGuide">'+
       [['steer','Steer',tilted?'Turn the phone like a wheel. Hold it level to go straight.':slider?'Slide the wheel left or right. Release to center it.':'Hold either direction. Slide between the two buttons to turn.'],
       ['brake','Pedals','Press the tall pedal for power or the wide one to brake. Hold the brake at a stop to reverse. Slide down to ease off.'],
-      ...(menu.app.state.brio?[['drift','Handbrake and boost','Round buttons beside the pedals. Tap the handbrake in a tight bend to slide, hold the two arrows to boost.']]:[]),
+      ...(app.state.brio?[['drift','Handbrake and boost','Round buttons beside the pedals. Tap the handbrake in a tight bend to slide, hold the two arrows to boost.']]:[]),
       ['rear','Cameras','Tap the viewfinder to switch views. Hold the mirror to look behind you.'],
       ['tune','Customize','Open Settings and select Touch to move the pedals or change steering and control size.'],
-      ['restart','Repair','Tap a damage warning to repair your car. You can also choose Repair from Pause.']].map(([pic,t,desc])=>'<div>'+icon(pic)+'<div><b>'+t+'</b><p>'+desc+'</p></div></div>').join('')+'</div>'
-    :'<table class="keyTable"><thead><tr><th></th><th>Keyboard</th><th>Controller</th></tr></thead><tbody>'+keys.map(([name,board,pads])=>'<tr><th scope="row">'+name+'</th><td>'+caps(board)+'</td><td>'+caps(pads)+'</td></tr>').join('')+'</tbody></table>'+
-      '<p class="detail">Shifting works with Transmission set to Paddles.<span> After a race, R starts it again and C shows the replay. In photo mode, C changes the view, F the aperture and G the focus.</span></p>'
-  return page('sidePage wide controlsPage','<section class="stack">'+head('','Controls')+body+'</section>',hints(['back','Back','Esc']),topBar(menu.app))
+      ['restart','Repair','Tap a damage warning to repair your car. You can also choose Repair from Pause.']].map(([pic,t,desc])=>'<div>'+icon(pic)+'<div><b>'+t+'</b><p>'+desc+'</p></div></div>').join('')+'</div></section>',hints(['back','Back','Esc']),topBar(app))
 }
 // The plain garage of the fictional road, and until officina-pagina.js stands.
 export function garage(menu){
@@ -256,7 +258,7 @@ export function garage(menu){
   return page('sidePage garagePage','<section class="stack">'+head((car.make??'Thorne')+' &nbsp;·&nbsp; '+car.year,car.name,car.type)+
     stats([['Power',car.power+' hp'],['Curb weight',p.imperial?(Math.round(car.weight*2.20462/10)*10).toLocaleString('en-US')+' lb':car.weight.toLocaleString('en-US')+' kg'],['Top speed',Math.round(car.speed*(p.imperial?.621371:1))+(p.imperial?' mph':' km/h')]])+
     '<div class="kicker">'+colours[paint][0]+'</div>'+swatches(colours,paint)+
-    '<div class="rows carGrid">'+lineup.map((v,i)=>row('car-'+i,v.name,'#'+(i+1),s.carId===i?icon('check'):'')).join('')+row('workshop','Customize','tune',icon('arrow',15))+'</div></section>',
+    '<div class="rows carGrid">'+inFila.map(i=>row('car-'+i,lineup[i].name,'#'+(i+1),s.carId===i?icon('check'):'')).join('')+row('workshop','Customize','tune',icon('arrow',15))+'</div></section>',
     hints(['decrease','Paint','←'],['increase','Paint','→'],['front','Rotate','C'],['back','Done','Esc']),topBar(app))
 }
 export function workshop(menu){
@@ -281,17 +283,22 @@ export function finish(menu,{times,km,full}){
   const level=result?.level?'<div class="earn rise">'+(result.earned?.length?'<ul>'+result.earned.map(e=>'<li><span>'+e.label+'</span><b>+'+e.amount+'</b></li>').join('')+'<li class="sum"><span>Credits</span><b>+'+Number(result.sum).toLocaleString('en-US')+'</b></li></ul>':'')+
     '<div class="levelBar" style="--was:'+(result.level.share0??0).toFixed(3)+';--at:'+(result.level.to>result.level.from?1:result.level.share1??0).toFixed(3)+'"><span>Level '+result.level.from+'</span><i></i><span>'+(result.level.to>result.level.from?'Level '+result.level.to+' reached':(result.level.from+1))+'</span></div>'+
     (result.opens?.some(o=>o.contest)?'<p class="opens">Now open: '+result.opens.filter(o=>o.contest).map(o=>o.name).join(', ')+'</p>':'')+'</div>':''
-  // A new level opens parts in the garage: say which, one row leads there.
-  const parts=(result?.opens??[]).filter(o=>!o.contest),shop=parts.length?row('garage','New in the garage','tune',parts.slice(0,2).map(o=>o.name).join(', ')+(parts.length>2?' +'+(parts.length-2):'')):''
+  // The next race with another car: one row leads to the garage. When a new level has opened parts there, it says which.
+  const parts=(result?.opens??[]).filter(o=>!o.contest),shop=parts.length?row('garage','New in the garage','tune',parts.slice(0,2).map(o=>o.name).join(', ')+(parts.length>2?' +'+(parts.length-2):'')):row('garage','Garage','car',lineup[s.carId].name)
+  // How it went, in one line (cronaca.js).
+  const told=real&&race&&!s.sfida?.marks?racconto(s,p.imperial):'',tale=told?'<p class="story rise">'+told+'</p>':''
   if(sprint){
     const c=sprints[s.course],targets=result?.targets,got=result?.medal||0,prev=result?.previous||0,delta=prev?(s.timing<prev?'−':'+')+Math.abs(s.timing-prev).toFixed(3)+' s':''
     const gap=race&&place>1&&s.race.leaderGapTime!=null?'+'+s.race.leaderGapTime.toFixed(3)+' s to winner':''
     const score=result?.contest?result.pointTargets:null,name=result?.title??(race?'Race':'Time trial'),speed=Math.round((s.peak||0)*(p.imperial?.621371:1))+(p.imperial?' mph':' km/h')
-    const lacks=result?.target?.by,tour=result?.tour?.table&&result.tour
+    // (what is missing to the next place, unless the line below says it already: then the way through the places stands there)
+    const want=result?.target?.by,lacks=told&&/behind \S/.test(want??'')&&told.includes(want.split('behind ')[1])?'':want,tour=result?.tour?.table&&result.tour
     const last=real&&c.index===sprints.length-1
+    // What the medal is for: in a race on a real road the place (sfide.js), else the time that had to be beaten.
+    const why=!got||score?'':race&&real?['','third','second','first'][got]+' place':targets?'under '+timeStr(targets[3-got]).replace(/^0/,'').replace(/00$/,''):''
     return page('finishPage','<div class="cols"><section class="stack">'+
       headline([name,race&&difficultyNames[s.race.difficulty],sprintTitle(c.index)],race?rank:score?result.points.toLocaleString('en-US')+' <small>points</small>':got?medalNames[got]:result?.fresh?'New best':'Finish')+
-      '<div class="resultTime rise"><b>'+timeStr(s.timing)+'</b>'+(got?'<span class="medalLabel">'+medalBadge(got,true)+'</span>':'')+(lacks||gap?'<small>'+(lacks||gap)+'</small>':'')+'</div>'+
+      '<div class="resultTime rise"><b>'+timeStr(s.timing)+'</b>'+(got?'<span class="medalLabel">'+medalBadge(got,true)+(why?': '+why:'')+'</span>':'')+(lacks||gap&&!tale?'<small>'+(lacks||gap)+'</small>':'')+(tale&&!lacks?linea(s):'')+'</div>'+tale+
       '<div class="rise">'+stats([...(score?[['Medals',score.map((t,i)=>medalBadge(i+1)+t.toLocaleString('en-US')).reverse().join(' &nbsp; ')]]:
         [['Personal best',(delta?'<small>'+delta+'</small> ':'')+(result?.fresh?timeStr(s.timing)+' <em class="fresh">New</em>':prev?timeStr(prev):'—')],
         ...(race&&real?[['Top speed',speed]]:[['Medal targets',targets?targets.map((t,i)=>medalBadge(3-i)+timeStr(t)).join(' &nbsp; '):'—']])]),
@@ -302,7 +309,7 @@ export function finish(menu,{times,km,full}){
       '<section class="viewer">'+(race?raceTable(s,p):'')+(tour?tourTable(tour):'')+level+'</section></div>',after,topBar(app))
   }
   if(race)return page('finishPage','<div class="cols"><section class="stack">'+headline(['Race',difficultyNames[s.race.difficulty],real?roadName:finishName,full],rank)+
-      '<div class="resultTime rise"><b>'+timeStr(s.timing)+'</b>'+(place>1?'<small>+'+s.race.leaderGapTime.toFixed(3)+' s</small>':'')+'</div>'+
+      '<div class="resultTime rise"><b>'+timeStr(s.timing)+'</b>'+(place>1&&!tale?'<small>+'+s.race.leaderGapTime.toFixed(3)+' s</small>':'')+(tale?linea(s):'')+'</div>'+tale+
       '<div class="rows resultActions">'+nextRow+row('restartNow','Race again','restart')+times+row('freeNow','Free drive','road')+row('photo','Photo mode','photo')+'</div></section><section class="viewer">'+raceTable(s,p)+level+'</section></div>',after,topBar(app))
   return page('finishPage','<div class="cols"><section class="stack">'+headline([s.racing?(app.record?'New personal best':'Time trial'):'Drive complete'],real?roadEnds.to:finishName)+
       '<div class="rise">'+stats([['Distance',km((LENGTH-s.entry)/1000)],['Time',timeStr(s.timing)],['Peak speed',Math.round(s.peak*(p.imperial?.621371:1))+(p.imperial?' mph':' km/h')],s.racing?['Penalties','+'+s.penalty+' s']:['Overtakes',String(s.passes)]])+'</div>'+

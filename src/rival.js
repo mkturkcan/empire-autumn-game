@@ -69,7 +69,8 @@ export class Rival{
     const gap=t?(rear?s.d-t.d:t.d-s.d):-500
     const visible=t&&s.racing&&!s.finished&&!t.cut&&!t.ended&&!orbit&&gap>3.1&&gap<192
     if(!visible){if(this.car)this.car.visible=false;return}
-    if(this.car?.data.id!==t.id)this.create(t.id)
+    if(!this.models[t.id]){if(this.car)this.car.visible=false;return} // (its body is still on the way: lieve() in renderer.js)
+    if(this.car?.data.model!==t.id)this.create(t.id)
     const car=this.car
     car.visible=true
     this.uniforms.power.value=smooth(3.1,7.6,gap)*(1-smooth(112,192,gap))

@@ -13,7 +13,30 @@ export const brakeSets=[
   // Generated bodies: iron rotors sized for the V8 coupe, pickup and SUV.
   {front:4400,rear:3900,skin:.145,link:220,duct:.95,area:.078,soft:420,hot:680,loss:.5},
   {front:6100,rear:5200,skin:.175,link:300,duct:1.05,area:.098,soft:410,hot:660,loss:.52},
-  {front:5300,rear:4700,skin:.165,link:270,duct:1.1,area:.09,soft:430,hot:690,loss:.5}
+  {front:5300,rear:4700,skin:.165,link:270,duct:1.1,area:.09,soft:430,hot:690,loss:.5},
+  // Trooper, Kestrel, Volta, Stallion 69 (drums at the back), Ridgeback, and the drums of plow and bus: they weigh as much as a man, but there are fifteen tons
+  // to stop: some hard stops in a row or a mountain taken on the pedal, and a third of the brake is gone (drums begin to fade at about 250 C, half is gone at 450).
+  {front:4950,rear:4350,skin:.156,link:250,duct:1,area:.085,soft:425,hot:690,loss:.49},
+  {front:3900,rear:3400,skin:.143,link:220,duct:1.08,area:.075,soft:440,hot:700,loss:.47},
+  {front:5900,rear:5200,skin:.172,link:305,duct:.95,area:.097,soft:440,hot:705,loss:.46},
+  {front:3100,rear:2300,skin:.128,link:155,duct:.62,area:.056,soft:335,hot:545,loss:.6},
+  {front:5200,rear:4500,skin:.16,link:250,duct:.95,area:.088,soft:405,hot:655,loss:.52},
+  {front:23000,rear:31000,skin:.3,link:1100,duct:.8,area:.42,soft:215,hot:480,loss:.52},
+  {front:19000,rear:26000,skin:.3,link:900,duct:.8,area:.36,soft:215,hot:480,loss:.52},
+  // Drums all round for the orchard truck and the pumper, carbon for the Goshawk, iron for the Linnet.
+  {front:3600,rear:3200,skin:.13,link:150,duct:.55,area:.055,soft:290,hot:520,loss:.6},
+  {front:11500,rear:15500,skin:.27,link:560,duct:.75,area:.22,soft:220,hot:485,loss:.55},
+  {front:5400,rear:4800,skin:.18,link:350,duct:1.4,area:.1,soft:600,hot:900,loss:.34},
+  {front:4000,rear:3500,skin:.145,link:212,duct:1.02,area:.073,soft:430,hot:692,loss:.49},
+  // Trillium, Shale, Keuka, Trailside, 250 Crew, Highpeaks, Otsego: iron, as they come from the works.
+  {front:4200,rear:3700,skin:.148,link:228,duct:.9,area:.077,soft:425,hot:685,loss:.49},
+  {front:6800,rear:6000,skin:.18,link:330,duct:.9,area:.108,soft:420,hot:680,loss:.49},
+  {front:4700,rear:4200,skin:.154,link:245,duct:.9,area:.084,soft:425,hot:685,loss:.49},
+  {front:3900,rear:3200,skin:.143,link:205,duct:.9,area:.072,soft:400,hot:650,loss:.53},
+  {front:6900,rear:6100,skin:.18,link:325,duct:.9,area:.108,soft:395,hot:645,loss:.53},
+  {front:4100,rear:3400,skin:.146,link:214,duct:.92,area:.075,soft:405,hot:660,loss:.52},
+  {front:3800,rear:3000,skin:.14,link:205,duct:.92,area:.07,soft:400,hot:655,loss:.53},
+  {front:4850,rear:4250,skin:.155,link:246,duct:1.05,area:.084,soft:445,hot:710,loss:.475} // Breakneck
 ]
 
 function ambient(s,height,shade){

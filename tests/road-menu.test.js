@@ -37,8 +37,18 @@ function app(){
     async changeCar(id){this.id=id},car:{setPaint:empty,setDesign:empty}}
   a.ready=true;a.game=game;a.workTimer=new WorkTimer({getExtension:()=>null})
   a.applyPrefs();a.hud.root.hidden=false;a.menu.close()
+  a.state.raceSeed=7 // (or every run drives another race: the luck of the director comes from the clock, duello.js)
   return a
 }
+// To the finish without a picture, and to the page of results: after a photo finish (src/main.js) that one comes a moment later.
+async function drive(a,bot,each){
+  const s=a.state,lens=a.game.camera
+  a.game.camera=null // (nobody looks: no photo finish, it has its own test)
+  while(!s.finished){s.tick(s.countdown>0?{}:bot.controls(s,TICK));a.moviola.tick(s);each?.(s)}
+  await soon()
+  a.game.camera=lens
+}
+const soon=async()=>{for(let i=0;i<9;i++)await null}
 const page=a=>a.menu.root.textContent.replace(/\s+/g,' ')
 const sound=(a,where)=>{
   assert.doesNotMatch(a.menu.root.innerHTML,/undefined|NaN|null|\[object/,where)
@@ -136,6 +146,10 @@ test('Every sprint page and result reads clean, with its best look marked',()=>{
     s.tick({throttle:1})
     for(const d of [...s.gates,c.finish]){s.d=d-.4;s.yaw=0;s.vel=40;for(let i=0;i<4;i++)s.tick({throttle:1})}
     assert.equal(a.menu.page,'finish');sound(a,'finish '+c.index)
+    // Behind the medal stands what it was given for: against the clock the time that had to be beaten.
+    const got=a.result.medal,said=document.querySelector('.medalLabel')?.textContent??''
+    assert.equal(got,3);assert.match(said,/^Gold: under \d+:\d\d\.\d$/)
+    const [m,sec]=said.split(' ').at(-1).split(':').map(Number);assert(Math.abs(m*60+sec-a.result.targets[0])<.051,said+', gold asks for '+a.result.targets[0])
   }
 })
 test('After a race the run plays back behind the results, and on its own, without touching the game',async()=>{
@@ -143,20 +157,24 @@ test('After a race the run plays back behind the results, and on its own, withou
   const a=app(),drawn=[]
   a.startCourse(1,'race')
   const s=a.state,bot=racer({polite:true}),path=[]
-  while(!s.finished){
-    s.tick(s.countdown>0?{}:bot.controls(s,TICK));a.moviola.tick(s)
+  await drive(a,bot,()=>{
     if(s.started)path.push(s.d)
     // A rival who is through stays as far ahead as he was, up to the line.
     const r=s.race,front=r.order[r.place-2]
     if(s.started&&!s.finished&&front?.finishTime!=null)assert(r.secondsAhead>=s.runTime-front.finishTime-.1)
-  }
+  })
   assert.equal(a.menu.page,'finish');assert.match(page(a),/Watch replay/);assert.doesNotMatch(page(a),/ left/)
+  // In a race the place gives the medal, whatever the time was.
+  assert.equal(document.querySelector('.medalLabel')?.textContent??'',['','Gold: first place','Silver: second place','Bronze: third place'][s.race.place]??'')
+  assert.equal(a.result.medal,Math.max(0,4-s.race.place))
   const behind=s.race.order.slice(s.race.place)
   behind.forEach((o,i)=>assert(o.finishTime!=null||o.interval>0&&(!i||behind[i-1].finishTime!=null||o.interval>=behind[i-1].interval)))
   const m=a.moviola,end=s.d,before=JSON.stringify([s.d,s.l,s.vel,s.time,s.finished,s.race.place,s.traffic.map(t=>[t.d,t.l,t.finished])])
   // What was written down is what was driven.
-  assert(Math.abs(m.at(m.length,0).d-end)<.6);assert(m.at(0,0).vel<1)
-  for(let i=0;i<path.length;i+=600)assert(Math.min(...[0,1,2,3].map(k=>Math.abs(m.at(m.length-(path.length-1-i)*TICK+(k-1.5)*TICK,0).d-path[i])))<.4)
+  // (the last 80 seconds of it: of a longer race the start is missing)
+  const kept=Math.max(0,path.length+2-Math.floor(m.length/TICK))
+  assert(Math.abs(m.at(m.length,0).d-end)<.6);assert(kept||m.at(0,0).vel<1);assert(kept<path.length/4)
+  for(let i=kept;i<path.length;i+=600)assert(Math.min(...[0,1,2,3].map(k=>Math.abs(m.at(m.length-(path.length-1-i)*TICK+(k-1.5)*TICK,0).d-path[i])))<.4)
   // Past the line everybody rolls on in slow motion, then the film starts by itself.
   a.last=a.lastDraw=0;a.game.draw=(x,time,orbit,still)=>drawn.push({d:x.d,own:x===s,time,orbit:{...orbit},still,near:x.nearby.length,yaw:x.yaw})
   a.game.camera={position:{distanceTo:()=>9}};a.game.car.position={}
@@ -198,8 +216,7 @@ test('Title and replay are drawn as film, every cut starts without the old pictu
   a.sigla.begin();a.menu.show('title');a.last=a.lastDraw=now
   for(let i=0;i<60*24;i++)a.frame(now+=1e3/60)
   check('title',2)
-  a.startCourse(1,'race');const bot=racer({polite:true})
-  while(!s.finished){s.tick(s.countdown>0?{}:bot.controls(s,TICK));m.tick(s)}
+  a.startCourse(1,'race');await drive(a,racer({polite:true}))
   a.last=a.lastDraw=now;seen.length=0
   for(let i=0;i<60*75;i++)a.frame(now+=1e3/60)
   check('replay',10)
@@ -229,6 +246,28 @@ test('A time trial plays back as well, alone on the road',async()=>{
   assert(seen.length>3e3&&seen.every(([d,rival,near])=>Number.isFinite(d)&&!rival&&!near))
   assert(m.list.some(q=>q.post)&&m.list.some(q=>q.move));assert.doesNotMatch(page(a),/ of 1/);assert.match(page(a),/\d+ mph/)
   a.menu.key('Escape');assert.equal(a.menu.page,'finish')
+})
+test('The last call, one line about the race, and the last moment before the line once more',async()=>{
+  const {racer}=await import('../tools/racer.js'),{racconto}=await import('../src/cronaca.js')
+  const a=app(),s=a.state,m=a.moviola,bot=racer({polite:true}),calls=[],gate=a.hud.gate,seen=[]
+  a.hud.gate=function(x,...more){calls.push(x);return gate.call(this,x,...more)}
+  a.startCourse(1,'race');a.robot=x=>x.countdown>0?{}:bot.controls(x,TICK);a.warp=6
+  let now=1e4;a.last=a.lastDraw=now
+  for(let i=0;i<60*60&&!s.finished;i++)a.frame(now+=1e3/60)
+  await soon()
+  assert.equal(a.menu.page,'finish');assert.equal(calls.filter(x=>/^Final/.test(x.label)).length,1)
+  const told=racconto(s,a.prefs.imperial);assert(told.length>10);assert(page(a).includes(told),told)
+  // From behind the line, by a camera that does not move: slower and slower up to the moment at which he crosses it.
+  a.warp=1;a.game.camera={position:{distanceTo:()=>9}};a.game.car.position={}
+  a.game.draw=(x,time,orbit,still)=>seen.push({d:x.d,own:x===s,orbit,still})
+  m.arrive((s.race.order[s.race.place-2]??s.race.order[s.race.place]).car)
+  let n=0;while(!m.stands&&n++<600)a.frame(now+=1e3/60)
+  assert(n>50&&n<130,'pictures '+n);assert(seen.every((x,i)=>!x.own&&!x.still&&x.orbit.film&&x.orbit.aim&&x.orbit.post===seen[0].orbit.post&&(!i||x.d>=seen[i-1].d-1e-6)))
+  assert(Math.abs(seen.at(-1).d-s.d)<.6);assert(seen[9].d-seen[1].d>2.5*(seen.at(-2).d-seen.at(-10).d))
+  assert(seen[0].orbit.post.d>s.d+6&&Math.abs(seen[0].orbit.post.l)<PAVE)
+  for(let i=0;i<30;i++)a.frame(now+=1e3/60);assert(m.stands&&Math.abs(seen.at(-1).d-s.d)<.6,'it stands until the results have taken over')
+  a.taglio.cala();a.frame(now+=17);assert(!m.close&&!m.stands);for(let i=0;i<20;i++)a.frame(now+=1e3/60);assert(m.on&&!m.orbit.aim,'then the run plays back as ever')
+  a.robot=null
 })
 test('Sprints are timed at two gates; reversing is called out; a reset returns to the lane',()=>{
   const events=[],s=new Drive((type,data)=>events.push([type,data]))
@@ -283,4 +322,54 @@ test('the mirror image covers the whole shifted picture',async()=>{
     assert.ok(Math.abs(q.x)<1&&Math.abs(q.y)<1,`pixel ${x} ${y} lies outside the mirror image: ${q.x.toFixed(2)} ${q.y.toFixed(2)}`)
   }
   assert.equal(seen,15);assert.equal(flipped(null),null);cam.clearViewOffset();assert.equal(flipped(cam.view),null)
+})
+test('The pause names what belongs to the moment: a way on in a free drive, once more and the way out in a race, and every row does something',async()=>{
+  const a=app(),m=a.menu,list=()=>m.items.map(b=>b.dataset.action),only=['lobby','bookmark','splits']
+  a.restart(300,'drive');m.show('pause');assert.deepEqual(list().filter(n=>!only.includes(n)),['resume','routes','garage','route','photo','settings','controls','restart','title'])
+  a.startCourse(0,'race');m.show('pause');assert.deepEqual(list().filter(n=>!only.includes(n)),['resume','restartNow','standings','routes','photo','settings','controls','endRace','title'])
+  // Once more from the grid at once, without a question in between.
+  a.state.time=20;a.state.d+=200;await m.act('restartNow');assert.equal(m.page,'');assert(a.state.competing&&a.state.course===0&&a.state.d<=a.state.start+1)
+  a.startCourse(1,'trial');m.show('pause');assert.deepEqual(list().filter(n=>!only.includes(n)),['resume','restartNow','routes','photo','settings','controls','trial','title'])
+  await m.act('trial');assert.equal(m.page,'endTrial');await m.act('endTrialNow');assert(!a.state.racing&&!a.state.sfida&&!m.page)
+})
+test('A mouse that only rests chooses nothing: a page opens on its first row, the keys keep theirs, and the hand that moves takes over',async()=>{
+  const a=app(),m=a.menu,mouse=(type,b,x,y=100)=>b.dispatchEvent(Object.assign(new window.Event(type,{bubbles:true}),{pointerType:'mouse',clientX:x,clientY:y})),at=()=>m.items[m.index].dataset.action
+  a.restart(300,'drive')
+  for(const page of ['pause','routes','settings','title']){
+    m.show(page);const first=at(),b=m.items[4],c=m.items[2]
+    // What the browser says for the row that opened under the pointer, and again whenever the page draws itself anew.
+    mouse('pointerover',b,500);mouse('pointermove',b,500);mouse('pointerover',b,500);assert.equal(at(),first,page)
+    mouse('pointermove',b,512);assert.equal(at(),b.dataset.action,page);mouse('pointerover',c,520);assert.equal(at(),c.dataset.action,page)
+    // The keys: the list scrolls under the resting mouse, and the row they came to stays.
+    m.move(1);const now=at();mouse('pointerover',m.items[0],520);mouse('pointermove',m.items[0],521);assert.equal(at(),now,page)
+    mouse('pointermove',m.items[0],530);assert.equal(at(),m.items[0].dataset.action,page)
+    assert.equal(m.items.filter(i=>i.classList.contains('selected')).length,1)
+  }
+})
+test('The results keep the car that drove the race, when another one is picked for the next',async()=>{
+  const a=app(),s=a.state,m=a.menu,row=()=>m.root.querySelector('.playerRow').outerHTML,swatch=h=>h.match(/--paint:([^";]+)/)[1]
+  a.startCourse(0,'race');s.finished=true;s.race.player.finishTime=70;m.show('finish');const was=row(),{lineup}=await import('../src/motor.js')
+  assert(was.includes(lineup[s.carId].name));const other=s.carId===7?9:7
+  s.select(other);assert.equal(s.carId,other);m.show('finish');assert(row().includes(lineup[0].name)&&!row().includes(lineup[other].name));assert.equal(swatch(row()),swatch(was))
+  assert(m.root.querySelector('[data-action="garage"]').innerHTML.includes(lineup[other].name)||/New in the garage/.test(m.root.innerHTML))
+  // The next race: the new car.
+  a.startCourse(0,'race');m.show('standings');assert(row().includes(lineup[other].name))
+})
+test('The page Controls draws every key the game listens to, once and with its word, and the buttons as they are set; what is pressed lights up as long as the page stands',async()=>{
+  const a=app(),m=a.menu,src=await readFile(new URL('../src/input.js',import.meta.url),'utf8'),names=t=>[...src.match(new RegExp('const '+t+'=\\{([\\s\\S]*?)\\}'))[1].matchAll(/(\w+):'/g)].map(x=>x[1])
+  const heard=[...names('commands'),...names('directions')].filter(c=>!['KeyJ','ShiftRight'].includes(c)),hear=globalThis.addEventListener,drop=globalThis.removeEventListener,on=new Map()
+  globalThis.addEventListener=(t,fn)=>on.set(t,fn);globalThis.removeEventListener=(t,fn)=>{if(on.get(t)===fn)on.delete(t)}
+  try{
+    a.restart(300,'drive');m.show('controls');const keys=()=>[...m.root.querySelectorAll('.k')],text=e=>e.textContent.replace(/\s+/g,' ')
+    assert.deepEqual(keys().map(k=>k.dataset.code).sort(),[...heard].sort())
+    for(const k of keys())assert(k.querySelector('.w').textContent&&k.dataset.word,k.dataset.code)
+    const pad=()=>text(m.root.querySelector('.pad'))
+    assert(/Boost ?LB/.test(pad())&&/RB ?Look back/.test(pad())&&/Y ?Change view/.test(pad()));a.prefs.gearbox=1;m.build();assert(/Gear down ?LB/.test(pad())&&/RB ?Gear up/.test(pad())&&/down: back/.test(pad()));a.prefs.gearbox=0;m.build()
+    // Pressed, drawn anew while it is held (from the controller to the keys), let go.
+    const lit=()=>keys().filter(k=>k.classList.contains('lit')).map(k=>k.dataset.code),tell=()=>text(m.root.querySelector('.tell'))
+    on.get('keydown')({code:'KeyC'});assert.deepEqual(lit(),['KeyC']);assert(/^C ?Change view: chase/.test(tell()));m.build();assert.deepEqual(lit(),['KeyC']);assert(/Change view/.test(tell()))
+    on.get('keydown')({code:'ShiftRight'});assert.deepEqual(lit().sort(),['KeyC','ShiftLeft']);on.get('keyup')({code:'KeyC'});on.get('blur')();assert.deepEqual(lit(),[])
+    // Another page: nothing listens any more.
+    const down=on.get('keydown');m.show('settings');down({code:'KeyC'});assert.equal(on.get('keydown'),undefined)
+  }finally{globalThis.addEventListener=hear;globalThis.removeEventListener=drop}
 })

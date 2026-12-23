@@ -9,17 +9,17 @@
 // Scenery only: no traffic logic. The layout is read from src/villages.js
 // once the villages have loaded.
 import {Motor} from './motor.js'
-import {models,localTint,plateSeed,shapes} from './fleet.js'
+import {models,localTint,plateSeed,shapes,mano} from './fleet.js'
 import {towns,roadPoint,heading,grade,bank,random} from './route.js'
 import {villageLayout} from './villages.js'
 
 const LANE=6.92,APRON=4.616,RISE=.037
 const pavement=l=>.124+Math.max(0,Math.min(.202,(Math.abs(l)-APRON)*RISE))
-const kinds=[9,9,9,10,10,11,11,6,7]
 const shops=new Set(['Bottega','Pane','Fiori','Luna','DuePini','Gelato','Cicli','Albergo','Alba'])
 const flat=new Set(['drain','leaves'])
 const indexOf=file=>models.findIndex(m=>m.file===file)
 const trooper=indexOf('trooper'),bus=indexOf('bus')
+const kinds=['sedan','sedan','trillium','suv','suv','crew','crew','3','4'].map(indexOf)
 const lengthOf=v=>shapes[models[v]?.file]?.length??4.8
 
 // Free stretches of apron along one side of a village: outside every house
@@ -111,7 +111,7 @@ export function parkedCars(scene,trafficData,u,common){
         const data=trafficData[t.variant]
         if(!data)continue
         car=pool.get(t.variant)?.pop()??new Motor(data,u,common,t.tint)
-        car.setPaint(t.tint)
+        car.setPaint(t.tint,mano(t.variant,t.tint))
         car.traverse(o=>o.layers.set(5))
         scene.add(car)
         live.set(t,car)

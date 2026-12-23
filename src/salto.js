@@ -637,8 +637,8 @@ void main(){
     vec3 px=dFdx(P),py=dFdy(P),k3=abs(g);bool top=k3.y>.6,est=k3.x>k3.z;
     vec2 u=top?P.xz:est?P.zy:P.xy,ux=top?px.xz:est?px.zy:px.xy,uy=top?py.xz:est?py.zy:py.xy;
     vec4 l=textureGrad(groundMap,vec3(u*.5+.37,1.),ux*.5,uy*.5);vec3 lc=l.rgb*groundGain[1];
-    lc=mix(vec3(dot(lc,vec3(.3,.59,.11))),lc,.7)*mix(vec3(.6,.53,.47),vec3(1.12,1.01,.87),smoothstep(.34,.6,.55*f.r+.45*f2.g))*(.7+.6*smoothstep(.2,.75,l.a));
-    float k=sat((earth-.45+.8*(l.a-.5)+.5*(f.a-.5))*4.+.5)*(1.-snowCover);col=mix(col,lc,k);n=normalize(mix(n,g,.5*k));crowd*=1.-smoothstep(.1,.5,earth);
+    lc=mix(vec3(dot(lc,vec3(.3,.59,.11))),lc,.52)*mix(vec3(.36,.31,.27),vec3(.74,.66,.56),smoothstep(.36,.66,.55*f.r+.45*f2.g))*(.55+.75*smoothstep(.2,.75,l.a));
+    float k=sat((earth-.5+.8*(l.a-.5)+.5*(f.a-.5)+.5*(f2.b-.5))*5.+.5)*(1.-snowCover);col=mix(col,lc,k);n=normalize(mix(n,g,.5*k));crowd*=1.-smoothstep(.1,.5,earth);
   }`:''}
   col=mix(col,vec3(.3,.165,.055),.6*crowd*smoothstep(50.,90.,range));
   // (On a side that looks across the creek they are laid out along it.)

@@ -759,8 +759,9 @@ export function loadBalze(u,{light=common,saggio=false}={}){
   const woods=[],thin=plants=>{for(const m of woods)m.geometry.instanceCount=ceil(m.userData.n*(.4+.475*plants))}
   const ready=sheetsOf().then(s=>{sheets=s}).catch(e=>console.warn('Rock faces missing:',e.message??e))
   const tex={rete:{value:null},pelle:{value:null},tinta:{value:null},ore:{value:null},trama:{value:null},prato:{value:null}}
-  // Works everything out and builds the meshes. view: the preset (fidelity.js).
-  async function prepare(r,view){
+  // Works everything out and builds the meshes. view: the preset (fidelity.js). rest: resolves once all the others are built; what this one takes
+  // over from them (their uniforms, the land that hides) is complete only then, the painting before it can go on beside them.
+  async function prepare(r,view,rest){
     await ready;if(!sheets?.length)return
     const px=/[?&]test=1/.test(location.search)?16e6:view?.pixels??16e6,N=min(r.capabilities.maxTextureSize,lite?1024:px>=6e6?4096:px>=4e6?3072:2048),fineMesh=(lite?3:px>=14e6?1:px>=6e6?1.25:px>=4e6?1.6:2.2)*.0085
     // (a card that cannot filter whole floats takes halves: heights to six centimetres)
@@ -819,9 +820,10 @@ export function loadBalze(u,{light=common,saggio=false}={}){
     for(const m of [...steps.map(s=>s[0]),tile,lawn])m.dispose()
     piano.dispose();alto.dispose();grezzo.dispose();quad.geometry.dispose()
     tex.rete.value=rete.texture;tex.pelle.value=pelle.texture;tex.tinta.value=tinta.texture;tex.ore.value=ore.texture;tex.trama.value=trama.texture;tex.prato.value=prato.texture
-    const uniforms={...u,balzeRete:tex.rete,balzePelle:tex.pelle,balzeTinta:tex.tinta,balzeOre:tex.ore,balzeTrama:tex.trama,balzePrato:tex.prato}
     if(lite&&sottile)await attesa(gl) // (or the page stands still until the card has painted all of that)
     const few=lite&&sottile&&await fette(fitta(r,rete,M,sheets,mesh,at,sheets.map((q,i)=>[(place[i][0]+4)/N,(place[i][1]+4)/N,1/(want(q)*hi*N)])))
+    await rest
+    const uniforms={...u,balzeRete:tex.rete,balzePelle:tex.pelle,balzeTinta:tex.tinta,balzeOre:tex.ore,balzeTrama:tex.trama,balzePrato:tex.prato}
     if(few){
       const m=new Fascio(few.geometry,new T.ShaderMaterial({name:'Balze',vertexShader:vertexFitto,fragmentShader:light+fragment,uniforms}),few.pieces);m.name='Balze • face';m.layers.set(7);m.renderOrder=7.5;m.land=orizzonte();root.add(m)
       rete.dispose();tex.rete.value=null

@@ -12,7 +12,8 @@ import {poseGLSL,luceGLSL} from './neve.js'
 import {groundUniforms} from './terreno.js'
 import {PIETRA,pietraGLSL} from './litica.js'
 import {gira} from './capofila.js'
-import {crostaRicca} from './ricca.js'
+import {crostaRicca,granaGLSL} from './ricca.js'
+import {stille} from './stille.js'
 
 export const crostaVertex=/*glsl*/`
 uniform highp sampler2DArray groundMap,groundNormal;
@@ -57,8 +58,7 @@ varying vec3 gaze;
 flat varying float block;
 flat varying vec3 mean0,mean1;
 flat varying vec4 tilt;
-${pietraGLSL}${poseGLSL}${luceGLSL}
-// One scan, turned by R, as colour over its mean with height, and its slope
+${pietraGLSL}${poseGLSL}${luceGLSL}${granaGLSL}// One scan, turned by R, as colour over its mean with height, and its slope
 // turned back into the plane of the face.
 vec4 scan(vec2 q,vec2 dx,vec2 dy,mat2 R,float k,vec2 o,float layer,vec3 mean,out vec2 slope){
   vec3 at=vec3(R*q*k+o,layer);
@@ -92,7 +92,7 @@ void main(){
   // --- the scans on the face ---
   // (by the way the surface really lies there: on a narrow ledge the rounded
   // normal still looks out, and the scan was drawn out into a rope)
-  vec3 flat3=safeNorm(cross(dFdx(gaze),dFdy(gaze)));if(dot(flat3,n)<0.)flat3=-flat3;
+  vec3 flat3=safeNorm(cross(dFdx(gaze),dFdy(gaze))*1.e6);if(dot(flat3,n)<0.)flat3=-flat3; // (times a million, or it is far too short near by: below the floor of safeNorm())
   vec3 m3=mix(n,flat3,smoothstep(.06,.3,1.-dot(flat3,n)));
   vec3 w=abs(vec3(dot(m3,way),m3.y,dot(m3,out3)));
   vec3 k=w*w;k*=k*w;k/=k.x+k.y+k.z;
@@ -128,6 +128,14 @@ void main(){
       was=gap;t-=.1429;
     }
     slip=go*(t-.5);
+  }
+  // And from there to the first knob of rock (ricca.js, crostaRicca): the grain itself was a hair as long as it was flat.
+  float vero=max(facing,dot(view,flat3)),punto=dist*length(dFdx(view)),quer=groundReady>.5?smoothstep(.12,.24,vero)*(1.-smoothstep(.4,.66,vero))*(1.-smoothstep(60.,90.,dist)):0.;
+  if(quer>.01){
+    vec3 e1=one==0?out3:way,e2=one==1?out3:vec3(0.,1.,0.);vec2 u=one==2?q.xy:one==1?q.xz:q.zy,v=vec2(dot(view,e1),dot(view,e2));
+    float lp=log2(max(1.,300.*punto)),l0=floor(lp),lf=smoothstep(.2,.8,lp-l0),cella=.02*exp2(l0),k=0.;
+    if(lf<1.)k=(1.-lf)*grana(u,v,vero,cella);if(lf>0.)k+=lf*grana(u,v,vero,2.*cella);
+    slip+=(e1*v.x+e2*v.y)*k*quer;
   }
   if(groundReady>.5){
     for(int i=0;i<2;i++){
@@ -189,14 +197,22 @@ void main(){
   vec3 gx=dFdx(gaze),gy=dFdy(gaze);
   float cx=dFdx(crack),cy=dFdy(crack),px=max(abs(cx)+abs(cy),.6*length(gx)),rift=crack+.02*(tone.a-.45)+.012*(flaw.r-.5);
   float line=(1.-smoothstep(wide-px*.6,wide+px*.7,rift))*sat(1.4*wide/max(px,.0008))*(1.-smoothstep(35.,90.,dist))*${BEDS?'.75':'.95'};
+  // (where several corners of the mesh lie in the joint its number is nought over a whole cell, and there stood a black board a foot wide. That is a cleft: the rock
+  // goes on in it, in the shade, with earth here and there, and the joint runs along its edges)
+  float cleft=(1.-smoothstep(.1,.4,(abs(cx)+abs(cy))/max(length(gx)+length(gy),1e-5)))*(1.-smoothstep(.01,.05,crack));line*=1.-cleft;
   // its edges are broken: the stone rounds down into it, one side of the joint
   // takes the light and the other lies in shade
-  if(crack<.09&&dist<40.){
+  // Snow lies in the joints and bridges them wherever the slab beside them holds it: they ran on black through the cover, at the foot and on the shoulders.
+  // (asked of the way the stone lies there, not of the side of the joint, which is steep)
+  float colma=snowCover>.001?snowCover*(1.-smoothstep(.05,.14,crack))*smoothstep(.2,.5,n.y+.2*(tone.a-.5)+.16*(flaw.b-.5)):0.;
+  line*=1.-colma;cleft*=1.-colma;
+  if(crack<.09&&dist<40.&&colma<.95){
     vec3 r1=cross(gy,n),r2=cross(n,gx);float det=dot(gx,r1);
     vec3 into=(r1*cx+r2*cy)*sign(det)/max(abs(det),1e-7);
-    bend-=into*min(1.,1./max(length(into),.001))*(1.-smoothstep(wide*.5,wide+.028+.03*flaw.b,rift))*(.35+.75*sat(wide*70.))*(1.-smoothstep(20.,40.,dist));
+    bend-=into*min(1.,1./max(length(into),.001))*(1.-smoothstep(wide*.5,wide+.028+.03*flaw.b,rift))*(.35+.75*sat(wide*70.))*(1.-smoothstep(20.,40.,dist))*(1.-colma);
   }
   col*=1.-.68*line;ao*=1.-.6*line;
+  col=mix(col*(1.-.42*cleft),vec3(.095,.078,.056)*(.35+1.3*tone.a),.45*cleft*smoothstep(.52,.72,flaw.g+.7*(tone.a-.5)));ao*=1.-.28*(1.-smoothstep(0.,.07,crack))*(1.-smoothstep(20.,60.,dist));ao=mix(ao,max(ao,.8),colma);
   ${CUT?`// half pipes of the holes drilled for the blast, on a clean face here and there
   // (each shows between two broken ends, and has gone deeper into the rock or less)
   float pitch=.75+.35*h.w,hole=coord.y/pitch+h.x*3.,hi=floor(hole),h1=hash21(vec2(hi,floor(block*255.)+.5)),h2=hash21(vec2(hi+7.3,floor(block*255.)+3.5));
@@ -221,7 +237,7 @@ void main(){
   float rough=.86-.2*sheen.x;
   if(groundReady>.5&&green+bed>.01){
     // (laid on the way the face looks: seen from above it ran down a steep one in stripes)
-    vec2 mu=one==2?q.xy:one==1?P.xz:q.zy,mx=one==2?qx.xy:one==1?dFdx(P.xz):qx.zy,my=one==2?qy.xy:one==1?dFdy(P.xz):qy.zy;
+    vec2 mu=one==2?q.xy:one==1?P.xz+slip.xz:q.zy,mx=one==2?qx.xy:one==1?dFdx(P.xz):qx.zy,my=one==2?qy.xy:one==1?dFdy(P.xz):qy.zy;
     vec4 mf=textureGrad(groundMap,vec3(mu*.62,3.),mx*.62,my*.62);
     float ml=dot(mf.rgb,vec3(.3,.59,.11));
     float m=smoothstep(.2,.62,green*(.5+.9*mf.a)+.25*(1.-cavity)*green);
@@ -251,6 +267,7 @@ void main(){
   float snow=snowCover>.001?posa(one==1?P:vec3(coord.y+coord.x*.8,0.,P.y),n,clamp(nr.y-n.y+.5*(tone.a-.5),-.5,.5),skin.y,0.,.62):0.;
   // (and on every small step of a rough face a little of it, whatever the wind did)
   if(snowCover>.001)snow=max(snow,snowCover*.85*smoothstep(.3,.58,nr.y+.3*(tone.a-.5)+.2*(flaw.b-.5))*smoothstep(.25,.75,skin.y)*smoothstep(-.1,.15,n.y));
+  snow=max(snow,.94*colma);
   // [pioggia] Rain: the stone drinks, so the whole face is darker by two fifths and deeper in colour, undersides last.
   // Water runs first in the joints and in hand-wide streaks from them; there it is darker still, and smooth.
   float fell=damp*(1.-snow)*mix(.35,1.,smoothstep(-.5,-.05,n.y)),runs=0.;
@@ -313,7 +330,16 @@ void main(){
     if(w.y<max(w.x,w.z))q.y=P.y;
     bool two=h.y>.62;
     vec4 s=vec4(1.,1.,1.,.5);
-    if(groundReady>.5)s=textureGrad(groundMap,vec3(q*.5+h.xz*9.,two?11.:10.),dFdx(q)*.5,dFdy(q)*.5)*vec4(two?mean1:mean0,1.);
+    if(groundReady>.5){
+      // (a picture of two metres, over and over, lay on a far wall like the scales of a fish: from thirty metres on it is seven metres wide, and every block has a piece and a turn of its own)
+      vec2 qx=dFdx(q),qy=dFdy(q);float far=smoothstep(16.,32.,length(P-cameraPosition));vec4 v=vec4(0.);
+      if(far<1.)s=textureGrad(groundMap,vec3(q*.5+h.xz*9.,two?11.:10.),qx*.5,qy*.5);
+      if(far>0.){
+        vec4 r=fract(block*vec4(17.31,41.7,5.93,71.9)+vec4(.11,.37,.71,.53));float turn=${BEDS?'step(.5,r.x)*3.14159':'r.x*6.28318'};mat2 R=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*(.13+.05*r.w);
+        v=textureGrad(groundMap,vec3(R*q+r.zw*9.,two?11.:10.),R*qx,R*qy);
+      }
+      s=mix(s,v,far)*vec4(two?mean1:mean0,1.);
+    }
     float g=dot(s.rgb,vec3(.3,.59,.11));
     c*=mix(vec3(g),s.rgb,${f(PIETRA.keep)})*mix(.6,1.,smoothstep(.1,.6,s.a));
     vec4 b=texture2D(fields,vec2(coord.y*.83,P.y*.021));
@@ -326,8 +352,8 @@ void main(){
   }
   c=mix(c*mix(1.,.6,damp),vec3(.75,.8,.88),snow);
   // (and what a sunlit wall throws back into its own recesses, as in crostaRicca)
-  float lit=sat(dot(n,sun))*surfaceLight(P,n),volta=passId<.5?sat(1.3*dot(out3,sun)+.15)*(1.-rainCloud)*(1.-.8*lit):0.;vec3 light=ambientLight(n,P)*ao*sqrt(ao)+keyLight*lit;
-  if(volta>.06)light+=keyLight*${v3(PIETRA.worn)}*volta*staticShadow(P+out3*1.7+vec3(0.,.4,0.))*(.34+.5*(1.-skin.x));
+  float lit=sat(dot(n,sun))*surfaceLight(P,n),volta=passId<.5?sat(1.3*dot(coord.x>0.?-out3:out3,sun)+.15)*(1.-rainCloud)*(1.-.8*lit):0.;vec3 light=ambientLight(n,P)*ao*sqrt(ao)+keyLight*lit;
+  if(volta>.06)light+=keyLight*${v3(PIETRA.worn)}*volta*staticShadow(P+(coord.x>0.?-out3:out3)*1.7+vec3(0.,.4,0.))*(.34+.5*(1.-skin.x));
   c*=light;
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
@@ -355,13 +381,17 @@ export function crostaMesh(packet,material,u){
   m.name='rock';m.renderOrder=7;m.userData.own=true;m.userData.lod=lod // (which part of the index is which level: rullo.js)
   const level=k=>{if(g.drawRange.start!==lod[2*k]||g.drawRange.count!==lod[2*k+1])g.setDrawRange(lod[2*k],lod[2*k+1])}
   let near=0
-  m.onBeforeRender=(r,s,camera)=>{
+  m.onBeforeRender=(r,s,camera,_,mat)=>{
     // (shadows by the mesh that is on the screen, the wide one by the coarsest)
     if(camera.isOrthographicCamera)return level(camera.right-camera.left>300?2:near)
     const e=eye.value,d=Math.hypot(e.x-c.center.x,e.y-c.center.y,e.z-c.center.z)-c.radius,k=Math.min(1,Math.max(0,(span.value.x-774)/716))
     const a=lite?(rich?42:23)+60*k:28+105*k,b=lite?115+120*k:115+230*k,ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),x=d<a?ease((d-a)/Math.max(12,.28*a)+1):0,y=d>=a&&d<b?ease((d-b)/(.25*b)+1):0,p=u.passi.value
-    near=d<a?0:d<b?1:2;level(near)
-    if(p.x!==x||p.y!==y){p.set(x,y);material.uniformsNeedUpdate=true} // (most walls are far from any change, then nothing is sent)
+    // (the driver's mirrors, and all of the light game's: the wall farther behind instead of one full of corners that nobody can see in there, specchietto.js)
+    near=d<a?u.passId?.value>(lite?.5:1.2)&&u.passId.value<2?1:0:d<b?1:2;level(near)
+    // (most walls are far from any change, then nothing is sent. Asked is the material this wall is drawn with: one that stands whole wears another, pieno.js,
+    // with the same values but a program of its own, and that one never heard of it: the fine mesh came in one picture, 55 m before the car)
+    const sent=mat.userData.passi??=[0,0];p.set(x,y);if(sent[0]!==x||sent[1]!==y){sent[0]=x;sent[1]=y;mat.uniformsNeedUpdate=true}
   }
+  const drops=packet.stille&&stille(packet.stille);if(drops)m.add(drops)
   return m
 }

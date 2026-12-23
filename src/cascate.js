@@ -147,11 +147,12 @@ uniform vec4 windGust;
 ${ventoGLSL}
 varying vec2 q;varying float k,life,wide;varying vec3 P;
 void main(){
-  life=fract(clock*breath.x+breath.y);wide=puff.w;
-  float r=puff.w*(.45+.9*life);
-  vec3 o=puff.xyz+ventoPlume(puff.xz,life/breath.x)*(.15*min(puff.w,2.))+vec3(0.,(.15+.75*life)*puff.w*.6,0.);
+  life=fract(clock*breath.x+breath.y);wide=puff.w; // (below nought: steam over a lake, acqua.js)
+  float w=abs(wide),r=w*(.45+.9*life);
+  vec3 o=puff.xyz+ventoPlume(puff.xz,life/breath.x)*(.15*min(w,2.))+vec3(0.,(.15+.75*life)*w*.6,0.);
   vec3 right=normalize(cross(vec3(0.,1.,0.),cameraPosition-o)),up=vec3(0.,1.,0.);
   q=position.xy;P=o+(right*q.x+up*q.y*.8)*r;
+  if(wide<0.)P=vec3(o.x,puff.y,o.z)+right*(2.6*q.x*r)+up*(.34*(q.y+.96)*r);
   k=breath.z*smoothstep(0.,.2,life)*(1.-smoothstep(.45,1.,life));
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(P-cameraPosition),1.);
 }
@@ -160,19 +161,28 @@ const mistFragment=/*glsl*/`
 uniform sampler2D acquaHist;uniform mat4 acquaVP;uniform vec4 acquaLens;
 varying vec2 q;varying float k,life,wide;varying vec3 P;
 void main(){
-  float r=dot(q,q);if(r>1.)discard;
-  float n=texture2D(fields,q*.06+vec2(life*.05,-life*.08)+P.xz*.009,2.).b;
+  float r=dot(q,q),w=abs(wide),a;
+  if(wide<0.){
+    // Steam on a lake lies in flat shreds: thickest just over the water, torn along the top, running out at both ends. (As round puffs like the spray of a fall
+    // it stood on the dark lake as a row of pale balls, out of focus, ny73 5500 after rain.)
+    float h=.5+.5*q.y,e=1.-q.x*q.x;
+    vec2 u=vec2(q.x*.1,q.y*.045-q.x*.02)+P.xz*.0113;
+    float n=.65*texture2D(fields,u+vec2(life*.045,-life*.02),2.).b+.35*texture2D(fields,u*2.7+vec2(-life*.06,life*.05)+.37,2.).g,top=mix(.3,1.,smoothstep(.36,.62,n));
+    a=.92*e*e*smoothstep(0.,.36,h)*(1.-smoothstep(.14*top,top,h))*smoothstep(.3,.7,n);
+  }else{
+    if(r>1.)discard;
+    a=(1.-r)*(1.-r)*(.35+.9*texture2D(fields,q*.06+vec2(life*.05,-life*.08)+P.xz*.009,2.).b);
+  }
   vec3 v=normalize(cameraPosition-P);
   // Never a sheet before the lens: wide ones thin out from farther off.
-  float near=smoothstep(.8+.5*wide,3.+2.2*wide,length(cameraPosition-P));
-  float a=k*(1.-r)*(1.-r)*(.35+.9*n)*near*(1.-.6*snowCover);
+  a*=k*smoothstep(.8+.5*w,3.+2.2*w,length(cameraPosition-P))*(1.-.6*snowCover);
   // It thins out against whatever stands behind it: the depth of the last
   // frame (acqua.js), read where this point was then.
   if(acquaLens.z>.5&&passId<.5){
     vec4 A=acquaVP*vec4(P,1.);vec2 s=A.xy/max(A.w,.01)*.5+.5;
     if(A.w>.1&&max(abs(s.x-.5),abs(s.y-.5))<.5){
       float e=textureLod(acquaHist,s,0.).a;e*=e*.3156167;
-      a*=smoothstep(0.,1.,(acquaLens.y/(e*(acquaLens.y-acquaLens.x)/acquaLens.x+1.)-A.w)/(.6+.25*wide));
+      a*=smoothstep(0.,1.,(acquaLens.y/(e*(acquaLens.y-acquaLens.x)/acquaLens.x+1.)-A.w)/(.6+.25*w));
     }
   }
   if(a<.003)discard;

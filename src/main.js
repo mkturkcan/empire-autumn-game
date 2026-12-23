@@ -5,6 +5,7 @@ import {showPlates} from './plates.js'
 import {warmDevice} from './warmup.js'
 import {primo} from './primo.js'
 import {toppa} from './toppa.js'
+import {sedile} from './sedile.js'
 import {attesa,breath} from './attesa.js'
 import {Journey} from './journey.js'
 import {FramePacer,frameRates} from './pacing.js'
@@ -12,24 +13,27 @@ import {nextScale,resolutionPlan,urgentScale,Passo,WorkTimer} from './driving-re
 import {stillSamples} from './lens.js'
 import {captureImpact} from './incident.js'
 import {colpo} from './colpo.js'
+import {premi} from './servizio.js'
 import {designFor,normalizedPaint} from './livery.js'
 import {SectorBook} from './sectors.js'
 import {Trial,Records,Segment} from './trial.js'
 import {medalTargets,medalFor,weatherPace} from './classification.js'
+import {aims} from './tempi.js'
 import {climate,weatherNames} from './climate.js'
 import {Renderer} from './renderer.js'
 import {Drive,TICK} from './drive.js'
-import {lineup,colours,paint} from './motor.js'
+import {lineup,colours,paint,rimessa} from './motor.js'
 import {clamp,tunnelShade,sections,sprints,LENGTH,real,routeName,timeStr} from './route.js'
 import {startPlace,sprintTitle,bestLook,clean} from './itinerary.js'
-import {parFor,raceGrid,wholePar} from './race.js'
+import {gridIn,parFor,wholePar} from './race.js'
+import {choose,fisica,mark} from './fisica.js'
 import {Input} from './input.js'
 import {HUD} from './hud.js'
 import {Menu} from './menu.js'
 import {Duo} from './duo.js'
 import {sgombrato} from './sgombero.js'
-import {osserva,ritira} from './staffetta.js'
-import {guardia,scoppia,svesti} from './guardia.js'
+import {osserva,ritira,riserva,nome,ricordi} from './staffetta.js'
+import {guardia,scoppia,svesti,rifiuti} from './guardia.js'
 import {livree} from './vernice.js'
 import {AudioDirector,tracks} from './audio.js'
 import {Sigla,openingAt} from './sigla.js'
@@ -39,7 +43,9 @@ import {ripresa} from './ripresa.js'
 import {Carriera,newcomer} from './carriera.js'
 import {Sfide} from './sfide.js'
 import {Primi} from './primi.js'
+import {Comandi} from './comandi.js'
 import {Moviola} from './moviola.js'
+import {annota,ultimo,foto} from './cronaca.js'
 import {allena,consegna,prendi} from './allestimento.js'
 import {schiera} from './schiera.js'
 import {lite,TRIAL} from './leggero.js'
@@ -47,6 +53,7 @@ import {lineAt} from './traiettoria.js'
 import {railKind} from './rails.js'
 import {schermo} from './schermo.js'
 import {invito,drives} from './invito.js'
+import {parola} from './pulsanti.js'
 import {ospita,congeda,proprie,parti} from './ospite.js'
 
 const params=new URLSearchParams(location.search)
@@ -63,7 +70,7 @@ const noted=new Set(['style','bank','spill','place','news','hint','boost','cut',
 let chosenQuality=false
 function settings(){
   const p={
-    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:true,mapNorth:0,paceNotes:true,start:0,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,sway:matchMedia('(prefers-reduced-motion: reduce)').matches?0:2,impact:2,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,handling:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:true,mapNorth:0,paceNotes:true,start:0,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,sway:matchMedia('(prefers-reduced-motion: reduce)').matches?0:2,impact:2,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
     muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor())
   }
@@ -77,7 +84,7 @@ function settings(){
   if(!data)return p
   if(machine.failed)data.quality=0
   chosenQuality=Number.isFinite(data.quality)
-  const caps={steering:2,sway:2,impact:2,reach:2,controlSize:2,contrast:2,layout:1,difficulty:2,sky:2,weather:weatherNames.length-1,car:lineup.length-1,assist:1,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1,mapNorth:1,start:1}
+  const caps={steering:2,sway:2,impact:2,reach:2,controlSize:2,contrast:2,layout:1,difficulty:2,sky:2,weather:weatherNames.length-1,car:lineup.length-1,assist:1,handling:1,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1,mapNorth:1,start:1}
   for(const key in p){
     const value=data[key]
     if(typeof value==='boolean'&&typeof p[key]==='boolean')p[key]=value
@@ -86,6 +93,7 @@ function settings(){
       else p[key]=clamp(value,0,key==='best'?1e6:1)
     }
   }
+  if(!rimessa.includes(p.car))p.car=0 // (a car that stood behind ?garage=1)
   p.paints=p.paints.map((col,i)=>normalizedPaint(colours,col,data.paints?.[i]))
   p.designs=lineup.map((_,i)=>designFor(data.designs?.[i]))
   if(bestLook){
@@ -128,6 +136,7 @@ export class Strada {
     this.progress=new Carriera(staging)
     this.sfide=new Sfide(this)
     this.primi=new Primi(this)
+    this.comandi=new Comandi(this)
     this.audio=new AudioDirector(this.prefs)
     this.audio.onTrack=id=>{
       this.save()
@@ -169,7 +178,8 @@ export class Strada {
     report(0,'Opening the route',.02)
     const game=this.game=new Renderer(canvas,v=>report(.09*v,v<.49?'Loading the landscape':'Preparing the road'))
     // A Mac: what its graphics driver refuses gives way to something shorter, or is left out; the full game gives way to the light one.
-    if(machine.metal)guardia(game.r.getContext(),p=>game.r.info.programs?.find(x=>x.program===p)?.name||'(no name)',p=>{if(ritira(p)||svesti(livree,game.r,p))return;if(lite)scoppia(game.nature,game.r,p);else this.lighter()})
+    if(machine.metal)guardia(game.r.getContext(),(p,o)=>nome(p,game.r,o)||game.r.info.programs?.find(x=>x.program===p)?.name||o||'(no name)',p=>{if(ritira(p,game.r)||svesti(livree,game.r,p))return;if(lite)scoppia(game.nature,game.r,p);else this.lighter()},riserva)
+    if(machine.metal)ricordi(x=>rifiuti.push(x)) // (misurino.js: what was refused on an earlier visit stands in a player's report too)
     const trial=machine.mac&&!lite&&!staging
     if(trial)try{localStorage.setItem(TRIAL,'1')}catch{}
     // A visitor gets the opening titles. Scripts drive straight away unless
@@ -191,18 +201,22 @@ export class Strada {
     this.state.reset(game.from)
     this.journey.begin(this.state)
     report(.1,'Preparing the light')
-    await Promise.all([sample,warmDevice(game,(v,stage,next)=>report(.1+.85*v,stage,next==null?undefined:.1+.85*next),this.prefs.camera===4)])
-    report(.95,'Drawing the first view')
     // Sound, the rivals' racing line (15 ms and more) and where the rails stand (27 ms a side) now, not when the lights go out or the first car
-    // comes near the edge.
-    if(!staging){await breath();this.audio.open();if(real){lineAt(0);for(const side of [-1,1])railKind(0,side)}}
+    // comes near the edge: while the page waits for the graphics driver, and what is not through by then after it.
+    const idle=staging?[]:[()=>this.audio.open(),...real?[()=>lineAt(0),()=>railKind(0,-1),()=>railKind(0,1)]:[]]
+    await Promise.all([sample,warmDevice(game,(v,stage,next)=>report(.1+.85*v,stage,next==null?undefined:.1+.85*next),this.prefs.camera===4,idle)])
+    report(.95,'Drawing the first view')
+    if(idle.length){await breath();while(idle.length)idle.shift()()}
     const first=await primo(game.r.getContext(),()=>game.draw(this.state,0,null,true),v=>report(.95+.049*v,'Drawing the first view'))
     globalThis.__stradaBootTrace?.('first picture',first.programs,Math.round(first.ms))
     toppa(game,()=>game.draw(this.state,0,null,true))
-    if(!staging&&real){if(!lite)schiera(game);this.taglio?.ready?.()} // the opponents' cars and the map of a start: ready before the first click
+    // (whoever comes with a card gets the seat under its picture, ospite.js)
+    if(machine.metal&&real&&!staging&&!invito.chosen){for(let i=0;i<9&&!sedile(game,this.state,true);i++);if(game.force)game.draw(this.state,0,null,true)}
+    if(!staging&&real){if(!lite)schiera(game,()=>!this.state.started);this.taglio?.ready?.()} // the opponents' cars and the map of a start: ready before the first click
     this.samples=1;this.dirty=false
     this.hud.update(this.state,performance.now(),0)
     report(1,'Ready at '+startPlace)
+    if(invito.sleeps)await invito.wakes // (the opening film still runs: the world waits, and leaves the graphics card to it)
     this.hud.root.hidden=staging&&!params.has('hud')
     if(staging)loader.hidden=true
     else{
@@ -212,8 +226,9 @@ export class Strada {
     this.ready=true;game.quiet=()=>!!this.menu.page||this.sigla.on // (poi.js: the light game links the rest while nobody drives)
     game.stands=()=>Math.abs(this.state.vel||0)<.2&&!this.state.competing // (after a crash for example: poi.js, crumpled sheet on a Mac)
     // (whoever leaves for another road waits until the browser has linked what it has begun, and crumpled sheet takes longest of all, in the full game
-    // minutes: begun only when somebody has driven himself for twelve seconds. Tools have it at once.)
-    if(titles&&!params.has('diagnostics')){let own=0,last=0;game.unhurt=()=>{const s=this.state,t=performance.now();if(!this.menu.page&&!this.sigla.on&&!s.autopilot&&s.vel>8)own+=Math.min(400,t-last);last=t;return own<12e3}}
+    // minutes: begun only when somebody has driven himself for twelve seconds, there on a featured drive for four minutes, and not in the first seconds of a
+    // page with a way out. Tools have it at once.)
+    if(titles&&!params.has('diagnostics')){let own=0,last=0;game.unhurt=()=>{const s=this.state,t=performance.now(),m=this.menu;if(!m.page&&!this.sigla.on&&!s.autopilot&&s.vel>8)own+=Math.min(400,t-last);last=t;return own<(this.ospite&&!lite?24e4:12e3)||/^(title|roads|pause|finish)$/.test(m.page)&&t-m.since<8e3}}
     osserva(this)
     if(trial)setTimeout(()=>{if(!this.lost)try{localStorage.removeItem(TRIAL)}catch{}},15e3)
     if(params.has('gave')||machine.failed){
@@ -277,7 +292,7 @@ export class Strada {
     const g=this.game,s=this.state
     g.scale=1;g.nature.density=1;g.resize()
     window.show=(d=0,style='afternoon',view=0,orb=null,l=1.38,quick=false)=>{
-      s.select(g.car.data.id)
+      s.select(g.car.data.model??g.car.data.id)
       s.weather=g.rig.weather
       s.reset(d);s.l=l;s.lamps=tunnelShade(d)
       g.rig.style=style;g.camIndex=view
@@ -311,8 +326,9 @@ export class Strada {
     this.state.difficulty=this.prefs.difficulty
     this.state.form=this.progress.data.form??newcomer
     this.state.rolling=this.prefs.start&&(mode==='trial'||mode==='race')?rollingSpeed:0
+    this.state.fisica=choose(this.prefs.handling)
     this.state.reset(distance,mode,course)
-    this.result=null
+    this.result=this.urto=null
     this.game.u?.courseLine?.value.set(this.state.start,this.state.finishLine)
     this.journey.begin(this.state)
     this.trial.start(this.state)
@@ -338,22 +354,25 @@ export class Strada {
     return c?new Segment(pace,c.start,c.finish).duration:pace.duration
   }
   // Whole-road time trial best: real roads keep it with their own records.
-  wholeBest(){return real?this.records.best('tour','trial'):this.prefs.best}
+  wholeBest(){return real?this.records.best('tour',this.discipline('trial',0)):this.prefs.best}
   // Par of a sprint (or -1, the whole road): measured where calibrated.
   par(course){return sprints[course]?parFor(course):wholePar()}
-  medalTargets(course,carId,weather=this.prefs.weather,rolling=this.prefs.start){
+  // (with the four-wheel model measured for every car on every road, tempi.js; else from the par time)
+  medalTargets(course,carId,weather=this.prefs.weather,rolling=this.prefs.start,model=fisica){
+    const own=real&&model?aims(sprints[course]?course:-1,carId,weatherNames[weather],rolling):null
+    if(own)return own
     const t=this.par(course)-(rolling?rollingGain:0)
-    return t?medalTargets(t,carId,weatherPace(weatherNames[weather])):null
+    return t?medalTargets(t,carId,weatherPace(weatherNames[weather],model?carId:null)):null
   }
-  // Rolling starts are quicker and keep times of their own.
-  discipline(kind,rolling=this.prefs.start){return rolling?kind+' rolling':kind}
-  // The best medal ever won on a course, in any car and weather.
+  // Rolling starts are quicker and keep times of their own, and so does each driving model (fisica.js).
+  discipline(kind,rolling=this.prefs.start,model=fisica){return mark(rolling?kind+' rolling':kind,model)}
+  // The best medal ever won on a course, in any car and weather. One that has been won stays won, whatever the targets are today.
   bestMedal(course){
     const key=sprints[course]?course:'tour'
-    let best=0
-    for(const rolling of [0,1])for(const kind of ['trial','race'])for(let w=0;w<weatherNames.length;w++)for(let c=0;c<lineup.length;c++){
-      const t=this.records.best(key,this.discipline(kind,rolling),w,c)
-      if(t)best=Math.max(best,medalFor(t,this.medalTargets(course,c,w,rolling)))
+    let best=real&&sprints[course]?this.progress.medal(routeName,course):0
+    for(const model of [0,1])for(const rolling of [0,1])for(const kind of ['trial','race'])for(let w=0;w<weatherNames.length;w++)for(let c=0;c<lineup.length;c++){
+      const t=this.records.best(key,this.discipline(kind,rolling,model),w,c)
+      if(t)best=Math.max(best,medalFor(t,this.medalTargets(course,c,w,rolling,model)))
     }
     return best
   }
@@ -384,9 +403,9 @@ export class Strada {
   next(){return this.sfide.next()}
   events(){return this.sfide.events()}
   // The time a clean run needs here today, in this car and weather.
-  fair(course){return this.par(course)*(this.state.car.pace??1)*weatherPace(weatherNames[this.prefs.weather])}
+  fair(course){return this.par(course)*(this.state.car.pace??1)*weatherPace(weatherNames[this.prefs.weather],fisica?this.state.carId:null)}
   // On the pages where a race is chosen: the dressed cars of the five opponents, one per idle moment.
-  rivals(){if(real)allena(this,raceGrid)}
+  rivals(){if(real)allena(this,gridIn(this.prefs.weather===4))}
   // Start a timed course: a sprint index or -1 for the full road.
   startCourse(course,mode,sfida=null){
     const c=sprints[course]
@@ -401,7 +420,11 @@ export class Strada {
   }
   async select(id){
     const s=this.state
-    if(id===s.carId||(s.competing||s.racing)&&s.started&&!s.finished)return
+    this.wunsch=id
+    if(id===s.carId||!rimessa.includes(id)||(s.competing||s.racing)&&s.started&&!s.finished)return // (a car that is still being built has no body yet, motor.js)
+    // Two cars chosen quickly one after the other: the last one holds, whichever of their files comes in last.
+    await Promise.all([this.game.model?.(id),this.game.lieve?.(id)])
+    if(this.wunsch!==id)return
     await this.game.changeCar(id,this.prefs.paints[id])
     this.state.select(id)
     this.prefs.car=id
@@ -433,9 +456,9 @@ export class Strada {
     const rate=this.wanted()
     this.scelta.pace(rate)
     if(!this.plan||q!==this.plan.profile||rate!==this.plan.rate){
-      g.images?.select(q)
+      g.images?.select(q);this.scelta.sky=g.rig?.weather??2
       this.plan=resolutionPlan(profiles[q],g.canvas.clientWidth,g.canvas.clientHeight,devicePixelRatio,rate,this.scelta.room(this.prefs.quality),staging||!!globalThis.__film)
-      Object.assign(this.plan,{profile:q,rate})
+      Object.assign(this.plan,{profile:q,rate,sky:this.scelta.load})
       this.autoScale=this.plan.initial
       ;(this.passo??=new Passo()).reset(performance.now())
       this.cooldown=0
@@ -478,7 +501,8 @@ export class Strada {
     g.cockpit.imperial=!!p.imperial
     g.cockpit.hands=p.hands
     this.quality()
-    s.assist=p.assist?'sport':'tour'
+    if(!s.racing&&!s.competing&&!s.pair)s.fisica=choose(p.handling) // (a timed run ends with the handling it began with)
+    s.assist=['tour','sport'][p.assist] // ('off', only the brakes help, exists in telaio.js but not in the menu yet: a beginner with keys cannot hold it)
     colpo.forza=this.reducedMotion.matches?0:[0,.45,1][p.impact??2]
     colpo.cinema=!!p.cinematic&&!this.reducedMotion.matches
     s.brio.imperial=!!p.imperial
@@ -538,8 +562,10 @@ export class Strada {
     }
   }
   action(name){
+    if(this.taglio?.kind==='foto')return // (the drive is over, the photo finish stands on the screen: taglio.js listens itself)
     if(!this.ready||this.menu.page)return
     const s=this.state,p=this.prefs
+    if(name==='photo'||name==='recover')this.comandi.fatto(name==='photo'?name:'back')
     if(name==='pause'||name==='photo'){
       this.audio.cue('confirm')
       this.menu.show(name)
@@ -554,7 +580,7 @@ export class Strada {
       this.hud.root.hidden=this.hideHud
       this.hud.nextMap=0
     }
-    if(name==='recover')s.recover()
+    if(name==='recover')this.rimetti()
     if(name==='upshift'||name==='downshift')s.paddle(name==='upshift'?1:-1)
     if(name==='pilot'){
       if(s.competing)this.hud.toast('Cruise is off during races')
@@ -565,6 +591,7 @@ export class Strada {
       if(s.wrecked&&s.incident){s.incident=null;this.invalidate();return}
       p.camera=(p.camera+1)%5
       this.applyPrefs()
+      this.comandi.vista(p.camera)
     }
     if(name==='next'){
       p.muted=false
@@ -575,6 +602,22 @@ export class Strada {
     if(name==='full')this.fullscreen()
     this.invalidate()
   }
+  // Back on the road, whole again: by itself after a real crash (colpo.js, dopo), with R at any time. The picture breaks into three, and between the pieces
+  // the car rolls already (taglio.js, rimette).
+  async rimetti(){
+    const s=this.state,t=this.taglio
+    if(s.finished||s.countdown>0&&(s.racing||s.competing)||!s.time&&!s.started&&!s.wrecked)return
+    if(s.pair)return s.recover() // (two clocks have to agree)
+    await t.rimette({sign:this.segno(),swap(){s.recover();ripresa.lontano=true}})
+  }
+  // The small sign on the first piece: how fast it was, what became of the car, or that it is whole again (in a trial with what that costs).
+  segno(){
+    const s=this.state,b=s.volo,u=this.urto,mph=this.prefs.imperial,big=(n,a,c)=>'<b>'+n+'</b><span>'+a+'<small>'+c+'</small></span>'
+    if(u&&u.v>5&&s.time>=u.t&&s.time-u.t<7)return big(Math.round(u.v*(mph?2.23694:3.6)),mph?'mph':'km/h','Impact')
+    const what=b&&(b.level<.2?'Rolled over':b.far>0?'Off the road':b.stuck>.4||b.wedged>1?'Stuck':'')
+    if(what)return '<span>'+what+'</span>'
+    return s.racing?big('+2','s','Repaired'):'<span>Repaired</span>'
+  }
   event(type,data){
     if(this.sigla?.on)return // the opening drive makes no noise and keeps no score
     const {state:s,hud,game:g}=this
@@ -584,6 +627,8 @@ export class Strada {
     if(type==='atterra')this.input.feedback.land(data)
     if(type==='impact'){
       hud.expire(Infinity)
+      // (the hardest blow of the last seconds: the sign of a recovery tells it)
+      if(data.critical||data.deltaV>=7){const v=Math.abs(data.speed||0),u=this.urto;if(!u||s.time<u.t||s.time-u.t>4||v>u.v)this.urto={v,t:s.time}}
       if(data.critical)s.incident=captureImpact(s,data,!s.pair&&this.prefs.cinematic&&!this.reducedMotion.matches)
       this.input.feedback.impact(data)
       colpo.hit(s,data)
@@ -592,16 +637,16 @@ export class Strada {
       if(data.penalty>0)hud.toast((data.soft?'Off the road':'Impact')+'   +'+data.penalty+' s',1.45)
     }
     if(type==='recover'){
+      this.urto=null // (told once, see segno)
       this.input.feedback.stop()
       colpo.clear()
-      if(real)g.crashes.rebase(s) // the dents stay until the garage or a new start
+      if(real)g.crashes.rebase(s) // everything on the car is whole again; what lies on the road stays there
       else g.crashes.reset(s)
-      g.trails.reset()
+      if(real)g.trails.stacca(s);else g.trails.reset() // (the skid marks of the crash stay, too)
       g.leaves.reset()
       g.cockpit.repair?.()
       g.force=true
-      const back=real?'Back on the road':'Car repaired'
-      hud.toast(data?.penalty?back+'   +'+data.penalty+' s':back,1.55)
+      if(this.taglio.kind!=='recover')hud.toast('Car repaired'+(data?.penalty?'   +'+data.penalty+' s':''),1.55) // (else a small sign says it, see segno)
     }
     if(type==='shiftLimit')hud.toast('Too fast for that gear',1.18)
     if(type==='pilot')this.audio.cue(data?'confirm':'back')
@@ -634,7 +679,9 @@ export class Strada {
       if(s.sfida?.counts)this.record=false
       this.trial.finish(s,this.record,!staging)
       if(real)this.sfide.finish(this.result)
-      this.taglio.run('results',{title:this.taglio.finishTitle(),swap:()=>this.menu.show('finish')})
+      const near=real&&s.competing&&!s.sfida?.marks?foto(s):null,results=()=>this.taglio.run('results',{title:this.taglio.finishTitle(),swap:()=>{this.taglio.cala();this.menu.show('finish')}})
+      if(near?.margin<=.15)this.taglio.foto(near).catch(e=>console.error(e)).then(results) // (next to nothing between two cars: that moment once more)
+      else results()
     }
   }
   // One effect that fails must not freeze the picture for the rest of the
@@ -653,7 +700,7 @@ export class Strada {
   // them its own way (hud.brio); without it, a line of text.
   note(type,data){
     const {hud,state:s}=this
-    if(type==='style'){this.input.feedback.style(data);if(real)ripresa.answer(data)}
+    if(type==='style'){this.input.feedback.style(data);if(real)ripresa.answer(data);if(data.turn)this.comandi.fatto('turn')}
     if(type==='clacson')return
     if(type==='smash'||type==='tumble')return s.brio[type](data)
     if(type==='boost'||type==='cut')return
@@ -667,7 +714,7 @@ export class Strada {
     if(type==='style')hud.toast(data.label+'   '+data.points+(data.times>1?'   ×'+data.times:''),1.3)
     if(type==='spill')hud.toast(data.why+'   −'+data.points,1.3)
     if(type==='news')hud.toast(data.text+(data.note?'   '+data.note:''),2.4)
-    if(type==='hint'&&!data.done)hud.toast(data.text+(data.keys?.length?'   '+(this.input.controller?data.pads:data.keys).join(' / '):''),5)
+    if(type==='hint'&&!data.done)hud.toast(data.text+(data.keys?.length?'   '+(this.input.controller?data.pads.map(parola):data.keys).join(' / '):''),5)
   }
   measure(now,dt){
     const f=this.stats
@@ -696,6 +743,8 @@ export class Strada {
     this.fps=1000*f.count/elapsed
     if(this.prefs.dynamic&&now>this.cooldown&&f.seconds>.59){
       const ms=this.workTimer.cost(),v=this.game.mainTarget?.viewport
+      this.game.contorni?.look(this.autoScale)
+      this.scelta.sky=this.game.rig.weather
       if(v)this.scelta.lesson(this.prefs.quality,ms,v.z*v.w/1e6,this.fps,this.work)
       const next=this.plan.passo?this.autoScale:nextScale(this.autoScale,this.plan,f,target,ms)
       if(this.scelta.beat(this.pacer,this.plan,this.autoScale,ms,this.fps))this.quality()
@@ -728,7 +777,7 @@ export class Strada {
   frame(now){
     requestAnimationFrame(this.frame)
     if(this.job)this.doJob() // (a busy computer: its turn has not come yet, so now, before time goes on)
-    if(document.hidden||this.lost||this.saving)return
+    if(document.hidden||this.lost||this.saving||this.prologo)return // (prologo: the opening film plays over everything, menu.js)
     const s=this.state,g=this.game,began=performance.now(),rate=frameRates[this.prefs.frameLimit]
     let deep=false
     // Settings closed with a preset of the other kind; or the title shows that this computer is slower than its name.
@@ -756,7 +805,8 @@ export class Strada {
       this.fps=0
       this.resetStats()
       this.passo?.reset(now) // (a drive begins: the size of the picture may move quickly for some seconds)
-      if(still&&this.scelta.settle())this.plan=null
+      this.scelta.sky=g.rig.weather // (under a sky where a point costs something else a drive begins with another size: fidelity.js skyCost)
+      if(still&&this.scelta.settle()||this.plan?.passo&&this.plan.sky!==this.scelta.load&&this.plan.floor<this.plan.maxScale)this.plan=null
       this.quality()
     }
     if(bench&&!still){
@@ -776,7 +826,8 @@ export class Strada {
       if(g.waiting&&this.pacer.due(now,rate)&&this.workTimer.last(()=>g.show()))this.taglio.drawn()
       // warp and robot are for the automated checks (tools/play.mjs,
       // tools/race-check.mjs): a faster clock and a driver that isn't you.
-      this.step+=colpo.tempo(s,clamp(seconds,0,.1))*(this.warp||1)
+      // (behind the closed pieces of a recovery the drive stands, clock and rivals too)
+      this.step=this.taglio.fermo?0:this.step+colpo.tempo(s,clamp(seconds,0,.1))*(this.warp||1)
       while(this.step>=TICK&&!s.finished){
         this.step-=TICK
         this.hands=this.robot?this.robot(s,input):input // a robot is taught like everybody else (primi.js)
@@ -784,12 +835,15 @@ export class Strada {
         this.moviola.tick(s)
         this.input.feedback.sample(s,TICK)
         if(s.racing)this.trial.tick(s)
-        if(colpo.dopo(s))s.recover()
+        if(real&&s.competing&&annota(s,this.prefs.imperial)==='last'){this.hud.gate(ultimo(s,this.prefs.imperial));this.audio.cue('split')}
+        if(colpo.dopo(s)&&!this.taglio.on)this.rimetti()
       }
+      premi(s,!!this.hands?.horn||!!input.horn,clamp(seconds,0,.1)) // horn, siren, stop arm (servizio.js)
       if(this.taglio.hold&&s.countdown>0)s.countdown=Math.max(s.countdown,this.taglio.hold) // the lights wait until everybody is introduced
       this.journey.checkpoint(s)
       this.sfide.wander(s)
       this.primi.tick(s,this.hands??input)
+      this.comandi.tick(s)
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)
       const lamp=Math.ceil(s.countdown||0)

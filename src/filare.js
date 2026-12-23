@@ -11,6 +11,9 @@ import * as T from 'three'
 import {STRIDE} from './scatter.js'
 import {CHUNK,roadPoint,real} from './route.js'
 import {Riparo} from './riparo.js'
+import {anzitempo} from './cambio.js'
+// A half-grown hardwood: its card bends between foot and top, slim with a leader (crescita, vegetation.js). Drawn with two triangles it was a board cut off flat.
+const giovane=(M,k)=>M[k+7]<12&&M[k+10]<.67
 
 const NEAR=135 // reach of the cards in the cube map, the near shadow and the real roads' mirror
 const STEP=2.5,RINGS=512,SMALL=150 // the light game: width of a ring of trees (m), their number, and from where on a card is a plain rectangle
@@ -36,7 +39,14 @@ export class Filare{
     const g=this.host.geometry,far=new T.BufferGeometry(),near=new T.BufferGeometry()
     near.setAttribute('position',new T.Float32BufferAttribute(g.attributes.position.array.slice(),3));near.setIndex(g.index)
     far.setAttribute('position',new T.Float32BufferAttribute([-.5,0,1,.5,0,1,.5,1,1,-.5,1,1],3));far.setIndex([0,1,2,0,2,3]) // (z 1: no outline)
-    this.list=(pair?[g,g]:[near,far]).map((geo,i)=>{
+    // (with two programs the far ones have two triangles as well: the first and the last row of the card, z 1 says that it goes round the whole crown, vegetation.js)
+    const flat=pair?new T.BufferGeometry():null
+    if(flat){
+      for(const k in g.attributes){const a=g.attributes[k],n=a.itemSize,q=new a.array.constructor(4*n);q.set(a.array.subarray(0,2*n));q.set(a.array.subarray((a.count-2)*n,a.count*n),2*n);flat.setAttribute(k,new T.BufferAttribute(q,n,a.normalized))}
+      flat.setIndex([0,1,2,2,1,3]);for(let i=0;i<4;i++)flat.attributes.position.setZ(i,1)
+      flat.boundingSphere=g.boundingSphere;flat.boundingBox=g.boundingBox
+    }
+    this.list=(pair?[g,flat]:[near,far]).map((geo,i)=>{
       const m=new T.InstancedMesh(geo,pair?pair.color:carta,1);m.name=this.host.name+(i?' far':'');m.layers.mask=this.host.layers.mask;m.renderOrder=this.host.renderOrder+.1*i
       m.frustumCulled=m.matrixAutoUpdate=m.matrixWorldAutoUpdate=false;m.count=0;this.root.add(m)
       if(pair){const p=m.pre=new T.InstancedMesh(geo,pair.pre,1);p.name=m.name+' depth';p.layers.mask=m.layers.mask;p.renderOrder=1.6+.01*i;p.frustumCulled=p.matrixAutoUpdate=p.matrixWorldAutoUpdate=p.visible=false;this.root.add(p)}
@@ -52,14 +62,16 @@ export class Filare{
   // cam: the camera of the main view. Its margins allow for 3 m and two degrees; after 2.6 m or one and a half the list is made anew. now: in any case.
   // (Half a millisecond on a free computer, 3 to 5 where the woods are dense and the processor is busy. After 2 m along the axes of the map it came in nearly
   // every picture of a fast drive.)
+  // The angle of view breathes with the speed, by a hundredth of a degree in every picture: compared to the last digit it had this list made anew 45 times a
+  // second, 3 to 5 ms each (Dec 22). Three tenths of a degree move the edge of the picture by a fifth of one, and the margin has room for half a degree more.
   gather(cam,now=false){
     if(!this.carta||!cam)return
     const e=cam.matrixWorld.elements,S=this.seen,u=this.carta.uniforms,x=e[12],z=e[14],l=Math.sqrt(e[8]*e[8]+e[10]*e[10])||1,fx=-e[8]/l,fz=-e[10]/l,steep=Math.abs(e[9])>.6
-    if(!now&&S.stamp===this.stamp&&S.fov===cam.fov&&S.aspect===cam.aspect&&(x-S.x)*(x-S.x)+(z-S.z)*(z-S.z)<6.8&&fx*S.a+fz*S.b>.99966)return
+    if(!now&&S.stamp===this.stamp&&Math.abs(S.fov-cam.fov)<.3&&S.aspect===cam.aspect&&(x-S.x)*(x-S.x)+(z-S.z)*(z-S.z)<6.8&&fx*S.a+fz*S.b>.99966)return
     S.x=x;S.z=z;S.a=fx;S.b=fz;S.stamp=this.stamp;S.fov=cam.fov;S.aspect=cam.aspect
     const half=Math.atan(Math.tan(cam.fov*Math.PI/360)*cam.aspect/Math.max(.35,Math.sqrt(1-e[9]*e[9])))+.035,c=Math.cos(half),s=Math.sin(half)
-    const range=u.woodRange.value,p=u.playerPos.value,last=range.w+3,from=range.y-3,odo=u.odometer.value,rear=u.woodRear.value+4,{at,ring}=this
-    let n=0,b=0;at.fill(0);this.stack??=[]
+    const range=u.woodRange.value,p=u.playerPos.value,last=range.w+3,odo=u.odometer.value,rear=u.woodRear.value+4,{at,ring}=this
+    let n=0,b=0,yo=0;at.fill(0);this.stack??=[]
     for(const {mesh} of this.blocks.values()){
       if(!mesh.total)continue
       this.stack[b]=mesh
@@ -70,21 +82,21 @@ export class Filare{
         const X=M[k+12],Z=M[k+14],dx=X-x,dz=Z-z,f=dx*fx+dz*fz
         if(!steep&&(f<-12||Math.abs(dx*fz-dz*fx)*c-f*s>14))continue
         const px=X-p.x,pz=Z-p.z,near=Math.sqrt(px*px+pz*pz),delta=M[k+15]-odo
-        if(near>last||delta>last||delta<-rear||near+M[k+3]<from&&M[k+11]<=.5)continue
+        if(near>last||delta>last||delta<-rear||M[k+11]<=.5&&near+3<(range.y-M[k+3])*anzitempo(M[k+10],M[k+11]))continue
         if(n>=this.who.length){const w=new Uint32Array(n*2),v=new Uint16Array(n*2);w.set(this.who);v.set(ring);this.who=w;this.ring=v;this.order=new Uint32Array(n*2);S.stamp=-1;return this.gather(cam)}
-        const t=Math.min(RINGS-1,Math.sqrt(dx*dx+dz*dz)/STEP|0);this.who[n]=b<<20|i;ring[n++]=t;at[t+1]++
+        const t=Math.min(RINGS-1,Math.sqrt(dx*dx+dz*dz)/STEP|0);this.who[n]=b<<20|i;ring[n++]=t;at[t+1]++;if(t>=SMALL/STEP&&giovane(M,k))yo++
       }
       b++
     }
     for(let t=0;t<RINGS;t++)at[t+1]+=at[t]
     const edge=at[SMALL/STEP],[A,B]=this.list,order=this.order,R=this.riparo,snow=(u.snowCover?.value??0)>.2,far=range.w*.8;let na=0,nb=0
-    if(edge*16>A.instanceMatrix.array.length)this.room(A,Math.ceil(edge*1.4))
+    if((edge+yo)*16>A.instanceMatrix.array.length)this.room(A,Math.ceil((edge+yo)*1.4))
     if((n-edge)*16>B.instanceMatrix.array.length)this.room(B,Math.ceil((n-edge)*1.4))
     const am=A.instanceMatrix.array,ac=A.instanceColor.array,bm=B.instanceMatrix.array,bc=B.instanceColor.array
     for(let q=0;q<n;q++)order[at[ring[q]]++]=q
     R.aim(cam)
     for(let o=0;o<n;o++){
-      const w=this.who[order[o]],mesh=this.stack[w>>>20],i=w&1048575,M=mesh.instanceMatrix.array,C=mesh.instanceColor.array,close=o<edge,m=close?am:bm,k=close?ac:bc
+      const w=this.who[order[o]],mesh=this.stack[w>>>20],i=w&1048575,M=mesh.instanceMatrix.array,C=mesh.instanceColor.array,close=o<edge||giovane(M,i*16),m=close?am:bm,k=close?ac:bc
       let v=i*16;const X=M[v+12],Z=M[v+14]
       if(R.hides(X,M[v+13]-.84*M[v+10],Z,M[v+5]*1.04,M[v]))continue // (behind four crowns: riparo.js)
       // It covers others itself if it is there entirely and has its leaves.

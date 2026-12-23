@@ -9,6 +9,7 @@
 // Nothing here allocates while nothing happens.
 import {PAVE,SPAN,clamp,curve,smooth} from './route.js'
 import {corners} from './notes.js'
+import {presa} from './gomme.js'
 
 const {abs,atan2,max,min,round,PI}=Math
 const HOLD=4.2 // s without anything new until the combo is safe
@@ -141,7 +142,10 @@ export class Brio{
   slide(){
     const points=this.run,angle=round(this.peakAngle)
     this.run=0;this.peakAngle=this.calm=0
-    if(points>=30)this.style('drift','Drift '+angle+'°',points,points>320,{angle})
+    // Came to rest across the road, or is just leaving it that way: the quarter turn with the hand brake (telaio.js).
+    const T=this.s.telaio,turn=!!T&&abs(T.across)>.5&&abs(this.s.yaw)>.9
+    if(turn)this.style('drift','Handbrake turn',points+80,true,{angle:round(abs(this.s.yaw)*180/PI),turn})
+    else if(points>=30)this.style('drift','Drift '+angle+'°',points,points>320,{angle})
   }
   // Once per tick, before the car moves.
   tick(input,dt){
@@ -210,6 +214,7 @@ export class Brio{
     if(beside)this.duel+=dt
     else this.duel=min(0,this.duel+dt)
     if(this.duel>1.5){this.duel=-3.2;this.style('duel','Wheel to wheel',55)}
+    hole*=s.race?.regia?.tow||1 // (the last part of a race that he has earned: duello.js)
     s.draft+=(hole-s.draft)*(1-Math.exp(-dt*(hole>s.draft?1.5:2.4)))
     if(s.draft<.002)s.draft=0
     this.draft=s.draft
@@ -266,7 +271,7 @@ export class Brio{
     // .. and down again: once per crest, heard and felt.
     if(this.flying&&(s.normalG>1.09||this.light<2)){this.flying=false;if(s.normalG>1.05)s.event('atterra',{g:s.normalG-1})}
     const k=curve(s.d)
-    const limit=s.car.grip*(1.27-.22*s.wetness)*9.81*(1-.4*(s.snow||0))
+    const limit=s.fisica?.87*presa(s):s.car.grip*(1.27-.22*s.wetness)*9.81*(1-.4*(s.snow||0))
     if(this.bend){
       const c=this.bend
       this.use=max(this.use,u*u*abs(k)/limit)

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {airPass,applyAir} from './air.js'
+import {veliUniforms} from './velo.js'
 import {reconstruct} from './reconstruct.js'
 import {clamp,mix,real,smooth} from './route.js'
 import {filmGLSL,filmSet} from './pellicola.js'
@@ -9,6 +10,9 @@ import {sciaGLSL,exposureTime} from './scia.js'
 import {lite,machine} from './leggero.js'
 import {cortoGLSL,cortoFrame,cortoUniforms} from './corto.js'
 import {Lastra,lookUp} from './lastra.js'
+// The full game: light that goes from one thing to the next, and what a lens does with strong light.
+import {Luce} from './luce.js'
+import {Bagliore} from './bagliore.js'
 import {p3,largoGLSL} from './largo.js'
 // Pioggia: lens/windscreen drops and rain sheets in the film pass.
 import {lensGLSL,lensUniforms,veloGLSL} from './pioggia.js'
@@ -57,10 +61,12 @@ ${film?/*glsl*/`    seen0=0.;
 `:''}  }
 `
 const vert=corners(false)
+// (nessuno() on a Mac: one isnan() switches fast math off for a whole program there. So the bits alone, and endless counts as broken too. The sign of px is
+// always 0; the compiler cannot know that and reason the test away, as light.js does it. Only for what was read from a picture: the light meter tests sums of its own.)
 const common=/*glsl*/`
   varying vec2 uv0;
   uniform sampler2D mainColor,zBuffer,accumulated,bright,veil;
-  uniform mat4 worldFlow,bodyFlow,skyFlow;
+  uniform mat4 worldFlow,bodyFlow,skyFlow,wheelFlow;
   uniform vec2 px,smallPixel,displayPixel,sceneScale;
   uniform vec4 jitter;
   uniform float dusk,elapsed,carry,shutter,aspect,woods,inside,sampleMix,airQuality,wetAir;
@@ -106,7 +112,7 @@ const common=/*glsl*/`
   // history, where the neighbourhood clamp would grow it into a black block.
   // isnan() may be compiled away on D3D11, max/min hand a NaN on where fast math is
   // on (a Mac, in programs without isnan()): the bits of the number are the portable guard.
-  bool nessuno(float x){return isnan(x)${lite||machine.metal?'||(floatBitsToUint(x)&0x7fffffffu)>0x7f800000u':''};}
+  bool nessuno(float x){return ${machine.metal?'((floatBitsToUint(x)|uint(floatBitsToInt(px.x)>>31))&0x7fffffffu)>=0x7f800000u':`isnan(x)${lite?'||(floatBitsToUint(x)&0x7fffffffu)>0x7f800000u':''}`};}
   vec3 finite(vec3 c){c=vec3(nessuno(c.r)?0.:c.r,nessuno(c.g)?0.:c.g,nessuno(c.b)?0.:c.b);return min(max(c,vec3(0.)),vec3(6.e4));}
   vec3 radiance(vec3 c){return clamp(finite(c),0.,12.);}
   float sat(float a){return clamp(a,0.,1.);}
@@ -222,7 +228,7 @@ const isolate=/*glsl*/`
 const scatter=/*glsl*/`
 ${brief?'  uniform vec4 corto[5];\n'+veloGLSL:''}  // Lamps of lumi.js in view space (xyz, size) and their colour (rgb).
   uniform int haloCount;
-  uniform vec4 haloAt[12],haloTone[12];
+${brief?'':'  uniform vec3 kino;\n'}  uniform vec4 haloAt[12],haloTone[12];
   uniform vec2 viewExtent,viewShift;
   uniform float haloAir;
   // Light a lamp scatters into this pixel's ray up to the first surface:
@@ -255,7 +261,10 @@ ${brief?'  uniform vec4 corto[5];\n'+veloGLSL:''}  // Lamps of lumi.js in view s
     vec2 ray=lightUV.xy-uv;
     float distance2=dot(ray*vec2(aspect,1.),ray*vec2(aspect,1.));
     if(lightUV.z>.3&&distance2<1.6){
-      float t0=noise(gl_FragCoord.xy)-.5;
+      // Four neighbours start a quarter of a step apart and share their mean below: four times the steps for nothing. (Each with a start of its own, the grain
+      // of the rays stood on the rear window against the low sun as a pattern of dots, for this picture has a quarter of the screen's points and is read once.)
+      ivec2 four=ivec2(gl_FragCoord.xy);
+      float t0=(float((four.x&1)+2*(four.y&1))+noise(vec2(four>>1)+.5))*.25-.5;
       int steps=airQuality<.746?10:airQuality<.87?14:18;
       float stride=18./float(steps);
       vec2 stepRay=ray/float(steps);
@@ -275,7 +284,8 @@ ${brief?'  uniform vec4 corto[5];\n'+veloGLSL:''}  // Lamps of lumi.js in view s
       // lift them in forest, saturating so open clearings do not wash out.
       acc*=(1.+1.3*woods)/(1.+1.3*woods*clamp(acc*2.5,0.,1.));
     }
-    if(haloCount>0)c+=halos(uv)*exposureGain()*10.75;
+    acc-=dFdx(acc)*(float(int(gl_FragCoord.x)&1)-.5);acc-=dFdy(acc)*(float(int(gl_FragCoord.y)&1)-.5);
+${brief?'':'    if(kino.y>0.)c*=smoothstep(.45,.75,(c.r-c.g)/max(c.r,1e-4));\n'}    if(haloCount>0)c+=halos(uv)*exposureGain()*10.75;
 ${brief?/*glsl*/`    // The light game adds up here, once for some thirty pixels of the screen, what its last pass (corto.js) lays over the picture: bloom, the glow
     // round what is bright, red lamps, and the warm rim the film draws round a glint.
     vec3 glow=texture2D(bright,uv).rgb/gain0;c/=gain0;
@@ -287,8 +297,10 @@ ${brief?/*glsl*/`    // The light game adds up here, once for some thirty pixels
 `
 // A centre-weighted log-average over a 16x9 grid of the resolved frame,
 // blended with the previous value: a slow, eye-like adaptation.
+// (what this pass adds up itself is no number read from a picture: there isnan() stays, on a Mac too. It draws one point.)
+const rotto=machine.metal?'rotto':'nessuno'
 const metering=/*glsl*/`
-  uniform float weatherRain,vistaRate; // (the other passes declare it in their own head)
+${machine.metal?'  bool rotto(float x){return isnan(x)||(floatBitsToUint(x)&0x7fffffffu)>=0x7f800000u;}\n':''}  uniform float weatherRain,vistaRate,cabina; // (the other passes declare it in their own head)
   // Does one see the sun's bit of sky there? Bright land beyond a kilometre counts as
   // open for the shafts, but the low sun must not burn through a snowy mountain.
   // Nineteen places over three degrees: behind a crown the glare breathes with the gaps between the twigs. (Five within the disc, asked anew
@@ -315,7 +327,9 @@ const metering=/*glsl*/`
       // thirds and nearly ignore open sky (history alpha ~0 at the far plane).
       vec4 a=textureLod(accumulated,uv,0.);
       k*=mix(.3,1.,1.-smoothstep(.58,.86,uv.y))*mix(.12,1.,smoothstep(.004,.03,a.a));
-      s+=log(max(lum(a.rgb),.004))*k;w+=k;
+      // (What is nearer than two metres is the cabin, black for the most part: it counts as if it were gray, so that nobody opens the shutter for it.
+      // cabina: how much brighter; 9 for hide and plastic, less for a cab of painted sheet, cockpit.js.)
+      s+=log(max(lum(a.rgb)*(1.+cabina*smoothstep(.55,.68,a.a)),.004))*k;w+=k;
       // How much of the ground from 9 to 70 m ahead lies in the sun (grass, leaves and
       // asphalt have .05 there and more, in the shade a third of it).
       if(uv.y<.62&&a.a>.095&&a.a<.27){ground++;sunny+=smoothstep(.035,.055,lum(a.rgb));}
@@ -323,11 +337,11 @@ const metering=/*glsl*/`
     // (g: how far the upper stop may open. Slower than the gain, 5 s: at 70 mph the
     // shadows of single trees must not make the picture breathe.)
     vec2 now=vec2(s/w,ground>3.?(1.-smoothstep(.1,.42,sunny/ground))*(1.-.6*weatherRain):0.),last=texture2D(meterHistory,vec2(.5)).rg;
-    if(nessuno(now.r+now.g))now=vec2(autoKey,0.); // (a broken exposure would never come right again)
+    if(${rotto}(now.r+now.g))now=vec2(autoKey,0.); // (a broken exposure would never come right again)
     float open=vista(),was=texture2D(meterHistory,vec2(.5)).b;
-    if(nessuno(open))open=0.;
-    if(meterRate<1.&&!nessuno(was))open=mix(was,open,vistaRate);
-    gl_FragColor=vec4(meterRate>=1.||last.r==0.||nessuno(last.r+last.g)?now:mix(last,now,vec2(meterRate,1.-pow(1.-meterRate,.54))),open,1.);
+    if(${rotto}(open))open=0.;
+    if(meterRate<1.&&!${rotto}(was))open=mix(was,open,vistaRate);
+    gl_FragColor=vec4(meterRate>=1.||last.r==0.||${rotto}(last.r+last.g)?now:mix(last,now,vec2(meterRate,1.-pow(1.-meterRate,.54))),open,1.);
   }
 `
 const final=largoGLSL+/*glsl*/`
@@ -339,7 +353,7 @@ const final=largoGLSL+/*glsl*/`
   // asphalt streak past the car. Dynamic objects keep their own silhouettes.
 `+sciaGLSL+(real?filmGLSL:'')+/*glsl*/`
   varying float seen0; // how much of the sun's disc is seen
-  vec3 develop(vec2 uv){
+${brief?'':'  uniform sampler2D lente;uniform vec2 lentePixel;uniform vec3 kino;\n'}  vec3 develop(vec2 uv){
     uv=lensBend(uv); // pioggia: refraction through drops on the lens
     vec4 sm=texture2D(accumulated,uv);
     vec3 c=sm.rgb;
@@ -376,11 +390,11 @@ const final=largoGLSL+/*glsl*/`
     dbgScene=c;
     // Real roads: in the shade all light comes from the sky, so corners, feet
     // of walls and the ground under cars go darker there than in the sun.
-    c*=1.-medium.x*${real?'mix(.94,.7,smoothstep(.07,.24,lum(c)*gainNow))':'(.68+.08*woods)'};
+    c*=1.-medium.x*${real?'mix(.94,.7,smoothstep(.07,.24,lum(c)*gainNow))'+(brief?'':'*(1.-.7*kino.x)'):'(.68+.08*woods)'};
     // Bounce light from sunlit autumn surfaces nearby: warm, dimmer in rain.
     // Not on the player's car: its paint mirrors those surfaces already, and
     // the extra tint turned silver and white into cream.
-    c*=1.+medium.z*mix(vec3(.62,.4,.2),vec3(.3,.3,.3),weatherRain)*(1.-inside)*(1.-.4*dusk)*step(.39,mask);
+    c*=1.+medium.z*mix(vec3(.62,.4,.2),vec3(.3,.3,.3),weatherRain)*(1.-inside)*(1.-.4*dusk)*step(.39,mask)${brief?'':'*(1.-kino.x)'};
     // Wet air after rain holds a visible mist; overcast rain or snow has
     // no direct sun and therefore no shafts at all.
     float fog=(.165+.29*woods)*(1.-inside)*(.72+.28*dusk)*(1.-smoothstep(.3,.62,weatherRain))*(1.+.75*wetAir*(1.-weatherRain)+.6*dawn);
@@ -424,8 +438,12 @@ const final=largoGLSL+/*glsl*/`
     // Real roads by day: streaks only close to the sun, and little veiling glare
     // from the clouds, both lay on the whole picture.
     c+=veilTint*beams*${real?'1.36*mix(.6,1.,dusk)*(.3*dusk':'(.3'}+exp(-d*3.35)*1.11);
-    c+=vec3(1.,.968,.932)*(${real?'mix(.035,.093,max(dusk,weatherRain))':'.093'}*aura.rgb+.052*glow)*(1.-.581*backlight);
-    c+=vec3(1.,.046,.009)*(.482*lightRed+.347*hot);
+    c+=vec3(1.,.968,.932)*(${real?'mix(.035,.093,max(dusk,weatherRain))':'.093'}*aura.rgb+.052*glow${brief?'':'*(1.-step(1e-4,kino.y))'})*(1.-.581*backlight);
+${brief?'':`    if(kino.y>0.){
+      vec2 q=lentePixel*.7;
+      c=mix(c,(textureLod(lente,uv+q,0.).rgb+textureLod(lente,uv-q,0.).rgb+textureLod(lente,uv+vec2(-q.x,q.y),0.).rgb+textureLod(lente,uv+vec2(q.x,-q.y),0.).rgb)*.25,kino.y);
+    }
+`}    c+=vec3(1.,.046,.009)*(.482*lightRed+.347*hot);
     // Film halation: a faint warm-red bloom spreads from bright speculars
     // (glints on chrome, wet asphalt, the sun) through the emulsion.
     c+=vec3(.95,.38,.16)*.05*min(max(glow-.04,vec3(0.)),vec3(1.2))*(1.-.5*backlight);
@@ -565,7 +583,7 @@ export class Optics{
     this.cycle=0
     const unit=value=>({value})
     this.u={memory:unit(this.previous.textures[1]),resolving:unit(new T.Vector4(3.6,8,20,1.25)),carCount:unit(0),carAt:unit(Array.from({length:6},()=>new T.Vector4())),carFlow:unit(Array.from({length:6},()=>new M())),mainColor:unit(target.texture),zBuffer:unit(target.depthTexture),accumulated:unit(this.previous.texture),
-      px:unit(new V2()),sceneScale:unit(new V2(1,1)),displayPixel:unit(new V2()),jitter:unit(new T.Vector4(0,0,0,0)),smallPixel:unit(new V2()),worldFlow:unit(new M()),bodyFlow:unit(new M()),skyFlow:unit(new M()),
+      px:unit(new V2()),sceneScale:unit(new V2(1,1)),displayPixel:unit(new V2()),jitter:unit(new T.Vector4(0,0,0,0)),smallPixel:unit(new V2()),worldFlow:unit(new M()),bodyFlow:unit(new M()),wheelFlow:unit(new M()),skyFlow:unit(new M()),
       localAir:unit(this.localAir.texture),previousAir:unit(this.previousAir.texture),airPixel:unit(new V2()),
       clipNear:unit(.2),clipFar:unit(6600),viewExtent:unit(new V2()),lightView:unit(new V3()),viewToLight:unit(new M()),
       shadeDepth:u.shadeDepth,shadeLast:u.shadeLast,shadeHistory:u.shadeHistory,shadeRoll:u.shadeRoll??unit(new V2()),viewToPreviousLight:unit(new M()),
@@ -575,8 +593,9 @@ export class Optics{
       haloCount:unit(0),haloAt:unit(Array.from({length:12},()=>new T.Vector4())),haloTone:unit(Array.from({length:12},()=>new T.Vector4())),haloAir:unit(0),
       exposure:unit(real?.585:.45),whiteBalance:unit(new V3(1,1,1)),filmContrast:unit(1.22),saturation:unit(real?filmSet.saturation:1.3),
       knee:unit(.70),vignette:unit(.30),filmGrain:unit(0),
-      meter:unit(null),meterHistory:unit(null),meterRate:unit(1),vistaRate:unit(1),autoKey:unit(-1.31),keyShift:unit(0),snowCover:u.snowCover??unit(0),autoStrength:unit(.75),autoLow:unit(.8),autoHigh:unit(real?4.4:3)}
-    Object.assign(this.u,lensUniforms) // pioggia
+      lente:unit(null),lentePixel:unit(new V2()),kino:unit(new V3()),
+      cabina:u.cabina??=unit(9),meter:unit(null),meterHistory:unit(null),meterRate:unit(1),vistaRate:unit(1),autoKey:unit(-1.31),keyShift:unit(0),snowCover:u.snowCover??unit(0),autoStrength:unit(.75),autoLow:unit(.8),autoHigh:unit(real?4.4:3)}
+    Object.assign(this.u,lensUniforms,veliUniforms) // pioggia; the smoke of a crash
     if(real)Object.assign(this.u,raggiUniforms(u))
     // Partial adaptation (strength .75, as the eye): snowfields stay
     // brighter and deep forest darker than the metered mean, instead of
@@ -613,6 +632,7 @@ export class Optics{
       vertexShader:vert,fragmentShader:scenic(common+metering)}))
     this.meterPass.frustumCulled=false
     this.meterTime=undefined
+    this.tools=real&&!brief?{common,vert,scenic,geometry,raw:target.texture}:null;this.sceneLight=u
   }
   resize(w,h,quality=1,outW=w,outH=h,W=w,H=h){
     // Effect buffers follow the allocated (largest) size, not the live
@@ -644,7 +664,18 @@ export class Optics{
     for(const a of [this.previous,this.current])a.setSize(outW,outH)
     for(const a of [this.light,this.scatter])a.setSize(sw,sh)
     if(moved)this.valid=false
+    if(this.tools){
+      // The light goes round the things in a picture of 1920 points at the most.
+      const on=this.lume=this.kino&&quality>=.96,lw=Math.min(1920,Math.ceil(W/2))
+      if(on){this.luce??=new Luce(this,this.sceneLight,this.tools);this.luce.resize(lw,Math.ceil(lw*H/W))}
+      this.luce?.set(on?1:0)
+      if(this.kino){this.bagliore??=new Bagliore(this,this.tools);this.bagliore.resize(outW,outH);this.u.lentePixel.value.set(4/outW,4/outH)}
+    }
   }
+  // (what warmup.js links before the start with all the others)
+  extra(){const l=this.luce,b=this.bagliore;return [l?.gather,l?.source,l?.calm,b?.first,b?.down,b?.up].filter(Boolean)}
+  // Both together: ?kino=0 or game.optics.kino=false and a new size leave them out.
+  kino=!/[?&]kino=0\b/.test(globalThis.location?.search??'')
   // Nearest lamps (lumi.js) for the halos: world to view, once a frame.
   lampHalos(cam){
     const u=this.u,h=this.lumi?.halos,level=this.lumi?.u.lumiRect.value.w??0,n=level>.004?h.count.value:0
@@ -685,6 +716,13 @@ export class Optics{
     this.time=time
     u.aspect.value=cam.aspect
     this.lampHalos(cam)
+    if(this.tools){
+      // (y: the share of the light the lens spreads. In rain and haze less: there the air does it, and the black of a wet rock went grey.
+      // x: how much luce.js takes over from the contact shade of air.js. A closed sky lights from everywhere: a third less of the one, more of the other.)
+      const wet=Math.max(u.weatherRain.value,u.snowCover.value),air=Math.max(u.weatherRain.value,.6*u.wetAir.value,u.dawn.value)
+      u.kino.value.set(this.lume?1-.55*wet:0,this.bagliore&&this.kino?.05+.02*u.dusk.value-.025*air:0,0)
+      this.luce?.set(this.lume?1-.34*wet:0)
+    }
     // Colour of the light the air scatters: the sun's own on a real road.
     const k=real&&this.key?.value,a=u.dusk.value
     if(k)u.sunHue.value.copy(k).divideScalar(Math.max(k.x,1e-3))
@@ -708,6 +746,7 @@ export class Optics{
     u.sampleMix.value=sample/(sample+1)
     u.framePhase.value=continuous?this.cycle%32:sample
     u.canopySample.value.fromArray(coverage[sample%coverage.length])
+    if(still&&sample>7)u.canopySample.value.x+=(sample>>3)*.618034%1/8 // (from the ninth on between the dots of the first eight, lens.js)
     const jitter=u.jitter.value
     jitter.set(0,0,jitter.x,jitter.y)
     if(!still||sample>0){
@@ -744,8 +783,12 @@ export class Optics{
     // little beside it, and letters and slats never came to rest.)
     const own=(car.shell??car).matrixWorld
     u.bodyFlow.value.copy(own).invert().multiply(inv).premultiply(this.oldBody).premultiply(this.oldVP)
+    // (The steering wheel turns in the cabin: its own way, cockpit.js ruota, alpha .06. With the way of the shell its spokes stood twice, half transparent.)
+    const giro=this.posto?.root.visible?this.posto.ruota:null
+    if(giro)u.wheelFlow.value.copy(giro).multiply(inv).premultiply(this.oldVP);else u.wheelFlow.value.copy(u.bodyFlow.value)
     this.follow(cam,inv)
-    if(brief)cortoFrame(u)
+    // (how fast the camera goes, metres a second, evened out over some ten pictures: corto.js)
+    if(brief){const e=cam.matrixWorld.elements,o=this.stood??=new V3(e[12],e[13],e[14]),v=continuous?Math.hypot(e[12]-o.x,e[13]-o.y,e[14]-o.z)/dt:0;o.set(e[12],e[13],e[14]);this.pace=continuous?mix(this.pace||0,Math.min(v,99),.1):0;cortoFrame(u,this.pace)}
     this.oldVP.copy(vp);this.oldBody.copy(own)
     this.valid=!still
   }
@@ -821,7 +864,8 @@ export class Optics{
     r.setRenderTarget(this.light);r.render(isolate,this.camera)
     this.u.mainColor.value=main;this.u.sceneScale.value.copy(live)
     r.setRenderTarget(this.scatter);r.render(scatter,this.camera)
-    this.u.accumulated.value=this.current.texture
+    if(this.u.kino.value.y>0)this.u.lente.value=this.bagliore.draw(r,this.current.texture,this.current.width,this.current.height)
+    this.u.accumulated.value=this.current.texture;this.u.memory.value=this.current.textures[1]??null // (the last pass may ask how far a point has settled)
     if(!hold)this.show(r)
     const tmp=this.previousAir
     this.previousAir=this.localAir;this.localAir=tmp

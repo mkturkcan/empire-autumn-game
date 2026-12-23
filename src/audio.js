@@ -5,6 +5,8 @@ import {readSurface,SonicState} from './sonic-state.js'
 import {impactRate} from './incident.js'
 import {real} from './route.js'
 import {colpo} from './colpo.js'
+import {scriviTutte} from './sonic-crash.js'
+import {Trombe} from './trombe.js'
 
 export const tracks=['Afterglow','Highline']
 const trackUrl=i=>asset('./sound/'+tracks[i]+'.mp3')
@@ -176,6 +178,8 @@ export class AudioDirector{
   open(){
     const Context=window.AudioContext||window.webkitAudioContext
     if(Context&&!this.ac)try{this.early??=new Context({latencyHint:'interactive'})}catch{}
+    // (and the tables of the engines and of a crash, 16 and 60 ms: they came with the first picture of the drive and in its first seconds)
+    if(this.early&&!this.bank){this.bank=engineBank(this.early.sampleRate);scriviTutte(this.early.sampleRate)}
   }
   start(){
     if(this.ac){
@@ -230,10 +234,11 @@ export class AudioDirector{
     glass.connect(this.world)
     this.room=new Reflections(ac,this.world,this.fx)
     this.cues=new AcousticCues(ac,glass,this.menu)
+    this.trombe=new Trombe(ac,glass)
   }
   async installMotor(){
     const ac=this.ac
-    this.bank=engineBank(ac.sampleRate)
+    this.bank??=engineBank(ac.sampleRate)
     let url
     if(ac.audioWorklet&&window.AudioWorkletNode){
       try{
@@ -296,12 +301,12 @@ export class AudioDirector{
     this.simple?.run(active)
   }
   perspective(camera){
-    const inside=camera===4
+    const inside=camera===4?this.sonic.open?2:1:0 // (2: no roof over it, sonic-state.js)
     if(this.inside===inside)return
     this.inside=inside
     const t=this.ac.currentTime
-    move(this.body.gain,inside?2.36:0,t,.064)
-    move(this.glass.gain,inside?-8.1:0,t,.064)
+    move(this.body.gain,[0,2.36,.6][inside],t,.064)
+    move(this.glass.gain,[0,-8.1,-1.7][inside],t,.064)
   }
   apply(){
     if(!this.ac)return
@@ -420,6 +425,7 @@ export class AudioDirector{
     const peal=s.thunder
     if(peal&&peal.serial!==this.lastPeal){this.lastPeal=peal.serial;if(peal.power){const m={thunder:[peal.power,peal.far,peal.pan]};this.motor?.port.postMessage(m);this.simple?.set(m)}}
     this.room.update(state,this.ac.currentTime)
+    if(!s.film)this.trombe?.update(s)
     this.cues.positionBell(s)
     if(this.cues.flock)this.cues.locate(this.cues.flock,s)
     state.sites.rollers(before,s.time,this.cues)

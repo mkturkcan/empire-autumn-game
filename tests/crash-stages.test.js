@@ -17,8 +17,10 @@ import {connectDamageWorker} from '../src/damage-channel.js'
 import {DamageJobs,PanelDamage,contactFrame,impactPrograms} from '../src/damage.js'
 import {DentSolver} from '../src/damage-core.js'
 import {vehicleData,Motor} from '../src/motor.js'
+import {indexOf} from '../src/fleet.js'
 import {LightRig,common} from '../src/light.js'
 import {bank,grade,heading,roadPoint} from '../src/route.js'
+import {sameArray,sameThing} from './uguale.mjs'
 
 // Use the actual indexed STR1 shells and the CPU-side transforms only.
 async function bodies(){
@@ -28,7 +30,7 @@ async function bodies(){
     for(let i=0;i<6;i++){
       if(i<3)models.push(await vehicleData(i))
       // Original local bodies sit after the six player cars in the catalog.
-      models.push(await vehicleData(i<3?i:i+3,true))
+      models.push(await vehicleData(i<3?i:indexOf(String(i)),true))
     }
     return models
   }finally{globalThis.fetch=fetch}
@@ -198,10 +200,10 @@ test('Independent trim failures survive worker fallback and pooled replacement, 
   const indices=geometry.index.array.slice()
   p.detach()
   assert.equal(car.panelDamage,null)
-  assert.equal(car.shell.geometry,car.data.body)
+  sameThing(car.shell.geometry,car.data.body)
   assert.ok(p.attach(next))
   assert.equal(next.panelDamage,p)
-  assert.equal(next.shell.geometry,geometry)
+  sameThing(next.shell.geometry,geometry)
   assert.equal(p.material.uniforms.windowScars.value,p.glass.scars)
   jobs.fallback()
   assert.ok(p.events===1&&p.trim.detached===2&&same(indices,geometry.index.array))
@@ -507,15 +509,15 @@ test('Race rivals keep damage through player repair and clear at their own mecha
   assert.notEqual(geometry,rival.data.body)
   fx.reset(s)
   assert.ok(!fx.player.damaged&&fx.traffic.get(t).panels.damaged)
-  assert.equal(player.shell.geometry,fx.player.geometry)
+  assert.ok(player.shell.geometry===fx.player.pristine) // (the sheet it came with, until the next blow; no assert.equal here: printing two whole bodies took 19 GB)
   tick(.015,lookup)
-  assert.equal(rival.shell.geometry,geometry)
+  sameThing(rival.shell.geometry,geometry)
   tick(.015,()=>null)
   assert.equal(fx.parked.size,1)
-  assert.equal(rival.shell.geometry,rival.data.body)
+  sameThing(rival.shell.geometry,rival.data.body)
   t.repairs++;t.engineDamage=0
   tick(.015,lookup)
-  assert.equal(rival.shell.geometry,rival.data.body)
+  sameThing(rival.shell.geometry,rival.data.body)
   assert.ok(!fx.traffic.size&&!fx.parked.size&&!fx.traces.sources.size)
   rival.material.dispose()
   end()
@@ -697,9 +699,9 @@ test('Prepared model transfers are shared, but dents, incident epochs and regist
   assert.ok(toWorker.every(packet=>!packet.source))
   flush()
   assert.equal(first.events,1)
-  assert.deepEqual(first.geometry.attributes.position.array,surviving)
-  assert.deepEqual(second.geometry.attributes.position.array,surviving)
-  assert.deepEqual(model.body.attributes.position.array,original)
+  sameArray(first.geometry.attributes.position.array,surviving)
+  sameArray(second.geometry.attributes.position.array,surviving)
+  sameArray(model.body.attributes.position.array,original)
   assert.ok(!first.lenses.open&&same(first.geometry.index.array,second.geometry.index.array))
   assert.ok(same(model.body.index.array,pristineIndex))
   for(const panel of panels)panel.dispose()

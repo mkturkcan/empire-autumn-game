@@ -1,3 +1,10 @@
+import {lite as street} from './leggero.js'
+// The light game has one paint for the whole street (motor.js), so its text must not know one car: there the places of the wing's corners are numbers that
+// the car brings along. Written into the text they gave the player's Corsa a program of its own, one of the longest of all, and on a Mac it was finished
+// in the first picture after a featured drive had put him into his own car.
+const NAMES={first:'wingA.x',end:'wingA.y',right:{arm:'wingA.z'},left:{arm:'wingA.w',end:'wingB.x',base:'wingB.y',hinge:'wingB.z',studs:'wingB.w',lower:'wingC.x',upper:'wingC.y'}}
+const places=({first=0,end=0,right:R={},left:L={}}={})=>({wingA:{value:[first,end,R.arm??0,L.arm??0]},wingB:{value:[L.end??0,L.base??0,L.hinge??0,L.studs??0]},wingC:{value:[L.lower??0,L.upper??0]}})
+
 // The Corsa's liftWing() in art/coachwork.py is packed in assembly order.
 // Identify its vertex spans once, before damage can deform the body. The
 // blade, stays, seals and pinned hinges are all part of one indexed draw.
@@ -41,12 +48,12 @@ function rigShader(source,{first,left:L,right:R,end}){
   const split=face.index+face[0].length
   const tail=source.slice(split).replace(/\bposition\b/g,'aeroPoint').replace(/\bnormal\b/g,'aeroNormal')
   return /*glsl*/`
-uniform vec4 wingPose, wingPins;
+uniform vec4 wingPose, wingPins;${street?'\nuniform ivec4 wingA,wingB;uniform ivec2 wingC;':''}
 void liftWing(inout vec3 p,inout vec3 n){
   if(wingPose.y==0.)return;
   int i=gl_VertexID;
   if(i<${first}||i>=${end})return;
-  if(i>=${R.arm})i-=${R.arm-L.arm};
+  if(i>=${R.arm})i-=${street?`(${R.arm}-${L.arm})`:R.arm-L.arm};
   if(i>=${L.arm}&&i<${L.end}){
     // Both arms telescope above the shoe. No vertices in the free span
     // straddle this cut, including when a small dent reaches the mounts.
@@ -107,13 +114,14 @@ export function attachAero(car,sharedLayout){
   // bind a permanent identity pose. The uniform guard skips even the
   // vertex ID check, so the Corsa ranges never address another body.
   const layout=rig||(!car.data.lite&&sharedLayout&&locateWing(sharedLayout))
-  if(!layout)return
-  const source=rigShader(car.material.vertexShader,layout)
+  if(!layout&&!street)return
+  const source=rigShader(car.material.vertexShader,street?NAMES:layout)
   if(!source)return
   car.material.vertexShader=source
   const pose=new Float32Array([1,0,0,0]),pins=new Float32Array(4)
   car.material.uniforms.wingPose={value:pose}
   car.material.uniforms.wingPins={value:pins}
+  if(street)Object.assign(car.material.uniforms,places(rig||undefined))
   if(!rig)return
   const rest=car.data.body.attributes.position.array
   let previous,revision,travel=1,last,stroke=0,attack=0

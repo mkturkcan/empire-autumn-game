@@ -60,6 +60,40 @@ async function press(p,{planes,goal=37,lo=.6,hi=.94,q}){
   }
   return best
 }
+// The size that the strong Mac shows. Its pages take the big file and make it smaller (sviluppo-bagni.js: canvas, 'high'); this file is to give them the same
+// picture. R, the original brought to that size by the same filter, is the measure: no number of the file may be further from R than what the page has made of
+// the big file so far (or than 1.4 of 255), nor may its finest detail (each point against its four neighbours) be less like that of R. The lowest quality
+// that holds both.
+// Colour: WebP halves the resolution of the hues, and the page so far had them whole, from a picture twice as large. So it is brightness and two hues as three
+// grey pictures, the hues with half their contrast (they may be twice as rough); or one coloured picture where that is good enough, and smaller.
+const smaller=(b,x,W,H,w,h)=>{const g=context(w,h);g.imageSmoothingQuality='high';if(W===w)g.drawImage(b,-x,0);else g.drawImage(b,x,0,W,H,0,0,w,h);return g.getImageData(0,0,w,h).data}
+const hues=(d,n)=>{const Y=new Float32Array(n),B=new Float32Array(n),R=new Float32Array(n);for(let i=0,k=0;k<n;i+=4,k++){const r=d[i],g=d[i+1],b=d[i+2];Y[k]=.299*r+.587*g+.114*b;B[k]=128-.168736*r-.331264*g+.5*b;R[k]=128+.5*r-.418688*g-.081312*b}return [Y,B,R]}
+const single=(d,n)=>{const P=new Float32Array(n);for(let k=0;k<n;k++)P[k]=d[4*k];return P}
+const edge=(a,w,h)=>{const o=new Float32Array((w-2)*(h-2));let k=0;for(let y=1;y<h-1;y++)for(let x=1,i=y*w+1;x<w-1;x++,i++)o[k++]=a[i]-.25*(a[i-1]+a[i+1]+a[i-w]+a[i+w]);return o}
+const alike=(a,b)=>{let ab=0,aa=0,bb=0;for(let i=0;i<a.length;i++){ab+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i]}return ab/Math.sqrt(aa*bb+1e-9)}
+const away=(a,b)=>{let s=0;for(let i=0;i<a.length;i++){const e=a[i]-b[i];s+=e*e}return db(s,a.length)}
+const greys=(planes,w,h)=>{const g=context(w*planes.length,h);planes.forEach((P,k)=>{const m=new ImageData(w,h);for(let i=0;i<P.length;i++){m.data[4*i]=m.data[4*i+1]=m.data[4*i+2]=P[i];m.data[4*i+3]=255}g.putImageData(m,k*w,0)});return g}
+async function middle(p,{planes,size:w,today,of:row=planes?.length??1}){ // (row: how many pictures lie in the big file; one alone is the last of them)
+  const lo=.55,hi=.985
+  const h=Math.round(p.h*w/p.w),n=w*h,opaque=c=>{const m=new ImageData(p.w,p.h),d=p.data;for(let i=0;i<d.length;i+=4){m.data[i]=d[i+(c??0)];m.data[i+1]=d[i+(c??1)];m.data[i+2]=d[i+(c??2)];m.data[i+3]=255}const g=context(p.w,p.h);g.putImageData(m,0,0);return g.canvas}
+  const small=planes?null:smaller(opaque(),0,p.w,p.h,w,h),R=planes?planes.map(c=>single(smaller(opaque(c),0,p.w,p.h,w,h),n)):hues(small,n),E=R.map(P=>edge(P,w,h))
+  const r=await fetch(today);if(!r.ok)throw Error('the big file is not there '+today)
+  const file=await r.blob(),b=await createImageBitmap(file,plain),W=b.width/row,rate=P=>P.map((a,i)=>[away(a,R[i]),+alike(edge(a,w,h),E[i]).toFixed(4)])
+  const T=rate(planes?planes.map((_,k)=>single(smaller(b,(row-planes.length+k)*W,W,b.height,w,h),n)):hues(smaller(b,0,W,b.height,w,h),n));b.close()
+  // (better than anybody sees need not get better still: a file four times as large as shown comes out at 50 dB. Hues are looked at less closely than brightness)
+  const good=M=>M.every(([d,s],i)=>{const hue=!planes&&i;return d>=Math.min(T[i][0]-.1,hue?40:45)&&(d>=44||s>=(hue?Math.min(T[i][1]-.03,.7):Math.min(T[i][1]-.004,.99)))})
+  let best=null
+  for(const how of planes?['grey']:['colour','hues']){
+    const g=how==='colour'?(()=>{const g=context(w,h);g.putImageData(new ImageData(new Uint8ClampedArray(small),w,h),0,0);return g})():greys(how==='hues'?R.map((P,k)=>k?P.map(v=>128+(v-128)/2):P):R,w,h)
+    const see=async q=>{const blob=await g.canvas.convertToBlob({type:'image/webp',quality:q}),b=await createImageBitmap(blob,plain),M=rate(how==='colour'?hues(smaller(b,0,w,h,w,h),n):R.map((_,k)=>{const P=single(smaller(b,k*w,w,h,w,h),n);return k&&how==='hues'?P.map(v=>128+(v-128)*2):P}));b.close();return {blob,q,far:M.map(m=>m[0]),fine:M.map(m=>m[1]),how,ok:good(M)}}
+    let a=lo,z=hi,top=await see(hi);if(!top.ok)continue
+    for(let k=0;k<6;k++){const at=+((a+z)/2).toFixed(4),t=await see(at);if(t.ok){top=t;z=at}else a=at}
+    if(!best||top.blob.size<best.blob.size)best=top
+  }
+  // (an empty file: the big one is as good and hardly larger)
+  const was={today:file.size,was:T.map(t=>t[0]),fineWas:T.map(t=>t[1])}
+  return best&&best.blob.size<.85*file.size?{...best,...was}:{blob:new Blob([]),q:0,far:[],...was}
+}
 // Several pictures of one set become one with chosen channels: [[source, channel], ...] -> R, G, B, A.
 const gather=(all,pick)=>{const first=all[pick[0][0]],{w,h}=first,o=new Uint8ClampedArray(w*h*4);pick.forEach(([s,c],k)=>{const d=all[s].data;for(let i=0;i<o.length;i+=4)o[i+k]=d[i+c]});return {w,h,data:o}}
 // The top course of the slate scan is half as bright again as the others (real-casa.js pareggia): levelled here, once.
@@ -79,6 +113,10 @@ onmessage=async({data:job})=>{
     let range={}
     for(const f of files){
       let p=f.pick?gather(all,f.pick):all[f.from]
+      if(f.today){
+        const {blob,...m}=await middle(p,f),r=await fetch('/out/'+f.out,{method:'POST',body:blob});if(!r.ok)throw Error('not stored '+f.out)
+        delete m.ok;out.push({out:f.out,w:f.size,h:Math.round(p.h*f.size/p.w),bytes:blob.size,...m});continue
+      }
       if(f.size&&f.size<p.w)p=shrink(p,f.size,f.srgb)
       const {blob,q,far,miss}=await press(p,f)
       const r=await fetch('/out/'+f.out,{method:'POST',body:blob});if(!r.ok)throw Error('not stored '+f.out)

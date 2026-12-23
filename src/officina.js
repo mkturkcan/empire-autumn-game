@@ -36,7 +36,9 @@ export const finishes=[
   {name:'Pearl',note:'Turns to a second color at the edges'},
   {name:'Satin',note:'Soft sheen, no mirror'},
   {name:'Matte',note:'Drinks the light',level:2},
+  {name:'Bare steel',note:'No paint at all: brushed, and it shows every hand',only:18}, // (the Shale)
 ]
+const NUDA=18
 export const splits=[{name:'One color'},{name:'Roof'},{name:'Below the waist'},{name:'Hood'},{name:'Hood to trunk',level:2},{name:'Rocker panels'}]
 
 // --- Graphics (drawn by grafica() in livery.js, in metres on the body) -----
@@ -101,9 +103,12 @@ export const extras=[ // carried by accessori.js, where they fit the body
 // --- One order --------------------------------------------------------------
 // Colours are hex texts, null means as it left the factory. Kept flat: a stored
 // or received order is checked field by field.
-const factory=['#163d27','#961307','#163d27','#f2a218','#15191f','#15274d'] // as the tints of the lineup in motor.js; the Summit in a deeper blue
+const factory=['#163d27','#961307','#163d27','#f2a218','#15191f','#15274d', // as the tints of the lineup in motor.js; the Summit in a deeper blue
+  '#141d33','#1f5fae','#e4e3de','#8a1512','#77805f','#d9600f','#f0a20f', // Trooper, Kestrel, Volta, Stallion 69, Ridgeback, plow, school bus
+  '#6f8566','#9b1410','#7f8d99','#6d97ad', // orchard truck, pumper, Goshawk, Linnet
+  '#e9ebec','#a9acad','#1d3a63','#1f3b2d','#8a1b1d','#2f4a3d','#a9afb4','#1b3a63'] // Trillium, Shale, Keuka, Trailside, 250 Crew, Highpeaks, Otsego, Breakneck
 export const stock=(car=0)=>({
-  paint:factory[car]??factory[0],fin:1,flake:-1,pearl:.7,flip:'#7a4cff',second:'#101214',split:0,
+  paint:factory[car]??factory[0],fin:car===NUDA?5:1,flake:-1,pearl:.7,flip:'#7a4cff',second:'#101214',split:0,
   design:0,a:'#e9e3d2',b:'#101214',num:-1,numStyle:0,plate:'',
   wheel:0,rim:null,lip:null,rimSheen:.5,caliper:null,tyre:1,
   wing:0,front:0,skirt:0,kit:0,ride:0,
@@ -113,7 +118,7 @@ export const stock=(car=0)=>({
 const hex=/^#[0-9a-f]{6}$/
 // kind: c colour, n colour or null, i whole number up to max, f fraction 0..1, s plate text
 const fields={
-  paint:['c'],fin:['i',4],flake:['f',-1],pearl:['f'],flip:['c'],second:['c'],split:['i',5],
+  paint:['c'],fin:['i',5],flake:['f',-1],pearl:['f'],flip:['c'],second:['c'],split:['i',5],
   design:['i',15],a:['c'],b:['c'],num:['i',99,-1],numStyle:['i',3],plate:['s'],
   wheel:['i',9],rim:['n'],lip:['n'],rimSheen:['f'],caliper:['n'],tyre:['i',2],
   wing:['i',4],front:['i',3],skirt:['i',2],kit:['i',2],ride:['f',-1],
@@ -132,6 +137,16 @@ export function cleanOrder(raw,car=0){
     else if(kind==='f'){if(Number.isFinite(v))o[k]=clamp(v,top??0,1)}
     else o[k]=plateText(v)
   }
+  return fissi(o,car)
+}
+// What a body cannot take goes back to the factory, whatever a stored order, a code or the dice say: no wings on the off-roader, no racing number on the
+// State Trooper, no other wheels on the plow (lineup in motor.js, not).
+const interi=new Set([6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]),lavoro=new Set([6,11,12,13,14])
+function fissi(o,car){
+  if(o.fin===5){if(car===NUDA)o.paint=factory[NUDA];else o.fin=1}
+  if(!interi.has(car))return o
+  o.wing=o.front=o.skirt=o.kit=0
+  if(lavoro.has(car)){const s=stock(car);for(const k of ['design','num','numStyle','split','second'])o[k]=s[k];if(car>10)for(const k of ['wheel','rim','lip','rimSheen','caliper','ride'])o[k]=s[k]}
   return o
 }
 export const sameOrder=(a,b)=>Object.keys(fields).every(k=>a[k]===b[k])
@@ -184,7 +199,7 @@ const coarse=h=>'#'+colourBits(h).map(v=>round(v/63*255).toString(16).padStart(2
 const checksum=list=>{let h=2166136261;for(const b of list)h=Math.imul(h^b+1,16777619);return (h^h>>>10^h>>>20)&1023}
 export function encodeOrder(order,car=0){
   const o=cleanOrder(order,car),s=stock(car),w=new Bits()
-  w.put(VERSION,3);w.put(car,4)
+  w.put(VERSION,3);w.put(min(car,15),4);if(car>14)w.put(car-15,5) // (four bits as in the codes people have; 15: five more follow)
   for(const [k,[kind,top,low]] of Object.entries(fields)){
     const v=o[k],same=v===s[k]
     w.put(same?0:1,1)
@@ -207,7 +222,8 @@ export function decodeOrder(text){
   for(const c of t){const v=letters32.indexOf(c);if(v<0)return null;for(let i=4;i>=0;i--)list.push(v>>i&1)}
   const r=new Bits(list)
   if(r.get(3)!==VERSION)return null
-  const car=r.get(4);if(car>=factory.length)return null
+  let car=r.get(4);if(car>14)car+=r.get(5)
+  if(car>=factory.length)return null
   const o=stock(car)
   for(const [k,[kind,top,low]] of Object.entries(fields)){
     if(!r.get(1))continue
@@ -232,14 +248,15 @@ export function tuneOf(o,car=0){
   return {power:1+.12*p,grip:1-.07*p+down*.5,brakes:(o.brakes-.5)*.16,drift:o.drift,dry:t.dry,wet:t.wet,snow:t.snow,ride:rideOf(o,car)}
 }
 // Ride height in metres: -1 slammed, 0 factory, 1 raised.
-// The Granite stands a hand lower than its body was drawn: as delivered it looked like a toy.
-export const rideOf=(o,car=0)=>(car===4?-.035:0)+(o.ride<0?o.ride*(car>3?.06:.048):o.ride*(car===4?.06:car>3?.07:.045))
+const alti=new Set([4,5,10,11,12,13,14,18,20,21]),cassoni=new Set([4,21]) // (pickup, SUV, off-roader, plow, bus · with an open bed)
+export const rideOf=(o,car=0)=>o.ride<0?o.ride*(alti.has(car)?.06:.048):o.ride*(car===4?.06:alti.has(car)?.07:.045)
 
 // --- For the paint program ------------------------------------------------------
 // The words that CARS' setOrder() takes (motor.js).
-export function coatOf(o){
+// (kind: what is on the sheet instead of lacquer. A Shale that is matt wears a film, as they do.)
+export function coatOf(o,car=0){
   const fin=o.fin,flake=fin===0?0:fin===1?o.flake:fin===2?max(.45,o.flake):fin===3?min(.35,max(0,o.flake)):0
-  return {paint:o.paint,second:o.second,split:o.split,flake,pearl:fin===2?o.pearl:0,flip:o.flip,sheen:fin===3?.5:fin===4?1:0,
+  return {paint:o.paint,second:o.second,split:o.split,flake,pearl:fin===2?o.pearl:0,flip:o.flip,sheen:fin===3?.5:fin===4?1:0,kind:fin===5?'steel':fin===4&&car===NUDA?'film':'',
     wheels:o.rim,rimSheen:o.rimSheen,calipers:o.caliper,tint:tints[o.tint].v,tintRear:o.tint?min(1,tints[o.tint].v+.12):-1,tintScreen:o.tint===1?0:-1,dirt:o.dirt}
 }
 export const partsOf=o=>Object.fromEntries(extras.map((e,i)=>[e.id,o.parts>>i&1]))
@@ -258,6 +275,10 @@ export const builds=[
   {name:'Road Crew',car:4,note:'First out after the storm',o:{paint:'#d4570c',fin:0,second:'#101214',split:3,design:12,a:'#e6e8e8',num:86,numStyle:3,wheel:9,rim:'#0c0d0f',rimSheen:.9,ride:.4,dirt:.7,parts:16|64,plate:'PLOW 86',tyre:2,voice:3}},
   {name:'Lilac Sunday',car:2,note:'From Highland Park',o:{paint:'#8a78b4',fin:2,flake:.45,pearl:.8,flip:'#e6b6c8',design:3,a:'#3a1745',b:'#d9a3ab',wheel:2,rim:'#e4e3de',lip:'#d2d5d8',rimSheen:.8,wing:1,kit:2,ride:-.6,plate:'LILACS',trim:'#c9bda4'}},
   {name:'Black Diamond',car:5,note:'Steep, narrow, quick',o:{paint:'#15191f',fin:1,flake:.7,design:7,a:'#b98a1e',b:'#e6e8e8',wheel:8,rim:'#2b2e33',rimSheen:.35,caliper:'#e3a70f',wing:1,kit:0,front:1,skirt:1,ride:-.9,tint:4,plate:'DBL BLK',voice:2,tyre:0}},
+  {name:'Mud Season',car:7,note:'Gravel, lamps, no mercy',o:{paint:'#e6e8e8',fin:0,design:3,a:'#1c6f9e',b:'#d4570c',num:7,numStyle:2,wheel:5,rim:'#e4e3de',rimSheen:.8,ride:.3,dirt:.5,parts:16|64,plate:'MUD SZN'}},
+  {name:'Quiet Hours',car:8,note:'Nobody hears it leave',o:{paint:'#0e1a33',fin:2,flake:.4,pearl:.85,flip:'#2f5fc4',design:13,a:'#a9b7c4',wheel:3,rim:'#b9bdc2',ride:-.5,tint:3,plate:'NO GAS'}},
+  {name:'Drive-In',car:9,note:'Double feature at nine',o:{paint:'#8a1512',fin:0,design:1,a:'#e9e3d2',wheel:1,rim:'#b9bdc2',lip:'#d2d5d8',rimSheen:.4,ride:-.2,plate:'OCT 69'}},
+  {name:'Fire Tower',car:10,note:'For the last two miles',o:{paint:'#123021',fin:0,second:'#cfc8b8',split:1,wheel:7,rim:'#cfc8b8',rimSheen:.8,ride:.5,dirt:.35,parts:32|64,plate:'LOOKOUT',tyre:2}},
 ]
 // Harmonies that a painter would not refuse: body, design colours, metal.
 const schemes=[
@@ -278,17 +299,17 @@ export function randomOrder(rand,car=0,{open=()=>true,race=false}={}){
   const swap=rand()<.25
   Object.assign(o,{paint,a:swap?b:a,b:swap?a:b,fin:rand()<.7?known?.fin??1:floor(rand()*4),flake:.3+.5*rand(),flip:pick(['#2f5fc4','#8a3fd1','#e8a23a','#1f8f6a','#e6b6c8']),pearl:.5+.5*rand()})
   const d=from(race||rand()<.8?designs.slice(1):designs);o.design=d.id
-  if(rand()<.3){o.split=pick(car===4?[1,2,5]:[1,1,4,5]);o.second=pick([b,'#101214',b])}
+  if(rand()<.3){o.split=pick(cassoni.has(car)?[1,2,5]:[1,1,4,5]);o.second=pick([b,'#101214',b])}
   if(race||rand()<.45){o.num=1+floor(rand()*98);o.numStyle=numberStyles.indexOf(from(numberStyles.slice(1)))}
   o.wheel=from(rand()<.12?wheels:wheels.slice(1)).id
   o.rim=rand()<.75?metal:pick(rimColours.slice(1))[1];o.lip=rand()<.5?'#c9ccd0':null;o.rimSheen=.3+.5*rand()
   o.caliper=rand()<.7?pick(caliperColours.slice(1))[1]:null
-  o.wing=wings.indexOf(from(car>3?wings.slice(0,2):wings));o.front=fronts.indexOf(from(fronts));o.skirt=skirts.indexOf(from(skirts));o.kit=pick([0,0,1,2])
-  o.ride=car>3?rand()*1.4-.5:-rand()*.9
+  o.wing=wings.indexOf(from(alti.has(car)?wings.slice(0,2):wings));o.front=fronts.indexOf(from(fronts));o.skirt=skirts.indexOf(from(skirts));o.kit=pick([0,0,1,2])
+  o.ride=alti.has(car)?rand()*1.4-.5:-rand()*.9
   o.tint=pick([0,0,2,3,3,4]);o.dirt=rand()<.35?rand()*.6:0
   o.trim=pick(trims)[1];o.plate=''
   if(o.tint===4&&race)o.tint=3
-  return o
+  return fissi(o,car)
 }
 
 // The paint of the player's own car, for lists that show a chip of it.
@@ -326,16 +347,21 @@ export class Archivio{
       const car=Number.isInteger(s?.car)&&s.car>=0&&s.car<cars?s.car:0
       this.saved.push({name:String(s?.name??'').slice(0,24),car,order:cleanOrder(s?.order,car)})
     }
-    this.fresh=!d
+    this.fresh=!d;this.old=!!d&&!(d.v>1)
   }
   save(){
     if(this.staging)return false
-    try{this.store.setItem(saveKey,JSON.stringify({v:1,orders:this.orders,owned:[...this.owned],saved:this.saved}));return true}catch{return false}
+    try{this.store.setItem(saveKey,JSON.stringify({v:this.old?1:2,orders:this.orders,owned:[...this.owned],saved:this.saved}));return true}catch{return false}
   }
-  // The colours and designs of the older workshop come along once.
+  // The colours and designs of the older workshop come along once. It knew six cars; those that came later have their own colours from the factory. (Until version 8
+  // they took the nearest one of the old list of eight, so the plow was yellow and the Trillium cream: whoever has never touched such a car gets the right colour now.)
   adopt(paints,designsOld,colours){
+    if(this.old){
+      this.orders.forEach((o,i)=>{const s=stock(i);if(i>5&&o.paint===colours[paints?.[i]]?.[1]&&Object.keys(s).every(k=>k==='paint'||o[k]===s[k]))o.paint=s.paint});this.old=false
+    }
     if(!this.fresh)return
     this.orders.forEach((o,i)=>{
+      if(i>5)return
       const c=colours[paints?.[i]]?.[1];if(c&&hex.test(c))o.paint=c
       const [l=0,f=0,r=0]=designsOld?.[i]??[]
       o.design=[0,1,6,3][l]??0;o.fin=[1,3,2][f]??1;o.rim=[null,'#b9bdc2','#7d5a33','#2b2e33'][r]??null

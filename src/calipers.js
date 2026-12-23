@@ -37,6 +37,7 @@ export function prepareCalipers(data){
   }
   shell.setIndex(new T.BufferAttribute(idx.subarray(0,split),1))
   shell.boundingSphere=body.boundingSphere.clone()
+  shell.usura=body.usura?.subarray(0,2*first) // (age and dirt of the corners, motor.js)
   const calipers={
     cuts:cuts.map(i=>3*(i-first)),
     index:Uint16Array.from(idx.subarray(split),i=>i-first),

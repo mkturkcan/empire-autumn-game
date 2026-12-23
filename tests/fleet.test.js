@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
-import {models,localTint,fetchFleet,fleetKey,modelOf} from '../src/fleet.js'
-import {lineup} from '../src/motor.js'
+import {models,indexOf,localTint,fetchFleet,fleetKey,modelOf} from '../src/fleet.js'
+import {lineup,rimessa} from '../src/motor.js'
 import {setup} from '../src/chassis.js'
 import {resetTraffic} from '../src/traffic.js'
 
@@ -15,13 +15,13 @@ test('The catalog maps every body to a physics class, a cockpit and packets on d
     assert.equal(m.physics,i)
     assert.ok(setup[i])
     assert.ok(m.base>=0&&m.base<3)
-    assert.ok(existsSync(file(m.file)),m.file)
+    if(rimessa.includes(i))assert.ok(existsSync(file(m.file)),m.file)
   }
-  for(const m of models){
-    assert.ok(existsSync(file(m.file+'-lite')),m.file)
+  for(const [i,m] of models.entries()){
+    if(!m.tardi||rimessa.includes(i))assert.ok(existsSync(file(m.file+'-lite')),m.file)
     assert.ok(lineup[m.physics]&&setup[m.physics])
     assert.ok(m.donor>=0&&m.donor<6)
-    assert.ok(m.engine>=0&&m.engine<4)
+    assert.ok(m.engine>=0&&m.engine<20)
   }
   assert.equal(modelOf(99),models[0])
 })
@@ -43,7 +43,7 @@ test('Traffic draws American bodies most often and keeps the collision class of 
   for(const [i,m] of models.entries())if(m.traffic)assert.ok(count[i]>0,m.name)
   // Sports cars are a rare sight; pickups, crossovers and sedans dominate.
   assert.ok((count[0]+count[1]+count[2])/total<.08)
-  const common=['sedan','crossover','pickup'].map(f=>count[models.findIndex(m=>m.file===f)])
+  const common=['sedan','suv','crew','trillium'].map(f=>count[models.findIndex(m=>m.file===f)])
   assert.ok(common.reduce((a,b)=>a+b)/total>.5,count.join(' '))
   for(let n=0;n<8;n++)assert.equal(localTint(0,0,n),n)
 })
@@ -51,7 +51,8 @@ test('Traffic draws American bodies most often and keeps the collision class of 
 test('Traffic caching is indexed by the body shell and independent of the physics class',async()=>{
   const fleet=await fetchFleet((id,lite)=>({id,lite}))
   assert.equal(fleet.length,models.length)
-  assert(fleet.every((v,i)=>v.id===i&&v.lite))
-  const a={id:0,variant:6},b={id:0,variant:0}
+  // (what comes late is asked for when somebody chooses it or meets it: renderer.js, lieve)
+  assert(fleet.every((v,i)=>models[i].tardi?v===undefined:v.id===i&&v.lite))
+  const a={id:0,variant:indexOf('3')},b={id:0,variant:0}
   assert.notEqual(fleet[fleetKey(a)],fleet[fleetKey(b)])
 })

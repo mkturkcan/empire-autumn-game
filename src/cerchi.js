@@ -311,18 +311,18 @@ export function gomma(F,source){
 // Everything of the car's own wheel that is not rim: tyre with its mould marks,
 // disc, bell.
 function resto(source,L,nuda=false){
-  const {position,normal,finish}=source.attributes,p=position.array,f=finish.array,idx=source.index.array
+  const {position,normal,finish,faro}=source.attributes,p=position.array,f=finish.array,idx=source.index.array
   const keep=i=>{const m=f[2*i],r=hypot(p[3*i+1],p[3*i+2]);if(L===0)return m!==GOMMA;return m===6&&!nuda||m===3&&r>L-.004&&abs(p[3*i])<9&&(r>L+.004||p[3*i]>0)||p[3*i]>=.0135&&p[3*i]<.0575&&r<.82*L+.012&&(m===17||m===15||m===3)}
-  const map=new Int32Array(position.count).fill(-1),P=[],N=[],M=[],I=[]
+  const map=new Int32Array(position.count).fill(-1),P=[],N=[],M=[],I=[],A=[]
   for(let t=0;t<idx.length;t+=3){
     if(!keep(idx[t])||!keep(idx[t+1])||!keep(idx[t+2]))continue
     for(let k=0;k<3;k++){
       const i=idx[t+k]
-      if(map[i]<0){map[i]=P.length/3;P.push(p[3*i],p[3*i+1],p[3*i+2]);N.push(normal.getX(i),normal.getY(i),normal.getZ(i));M.push(f[2*i],f[2*i+1])}
+      if(map[i]<0){map[i]=P.length/3;P.push(p[3*i],p[3*i+1],p[3*i+2]);N.push(normal.getX(i),normal.getY(i),normal.getZ(i));M.push(f[2*i],f[2*i+1]);for(let k=0;k<4;k++)A.push(faro?faro.array[4*i+k]:k===3?127:0)}
       I.push(map[i])
     }
   }
-  return {P,N,M,I}
+  return {P,N,M,I,A}
 }
 export function forma(design,{L,hw,lite=false}){
   const F=new Forma(),D=hw*.985,B=lite?.058:.0715
@@ -344,7 +344,7 @@ export function cerchio(data,design){
   p.set(old.P);p.set(F.p,3*n0);f.set(old.M);f.set(F.f,2*n0)
   for(let k=0;k<old.N.length;k++)nr[k]=round(clamp(old.N[k],-1,1)*32767)
   for(let k=0;k<F.n.length;k++)nr[3*n0+k]=round(clamp(F.n[k],-1,1)*32767)
-  for(let k=0;k<n;k++)faro[4*k+3]=127
+  faro.set(old.A);for(let k=n0;k<n;k++)faro[4*k+3]=127 // (what the tire says of its cuts and letters: pneumatici.js)
   i.set(old.I);for(let k=0;k<F.i.length;k++)i[old.I.length+k]=F.i[k]+n0
   const g=new BufferGeometry()
   g.setAttribute('position',new BufferAttribute(p,3))

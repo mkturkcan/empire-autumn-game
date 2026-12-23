@@ -27,9 +27,29 @@ export const META=[8.5,12.5]
 // picture, metres divided by its scale, and by how many stand there: the DIECI largest of each kind in the picture have them, up to 30 m, and in a dense wood the
 // border comes nearer, slowly (grove-view.js). x hemlock and pine, y fir and spruce: here the first bough changes, 13 farther on the last.
 // z, w the same for their single shoots: how much of the way of view.limbs the SEI nearest have them (OLTRE at most, less in a dense wood).
-export const fronde={value:{x:30,y:30,z:OLTRE,w:OLTRE}},FRONDE=30,DIECI=10,SEI=6
+export const fronde={value:{x:30,y:30,z:OLTRE,w:OLTRE}},FRONDE=30,DIECI=10,SEI=4
 // (young needle trees, below .6 of the full size: no longer way for their shoots, and only half of them)
 export const GRANDE=[.5,.7]
+// A leaf tree of the light game on a strong Mac hands over to its middle form in this order (shares of the way between the two of VICINO): the wood of the middle
+// form is there and the near one goes (LEGNO), then twig after twig and bough after bough of the leaves (FOGLIE: begins, how much later the last bough, how long each).
+// What is gone is not sent any more: from RESTO on there are only leaves, of the boughs above QUARTO, and beyond PIEGA metres a tree has half of its triangles
+// (chioma-base.js snella; on the way there each spray opens its fold). Most trees beside a road stand just there, at 10 to 15 m from the car: every one of them
+// was sent with 37000 triangles, twice, for its last few leaves (NY-23A at 5560 m: 1.8 of 6.6 million).
+export const LEGNO=[.33,.76],FOGLIE=[.435,.3,.25],RESTO=.76,QUARTO=.25,PIEGA=[6,8.5]
+// The bole: near ones turn flat and then change places with the middle one, leaf trees where the last of their near wood goes, needle trees here
+export const TRONCO=.9
+// The PRIMI nearest of them keep the whole way; in a crowd (NY-218 at 4140 m: 48 trees) the border comes nearer for all, to STRETTA of it at the least, slowly.
+export const folla={value:1},PRIMI=8,STRETTA=.75
+// Near the summit of Whiteface spruce and fir lie on the ground as mats, 700 of them in one picture. Beyond so many metres by its size (metres divided by the scale of
+// the tree: about 150 rows of the picture) such a mat is every second bough, one piece each and wider (chioma-base.js stuoia).
+export const STUOIA=125
+// Every tree became its card at 51 to 64 m, whatever its size: a grown fir was 330 rows of the picture tall by then, one of five metres 95, still with a thousand
+// triangles, and Whiteface has seven hundred of those in one picture. On a strong Mac the way counts by the size of the tree: x times its size (1 grown), y at least.
+// (Needle trees only, code 0: a leafy crown is as wide as it is high, and what of it stands before the tree beside it is lost on a flat card.
+// Not the low mats near a summit, below .3: the wind has bent those out of the form that is painted on the card. And not in snow, where a card is paler than a
+// tree with snow on every bough: nature.js wood sets y to 1.) ?piccoli=1: as before.
+export const POCO=+(new URLSearchParams(globalThis.location?.search??'').get('piccoli')??.55),piccoli={value:rich&&!/[?&]carte=1/.test(globalThis.location?.search??'')?{x:1.35,y:POCO}:{x:0,y:1}}
+export const anzitempo=(mis,code)=>code>.0004||mis<.3&&code>-.0002?1:Math.min(1,Math.max(piccoli.value.y,piccoli.value.x*mis))
 export const misura=view=>{portata.value=.6+.4*(view.plants??1)}
 
 // Vertex shader: behind its uniforms, it needs playerPos. In main: vCambio=cambia(world position);
@@ -55,7 +75,7 @@ void cambia(){
 
 // The light game has one program and one vertex layout for every part of a house (quartiere.js says why). There the band is no attribute but a number in
 // the spare byte of the normal: its place in this list, counted from 1. 0 is no level. (8 more: the corner counts from the middle of the road)
-export const FASCE=[[118,165,1],[118,165,-1],[62,95,1],[125,170,1],[125,170,-1],[52,75,1]]
+export const FASCE=[[118,165,1],[118,165,-1],[62,95,1],[125,170,1],[125,170,-1],[52,75,1],[24,38,1]] // (the last: minuta in real-buildings.js. No eighth: three bits)
 export const cambioCasa=/*glsl*/`
 uniform float passId,portata;
 varying float vCambio;
@@ -72,7 +92,7 @@ export function segna(object,from,to,side){
   object?.traverse(o=>{
     if(!o.geometry)return
     const n=lite&&o.geometry.attributes.nrm,k=n?FASCE.findIndex(f=>f[0]===from&&f[1]===to&&f[2]===side)+1:0
-    if(k)for(let i=3,a=n.array;i<a.length;i+=4)a[i]=a[i]&8|k
+    if(k)for(let i=3,a=n.array;i<a.length;i+=4)a[i]=a[i]&120|k
     else o.geometry.setAttribute('cambio',new T.InstancedBufferAttribute(new Float32Array([from,to,side]),3,false,1<<20))
   })
 }

@@ -9,6 +9,8 @@ import {nextCorner,callText,urgency,tooFast} from './notes.js'
 import {outlinedSpeed,dial,startAngle,sweep} from './instruments.js'
 import {Lancetta} from './lancetta.js'
 import {compass} from './navigation.js'
+import {modelOf} from './fleet.js'
+import {segno} from './pulsanti.js'
 export {dial}
 const $=id=>document.getElementById(id)
 const text=(el,v)=>{if(el.textContent!==v)el.textContent=v}
@@ -76,7 +78,7 @@ export class HUD{
       <div class="navigator"><canvas id="map" width="448" height="448" aria-label="Route ahead"></canvas></div>
       <div class="instruments">
         `+dial()+`
-        <span id="gear">1</span>
+        <span id="gear"><b>1</b></span>
         <span id="speed">0</span>
         <svg id="speedFace" viewBox="-124 -60 248 120" fill="currentColor" aria-hidden="true"></svg>
         <span id="units">km/h</span>
@@ -85,6 +87,7 @@ export class HUD{
       <strong id="duoCount" hidden aria-live="polite"></strong>
       <div id="lights" hidden aria-live="assertive"><div class="lamps"><i></i><i></i><i></i></div><b id="lightsText"></b></div>
       <div id="hint" role="status"></div>
+      <div id="guida" role="status"></div>
       <button class="signal" id="signal" aria-live="polite" data-do="recover" hidden disabled></button>
       `+touchLayout()
     this.hand=Lancetta.of(hud.querySelector('.instruments')) // (what moves with every picture, on a sheet of its own)
@@ -154,6 +157,11 @@ export class HUD{
       text(name,on?who?who.name.replace(/^\S+ /,''):alone:'')
       text(time,on&&who?gap.toFixed(1):'')
       el.classList.toggle('close',!!(on&&who&&gap<.6))
+      // Does the one behind gain on the one in front? Then the arrow beats: for or against you.
+      const w=el.was??={who:null,gap:0,at:0,rate:0}
+      if(w.who!==who||now-w.at>4000)Object.assign(w,{who,gap,at:now,rate:0})
+      else if(now-w.at>800){w.rate=(w.gap-gap)*1000/(now-w.at);w.gap=gap;w.at=now}
+      el.classList.toggle('comes',!!(on&&who&&gap<3&&w.rate>.05))
     }
     row(front,race.order[place-2],race.secondsAhead??0,'Leading')
     row(rear,race.order[place],race.secondsBehind??0)
@@ -162,6 +170,7 @@ export class HUD{
     if(this.splitTime&&now>this.splitTime){$('split').hidden=true;this.splitTime=0}
     if(this.showTime&&now>this.showTime){$('now').classList.remove('in');this.showTime=0}
     if(this.newsTime&&now>this.newsTime){$('news').classList.remove('in');this.newsTime=0}
+    if(this.hintId&&!this.hintTime&&this.capsOf!==!!this.pad)this.caps()
     if(this.hintTime&&now>this.hintTime){$('hint').classList.remove('in');this.hintTime=0;this.hintId=null}
     if(this.styleTime&&now>this.styleTime){
       const list=$('brio').querySelector('ul')
@@ -192,7 +201,8 @@ export class HUD{
       box.className='open '+type;this.tallyTime=now+(type==='bank'?1100:1500)
     }else if(type==='news'||type==='place'&&data.name){
       const el=$('news'),up=type==='place'?data.to<data.from:data.tone==='good'
-      el.textContent=type==='place'?(up?'Passed ':'Lost a place to ')+data.name:data.text
+      const who=type==='place'?data.name.replace(/^\S+ /,''):'' // (as the gaps beside the place name them)
+      el.textContent=type==='place'?up?'Passed '+who:who+' takes '+data.from+(['','st','nd','rd'][data.from]??'th'):data.text
       if(data.note){const n=document.createElement('small');n.textContent=data.note;el.append(n)}
       el.style.setProperty('--tone',up?'var(--good)':type==='place'||data.tone==='bad'?'var(--bad)':'var(--gold)')
       el.classList.add('in');this.newsTime=now+2400
@@ -202,11 +212,14 @@ export class HUD{
         if(this.hintId!==data.id)return
         el.classList.toggle('done',!!data.good);this.hintTime=now+(data.good?650:1);return
       }
-      this.hintId=data.id;this.hintTime=0
-      const pad=this.pad,keys=(this.isTouch?.matches?[]:pad?data.pads:data.keys)||[]
-      el.replaceChildren(...keys.map(k=>{const c=document.createElement('kbd');c.textContent=k;return c}),data.text)
+      this.hintId=data.id;this.hintTime=0;this.hintOf=data;this.caps()
       el.classList.remove('done');el.classList.add('in')
     }
+  }
+  // The keys of the hint, or the buttons while the hands hold the controller.
+  caps(){
+    const data=this.hintOf,pad=this.capsOf=!!this.pad,keys=(this.isTouch?.matches?[]:pad?data.pads?.map(segno):data.keys)||[]
+    $('hint').replaceChildren(...keys.map(k=>{const c=document.createElement('kbd');c.innerHTML=k;return c}),data.text)
   }
   // Points of the open combo; read from the live state, drawn when it changes.
   points(s,now){
@@ -328,7 +341,7 @@ export class HUD{
       // The Corsa and Falco show the route on their passenger-side
       // display. Keep the HUD map on the classic car and on narrow views
       // where the in-dash display is outside the camera's field of view.
-      const onDash=!this.dialVisible&&s.carId!==2&&this.wideCabin.matches
+      const onDash=!this.dialVisible&&modelOf(s.carId).base!==2&&this.wideCabin.matches
       if(this.mapFrame.hidden!==onDash)this.mapFrame.hidden=onDash
       if(!this.compact&&!onDash)this.drawMap(s,dest)
       this.nextMap=now+48
@@ -397,7 +410,12 @@ export class HUD{
       }
       const manual=s.manual&&!s.autopilot&&s.gear>0
       const gear=s.gear<0?'R':manual?'M'+s.gear:String(s.gear)
-      if($('gear').textContent!==gear){text($('gear'),gear);if(this.gearWas!=null&&s.started)this.turn($('gear'),s.gear>this.gearWas?1:-1,'#06120e',120);this.gearWas=s.gear}
+      if($('gear').textContent!==gear){
+        // (the badge stands still, only the figure in it changes: as a whole it slid through the speed)
+        const figure=$('gear').firstElementChild,way=s.gear>this.gearWas?1:-1
+        text(figure,gear);if(this.gearWas!=null&&s.started)figure.animate?.([{transform:'translate3d(0,'+way*32+'%,0)',opacity:0},{transform:'none',opacity:1}],{duration:120,easing:'cubic-bezier(.16,1,.3,1)'})
+        this.gearWas=s.gear
+      }
       $('gear').classList.toggle('sequential',manual)
       $('gear').classList.toggle('shiftReady',manual&&s.rpm>s.maxRPM*.92)
       text($('driveMode'),s.autopilot?'Cruise':s.assist)
@@ -423,7 +441,7 @@ export class HUD{
     if(key!==this.announce){
       this.announce=key
       const el=$('signal')
-      el.hidden=!note
+      el.hidden=!note;this.root?.classList.toggle('warned',!!note) // (no hint under it: hud.css, primi.js)
       el.disabled=!repair
       if(!note){el.textContent='';el.removeAttribute('aria-label');return}
       // Only fixed HUD copy and locally computed numerical values are drawn.

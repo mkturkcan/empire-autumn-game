@@ -211,6 +211,7 @@
 #hud.real .profile span{color:#fffffff0;text-shadow:inherit}
 #hud.real :is(#units,#driveMode,#field){color:#ffffffeb}
 #hud.real #signal{text-shadow:0 calc(var(--type)*.04) calc(var(--type)*.12) #000,0 calc(var(--type)*.07) calc(var(--type)*.4) #000}
-#hud.real .quick{filter:drop-shadow(0 calc(var(--type)*.03) calc(var(--type)*.09) #01070be6) drop-shadow(0 calc(var(--type)*.04) calc(var(--type)*.34) #0a1116c7)}
+@media (pointer:fine){#hud.real .quick{filter:none}}
+@media not all and (pointer:fine){#hud.real .quick{filter:drop-shadow(0 calc(var(--type)*.03) calc(var(--type)*.09) #01070be6) drop-shadow(0 calc(var(--type)*.04) calc(var(--type)*.34) #0a1116c7)}}
 #hud.real #split{background:#080d12c4}
 #hud.real .rpm text[fill="#ff8575"]{fill:#ffa99c}

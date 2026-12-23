@@ -21,12 +21,12 @@ window.HTMLCanvasElement.prototype.getContext=()=>new Pen()
 globalThis.fetch=async p=>new Response(await readFile(new URL('../public/'+p,import.meta.url)))
 const {TextureLoader,Texture}=await import('three')
 TextureLoader.prototype.loadAsync=async()=>new Texture()
-const {drives,cards,others,driveOf,nextDrive,driven,drove,vicino,hourOf}=await import('../src/invito.js')
+const {drives,cards,others,driveOf,nextDrive,driven,drove,vicino,hourOf,riposo}=await import('../src/invito.js')
 const {Strada}=await import('../src/main.js')
 const {LightRig}=await import('../src/light.js'),{Glance}=await import('../src/glance.js')
 const {Renderer}=await import('../src/renderer.js'),{WorkTimer}=await import('../src/driving-resolution.js')
 const {ospita,congeda,proprie,parti}=await import('../src/ospite.js')
-const {lineup}=await import('../src/motor.js'),{builds}=await import('../src/officina.js'),{weatherNames}=await import('../src/climate.js'),{roadCards}=await import('../src/road-cards.js')
+const {lineup,rimessa}=await import('../src/motor.js'),{builds}=await import('../src/officina.js'),{weatherNames}=await import('../src/climate.js'),{roadCards}=await import('../src/road-cards.js')
 
 function app(){
   saved.clear()
@@ -53,7 +53,9 @@ test('Every card is a real road, a place on it, a real car and its own pictures'
     assert(v.d>=0&&v.d<c.length-1500&&v.shot>=v.d&&v.shot<c.length,v.id)
     const near=[...j.features.map(f=>[f.name,f.d,f.d]),...j.sections.map((s,i)=>[s.name,s.start,j.sections[i+1]?.start??c.length]),...c.sprints.flatMap(s=>[[s.from,s.start,s.start],[s.to,s.finish,s.finish]])].filter(([n,a,b])=>n===v.place&&b>v.d-900&&a<v.shot+900)
     assert(near.length||j.lakes?.some(l=>l.name===v.place),v.place+' beside '+v.road+' at '+v.d)
-    assert.equal(lineup[v.car].name,v.model);assert.equal(builds.find(b=>b.name===v.order)?.car,v.car,v.order)
+    assert.equal(lineup[v.car].name,v.model);assert(rimessa.includes(v.car),v.model+' does not stand in the garage')
+    // (the trooper drives in his own paint)
+    if(v.order||!lineup[v.car].not?.includes('design'))assert.equal(builds.find(b=>b.name===v.order)?.car,v.car,v.order)
     assert.match(hourOf(v),/^\d+:\d\d [AP]M$/)
     for(const [k,most] of [['',255],['-s',70],['-w',560]]){const f=new URL('../public/invito/'+v.id+k+'.webp',import.meta.url);assert(existsSync(f)&&statSync(f).size<most*1024,v.id+k)}
   }
@@ -88,6 +90,15 @@ test('The address starts the right drive and nothing invalid breaks the page',()
   // Tools and invitations go straight on.
   for(const tool of ['?test=1','?diagnostics=1','?route=ny73&play=race'])assert.equal(open(tool).state,'',tool)
   assert.equal(open('?route=ny73',{},true).state,'');assert.equal(open('?route=ny73&title=1',{},true).state,'front')
+})
+test('A click before any module is there marks the card at once and is kept for it',()=>{
+  const page=parseHTML(html),win={},load=page.document.getElementById('load'),click=e=>e.dispatchEvent(new page.window.Event('click',{bubbles:true}))
+  class Image{decode(){return Promise.resolve()}}
+  Function('location','document','window','localStorage','history','navigator','Image',script)({search:'',hash:''},page.document,win,{getItem:()=>null},{replaceState:empty},{webdriver:false},Image)
+  const card=id=>load.querySelector('.iv-card[data-drive='+id+']'),marked=()=>[...load.querySelectorAll('.selected')].map(e=>e.dataset.drive)
+  assert.deepEqual(marked(),['neve'])
+  click(card('pioggia').querySelector('.iv-text'));assert.equal(win.__scelta,card('pioggia'));assert.deepEqual(marked(),['pioggia'])
+  win.__scelta=0;click(card('oro'));assert.equal(win.__scelta,0,'from here on src/invito.js listens');assert.deepEqual(marked(),['pioggia'])
 })
 test('A featured drive leaves car, weather, light and saved place of the player alone',async()=>{
   const a=app(),v=driveOf('dopo'),s=a.state
@@ -138,4 +149,115 @@ test('The cards are the first thing on the title page and lead to the tiles belo
   const list=[at(60,500,560,240),at(940,500,480,240),at(90,900,300,90),at(510,900,300,90),at(1000,830,300,80),at(1400,830,300,80),at(1000,920,300,80)]
   assert.equal(vicino(list,0,'right'),1);assert.equal(vicino(list,1,'left'),0);assert.equal(vicino(list,0,'down'),2);assert.equal(vicino(list,2,'up'),0)
   assert.equal(vicino(list,2,'right'),3);assert.equal(vicino(list,1,'down'),4);assert.equal(vicino(list,4,'down'),6);assert.equal(vicino(list,4,'right'),5);assert.equal(vicino(list,0,'left'),null)
+})
+test('The letters of the titles come with the first bytes of the page, and they are the ones that carattere.js draws',async()=>{
+  const {inflateSync}=await import('node:zlib'),{cuts}=await import('../tools/lettere.mjs'),html=await readFile(new URL('../index.html',import.meta.url),'utf8')
+  const kept=[...html.matchAll(/@font-face\{font-family:(\w+);font-weight:([\d ]+);font-display:block;src:url\(data:font\/woff;base64,([^)]+)\)\}/g)]
+  assert.deepEqual(kept.map(m=>m[1]+' '+m[2]),cuts.map(c=>c[0]+' '+c[1]))
+  kept.forEach(([,name,,data],i)=>{
+    const w=Buffer.from(data,'base64'),t=Buffer.from(cuts[i][2]()),n=w.readUInt16BE(12);assert.equal(w.toString('latin1',0,4),'wOFF');assert.equal(w.readUInt32BE(8),w.length);assert.equal(n,t.readUInt16BE(4))
+    for(let k=0;k<n;k++){
+      const [at,packed,full]=[4,8,12].map(o=>w.readUInt32BE(44+20*k+o)),b=w.subarray(at,at+packed),from=t.readUInt32BE(12+16*k+8)
+      // (another version of the packer may write other bytes: what comes out counts. After a change of the letters: node tools/invito.mjs)
+      assert(Buffer.compare(packed<full?inflateSync(b):b,t.subarray(from,from+full))===0,name+': index.html has older letters, run node tools/invito.mjs')
+    }
+  })
+})
+test('After a drive the next one stands ready on the title page, and a resting mouse does not choose another',()=>{
+  const a=app();a.menu.show('pause')
+  for(const id of ['neve','pioggia'])drove(driveOf(id))
+  a.menu.act('title');assert.equal(a.menu.page,'title');assert.equal(a.menu.items[a.menu.index].dataset.drive,nextDrive('pioggia').id)
+  const still=riposo(),e=(x,y)=>({clientX:x,clientY:y})
+  assert(still(e(300,400)));assert(still(e(300,400)));assert(still(e(301,401)));assert(!still(e(310,400)));assert(!still(e(300,400)))
+  still.again();assert(still(e(300,400)))
+})
+test('Two cars chosen quickly one after the other: the last one holds, whichever file comes in last',async()=>{
+  const a=app(),way=new Map();a.game.model=id=>new Promise(r=>way.set(id,r))
+  const first=a.select(3),last=a.select(4)
+  way.get(4)();await last;assert.equal(a.state.carId,4)
+  way.get(3)();await first;assert.deepEqual([a.state.carId,a.game.id,a.prefs.car],[4,4,4])
+})
+test('Under the opening film the first card stands open and nothing reaches the page; the curtain gives it back',async()=>{
+  const load=document.getElementById('load'),was=[load.className,load.hidden],keys=[],hear=globalThis.addEventListener
+  load.hidden=false;load.className='front'
+  Object.assign(globalThis,{innerWidth:1920,innerHeight:1080,Image:class{decode(){return Promise.resolve()}},addEventListener:(t,f)=>{if(t==='keydown')keys.push(f)}})
+  const {invito}=await import('../src/invito.js?film');globalThis.addEventListener=hear
+  const card=id=>load.querySelector('.iv-card[data-drive='+id+']'),click=id=>card(id).dispatchEvent(new window.Event('click',{bubbles:true})),has=(...c)=>c.every(n=>load.classList.contains(n))
+  const enter=()=>{let took=false;keys[0]({code:'Enter',preventDefault:()=>{took=true}});return took}
+  try{
+    assert.equal(await invito.preludio(),card('neve').querySelector('.iv-l'));assert(invito.sleeps&&has('still','quiet','open')&&card('neve').classList.contains('on'))
+    assert.equal(await invito.preludio(),null,'one film at a time')
+    let world=false;invito.wakes.then(()=>{world=true})
+    click('dopo');assert(!enter()&&!invito.chosen&&!invito.leaving);await new Promise(r=>setTimeout(r,20));assert(!world,'the world waits behind the film')
+    const curtain=invito.sipario();assert(!invito.sleeps&&!has('open')&&!has('quiet')&&!has('still'))
+    // Whoever is quick does not have to wait for the curtain.
+    click('dopo');assert.equal(invito.chosen?.id,'dopo');assert(has('open')&&card('dopo').classList.contains('on')&&!card('neve').classList.contains('on'))
+    await curtain;assert(world&&has('open')&&card('dopo').classList.contains('on'))
+    await invito.sipario();assert.equal(await invito.preludio(),null,'somebody has picked a drive: no film any more')
+  }finally{[load.className,load.hidden]=was;for(const e of load.querySelectorAll('.on'))e.classList.remove('on')}
+})
+test('No car without a body or a drawing, and none that is still being built, can be picked, ordered, met on the road or in a race, or stands in an event',async()=>{
+  const [{profili},{models,trafficVariant},{OfficinaPagina},{parata,kinds},race,O]=await Promise.all(['profili','fleet','officina-pagina','parata','race','officina'].map(n=>import('../src/'+n+'.js')))
+  const body=n=>existsSync(new URL('../public/models/'+n+'.car',import.meta.url)),later=lineup.map((_,i)=>i).filter(i=>!rimessa.includes(i)),stock=lineup.map((_,i)=>O.stock(i))
+  for(const i of rimessa)assert(profili[i]?.w&&body(models[i].file)&&body(models[i].file+'-lite')&&lineup[i].name&&kinds.some(k=>k[0]===lineup[i].kind),lineup[i].name+' is not finished, but stands in the garage')
+  // Picked: the page Cars shows the finished ones and nobody else, and no other way leads to the rest.
+  const a=app(),html=parata(rimessa,0,stock);a.restart(0,'drive')
+  assert.equal([...html.matchAll(/class="parCar/g)].length,rimessa.length)
+  for(const i of [...later,lineup.length,-1]){await a.select(i);assert.equal(a.state.carId,a.prefs.car);assert(rimessa.includes(a.state.carId),'car '+i);assert(!html.includes('"car-'+i+'"'))}
+  // Ordered: ready-made, by a code, from the kept ones.
+  for(const b of builds)assert(rimessa.includes(b.car),b.name)
+  const seen=[],bench=Object.assign(Object.create(OfficinaPagina.prototype),{app:a,order:stock[0],tab:7,build(){},swap(i){seen.push(i)}})
+  a.officina={orders:stock,owned:new Set(),saved:lineup.map((c,i)=>({name:c.name,car:i,order:stock[i]})),save(){}}
+  const kept=bench.orders()
+  for(let i=0;i<lineup.length;i++){const has=rimessa.includes(i);bench.load(O.encodeOrder(stock[i],i));assert.equal(bench.said==='',has);bench.act('saved-'+i);assert.equal(seen.splice(0).length,has?2:0,lineup[i].name);assert.equal(kept.includes('"saved-'+i+'"'),has)}
+  // Met: on the grid in every weather and strength, and on the road.
+  for(const white of [true,false])for(const modern of [false,true])for(const r of race.gridIn(white,modern))assert(rimessa.includes(r.carId),r.name)
+  const met=new Set();for(let k=0;k<6000;k++)met.add(trafficVariant(k/6000,k*31,k%2?1:-1))
+  for(let d=0;d<9000;d+=150){a.state.reset(d,'drive');for(const t of a.state.traffic)met.add(t.variant)}
+  for(const v of met)assert((v>=lineup.length||rimessa.includes(v))&&body(models[v].file+'-lite'),models[v].name)
+  // Named: in an event, or as the next thing to do.
+  const told=JSON.stringify([a.events(),a.next?.()]);for(const i of later)assert(!told.includes(lineup[i].name),lineup[i].name)
+})
+test('The words over the cars and the car that stands there: together from the click on, with a slow file, two quick choices, Undo and a resting mouse',async()=>{
+  const {OfficinaPagina}=await import('../src/officina-pagina.js'),a=app(),root=document.createElement('div'),gates={},wait=()=>new Promise(r=>setTimeout(r,2))
+  document.body.append(root);a.restart(0,'drive');a.game.model=i=>new Promise(r=>gates[i]=r);a.game.lieve=()=>null
+  const b=Object.assign(new OfficinaPagina(a),{stage(){},room(){},go(){},wear(){},line(){},keep(){}}),name=()=>root.querySelector('.offName h1').textContent,power=()=>root.querySelector('.parFacts b').textContent
+  const say=i=>assert.deepEqual([name(),power().replace(/\D/g,'')],[lineup[i].name,String(lineup[i].power)],'the words say '+name()+' instead of '+lineup[i].name)
+  const mouse=(type,i,x,y=0)=>root.querySelector(i==null?'.offPanel':'.parCar[data-action="car-'+i+'"]').dispatchEvent(Object.assign(new window.Event(type,{bubbles:true}),{pointerType:'mouse',clientX:x,clientY:y}))
+  const click=i=>{const e=new window.Event('click',{bubbles:true});e.detail=1;root.querySelector('.parCar[data-action="car-'+i+'"]').dispatchEvent(e)}
+  b.open(root,{back(){}});say(a.state.carId)
+  const [p,q,r]=rimessa.filter(i=>i!==a.state.carId).slice(-3)
+  // The hand comes over a car: its words. A click: they stay, before the file is there, also when the hand goes away again.
+  mouse('pointerover',p,10);mouse('pointermove',p,20);say(p)
+  click(p);await wait();say(p);assert.notEqual(a.state.carId,p)
+  mouse('pointermove',p,30);mouse('pointerover',null,400);mouse('pointermove',null,420);say(p)
+  gates[p]();await wait();assert.equal(a.state.carId,p);say(p)
+  // Two quick ones: the last one counts at once, and the first file changes nothing any more.
+  click(q);await wait();click(r);await wait();say(r);gates[q]();await wait();assert.equal(a.state.carId,p);say(r);gates[r]();await wait();assert.equal(a.state.carId,r);say(r)
+  // Undo, with the mouse still on the last one.
+  b.act('undo');await wait();say(p);gates[p]();await wait();assert.equal(a.state.carId,p);mouse('pointerover',r,50);say(p)
+  mouse('pointermove',r,51);say(p);mouse('pointermove',r,60);say(r);mouse('pointerover',null,300);say(p)
+  // From outside, without a hand (code, ready-made): the same.
+  b.act('car-'+q);await wait();say(q);gates[q]();await wait();assert.equal(a.state.carId,q);say(q)
+  // A file that cannot be fetched: the car that stands there keeps its words.
+  a.game.model=()=>Promise.reject(Error('offline'));const warn=console.warn;console.warn=empty;click(r);await wait();await wait();console.warn=warn;assert.equal(a.state.carId,q);say(q)
+  globalThis.removeEventListener??=empty;b.close(true);root.remove()
+})
+test('"Watch the intro" stands on the title page exactly when the film is there; behind the film nothing is drawn, and its last key does nothing else',async()=>{
+  const {film}=await import('../src/invito.js'),{files,nomi}=await import('../src/prologo.js'),there=[...Object.values(files),nomi].every(v=>existsSync(new URL('../public/'+v.src,import.meta.url)))
+  assert.equal(film,there,there?'the film is in public/intro/: set film in src/invito.js to true':'src/invito.js offers a film that is not in public/intro/')
+  const a=app();a.restart(0,'drive');a.menu.show('title')
+  const links=[...document.querySelectorAll('#overlay .links button')].map(b=>b.dataset.action);assert.deepEqual(links,film?['prologo','credits']:['credits'])
+  // (the guard in the frame loop: main.js)
+  // (each picture asks for the next one: here nobody answers, or this file would never end)
+  const t=a.state.time,ask=globalThis.requestAnimationFrame;globalThis.requestAnimationFrame=()=>0
+  try{a.menu.close();a.prologo=true;a.last=a.lastDraw=1000;for(let k=1;k<9;k++)a.frame(1000+16*k);assert.equal(a.state.time,t);a.prologo=false}finally{globalThis.requestAnimationFrame=ask}
+})
+test('The scenery the next click needs is made while the page stands: the featured drive, then the race; after that drive the race first; the garage from the results',async()=>{
+  const {routeName,sprints}=await import('../src/route.js'),a=app(),m=a.menu,here=drives.find(v=>v.road===routeName),race=()=>m.startOf(a.next())
+  try{
+    saved.delete('empire-autumn-invito')
+    m.show('title');const l=m.leads();assert(race()>=0);if(here){assert.equal(l[0],here.d);assert.equal(l[1],race());drove(here);m.show('title');assert.deepEqual(m.leads().slice(0,2),[race(),here.d])}else assert.equal(l[0],race())
+    a.startCourse(0,'race');a.state.finished=true;a.result={next:{id:'race',course:1,title:'Race'}};m.Bench=Object.assign(class{},{place:1234});m.show('finish');assert.deepEqual(m.leads().slice(0,2),[sprints[1].start,1234])
+  }finally{m.Bench=undefined;saved.delete('empire-autumn-invito')}
 })

@@ -6,7 +6,7 @@
 // No program and no vertex layout of its own: Chrome on a Mac keeps 128 pairs of the two and compiles again beyond that. The corners wear the program of
 // every other part of a house (real-casa.js); the spare byte of the normal says which level they are (cambio.js) and that they have left their cell.
 import * as T from 'three'
-import {lite} from './leggero.js'
+import {lite,rich} from './leggero.js'
 import {pieno} from './pieno.js'
 import {portata,FASCE,solo} from './cambio.js'
 
@@ -40,10 +40,10 @@ export function salda(list){
   let at=0,v=0;for(const [g] of list){const a=g.index.array;for(let i=0;i<a.length;i++)idx[at++]=a[i]+v;v+=g.attributes.position.count}
   out.setIndex(new T.BufferAttribute(idx,1));return out
 }
-// Windows and shop panes back to their walls: in the light game all three have the same program.
+// Windows and shop panes back to their walls: in the light game all three have the same program. (On a strong Mac the panes stay apart, real-casa.js.)
 export function intero(g){
   if(!lite||!g||!(g.finestre||g.vetrine))return g
-  const out=salda([[g],...g.finestre?[[g.finestre]]:[],...g.vetrine?[[g.vetrine]]:[]]);out.computeBoundingSphere();return out
+  const own=rich?g.vetrine:null,out=salda([[g],...g.finestre?[[g.finestre]]:[],...g.vetrine&&!own?[[g.vetrine]]:[]]);out.computeBoundingSphere();if(own)out.vetrine=own;return out
 }
 
 export class Quartiere extends T.Mesh{
@@ -67,7 +67,7 @@ export class Quartiere extends T.Mesh{
       // (a hand more: where pavings meet their corners were laid down afterwards, raccordo.js)
       this.ball.set([c.x+x,c.y,c.z+z,radius+.2],4*i);this.cell.set([x,z],2*i);this.k[i]=k
       this.r[i]=Math.hypot(Math.max(-min.x,max.x),Math.max(-min.z,max.z));this.at[i+1]=this.at[i]+q.index.count
-      const m=v+q.attributes.position.count;for(;v<m;v++)nrm[4*v+3]=PARTE|k
+      const m=v+q.attributes.position.count;for(;v<m;v++)nrm[4*v+3]=nrm[4*v+3]&112|PARTE|k
     })
     g.boundingSphere=new T.Sphere().makeEmpty()
     for(let i=0;i<n;i++)g.boundingSphere.union(new T.Sphere(new T.Vector3(this.ball[4*i]-centro.x,this.ball[4*i+1]-centro.y,this.ball[4*i+2]-centro.z),this.ball[4*i+3]))

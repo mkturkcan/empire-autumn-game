@@ -10,8 +10,10 @@ import os from 'node:os'
 import path from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {pathToFileURL} from 'node:url'
-import {gpu,port,chrome} from './gpu.mjs'
+import {gpu,port,chrome,roomy} from './gpu.mjs'
 const dir=path.resolve(import.meta.dirname,'../temp/gpu'),alive=pid=>{try{process.kill(pid,0);return true}catch(e){return e.code==='EPERM'}},sleep=ms=>new Promise(r=>setTimeout(r,ms))
+// (quiet minutes for one measurement, see gpu.mjs: nobody new starts here either)
+const calm=()=>{if(process.env.CALM)return false;try{return +fs.readFileSync(path.join(dir,'quiet'),'utf8')>Date.now()}catch{return false}}
 // The number of an adapter changes with every start of Windows: ask the registry.
 export function adapter(re=/AMD|Intel/i){
   const out=execFileSync('powershell',['-NoProfile','-Command',`Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\DirectX' | % { $p=Get-ItemProperty $_.PSPath; if($p.Description){ "$($p.AdapterLuid) $($p.Description)" } }`],{windowsHide:true}).toString()
@@ -22,6 +24,7 @@ export async function turn(){
   fs.mkdirSync(dir,{recursive:true})
   const own=path.join(dir,'weak-'+process.pid),t0=Date.now()
   for(;;){
+    if(calm()){await sleep(900);continue}
     const files=fs.readdirSync(dir),held=k=>files.some(f=>{const m=f.match(/^(\w+)-(\d+)$/);if(!m||m[1]!==k||+m[2]===process.pid||!alive(+m[2]))return false;try{return Date.now()-fs.statSync(path.join(dir,f)).mtimeMs<25*60e3}catch{return false}}) // (numbers of processes are used again)
     if(!held('weak')&&(!held('alone')||Date.now()-t0>9e4)&&os.freemem()>7.5*2**30)break
     await sleep(700)
@@ -40,8 +43,10 @@ export async function porta(){
   const drop=()=>{for(const k of ['amd','amdline'])fs.rmSync(mine(k),{force:true})};process.once('exit',drop)
   const all=k=>fs.readdirSync(dir).flatMap(f=>{const m=f.match(/^(\w+)-(\d+)$/);if(!m||m[1]!==k)return [];if(!alive(+m[2])){fs.rmSync(path.join(dir,f),{force:true});return []}try{return [[+m[2],fs.statSync(path.join(dir,f)).mtimeMs]]}catch{return []}})
   for(;;){
+    if(calm()){await sleep(900);continue}
+    // (in the order of coming, whatever the name; only FIRST=main may go ahead. A list of names stood here until Dec 23, and the garages, who were not on it, waited half an hour.)
     const first=all('amdline').sort((a,b)=>a[1]-b[1]||a[0]-b[0])[0]
-    if(/^(main|tester|metal|menu|look)$/.test(process.env.FIRST||'')||first?.[0]===process.pid&&all('amd').length<2&&os.freemem()>10*2**30){fs.writeFileSync(mine('amd'),'');fs.rmSync(mark,{force:true});break}
+    if((roomy()||!all('amd').length&&Date.now()-t0>12e4)&&(process.env.FIRST==='main'||first?.[0]===process.pid)&&all('amd').length<3){fs.writeFileSync(mine('amd'),'');fs.rmSync(mark,{force:true});break}
     await sleep(600+Math.random()*200)
   }
   if(Date.now()-t0>5000)console.log(`weak: waited ${Math.round((Date.now()-t0)/1000)} s before loading`)

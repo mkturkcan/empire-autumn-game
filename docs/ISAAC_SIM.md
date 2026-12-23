@@ -8,6 +8,116 @@
 > stage in three.js next to a picture of the game. Neither is OpenUSD. Treat
 > the first open as a test.
 
+## From the export to a demo
+
+> Written December 22, 2026, from our own files and NVIDIA's pages. The current version is Isaac Sim 6.3.0. **None of
+> this was tried in Isaac Sim.** "Not stated" means that the linked page does not say it.
+
+The game itself cannot move there: its pictures and its driving are browser code. Its world can, and it is exported.
+For a demo it still needs a first open, corrections to light and leaves, loading in pieces, a car and a driver.
+
+### What we have
+
+- **Roads:** six real roads, 7.4 to 12.5 km long, as USD stages in pieces of 160 m, with distant land and water.
+- **Weather and light:** a switch for dry fall, rain and snow, another for afternoon and sunset; sun, sky and lamps.
+- **Physics and labels:** colliders, friction for each weather, a class label on everything visible.
+- **Cars:** 14, with separate wheels. Their weights are placeholders; springs, engine and vehicle schema are missing.
+- **`frames.json`:** position, directions, curvature, grade and bank of the road at every meter.
+
+### The steps, in this order
+
+1. **Install and open a short piece of road.** Unpack to `C:\isaacsim`, run `post_install.bat`, then `isaac-sim.bat`
+   ([install]). Open NY 23A with the Python example below. It loads four pieces and the distant land.
+   - We have: the stages, and the checklist in "Loading a stage". New: repairs in the exporter, if a USD reader objects.
+   - Done when no layer is missing, the road lies flat, the weather switch acts, and a dropped cube stays on the road.
+   - If it fails: open one file from `chunks/` alone, repair, export again.
+2. **Correct light, materials and leaves.** Set sky and sun. Look at the leaves in real-time and in path tracing.
+   - We have: every material as UsdPreviewSurface and as OmniPBR. Leaves are cut-outs with their light baked in.
+   - New, sky: a `DomeLight_1`, because our plain `DomeLight` knows no `poleAxis` ([dome1]). OpenUSD would lay it on its
+     side ([dome]). RTX has an older rule for lights like ours, which seems to keep the sky upright ([lighting]).
+   - New, leaves: perhaps OmniSurface, which lets light through thin walls ([omnisurface]); OmniPBR has no setting for
+     it ([omnipbr]). Then our double sheets and baked light must go. Whether real-time shows it: not stated.
+   - Done when brightness, shadows and crowns against the sun match the six comparison pictures below.
+   - If it fails: turn the sky by hand, keep the baked light, brighten the leaves.
+3. **Load the road while driving.** A script loads the pieces ahead and unloads those behind. The pieces are there.
+   - New: the script. Binary layers; text is read into memory whole ([text]). Water as a payload: today its 156 MB on
+     NY 23A always load. One small layer with the colliders of all lanes and shoulders (at most 88,000 triangles) that
+     stays, so the car never meets a hole. Colliders must be ready before Play ([cooking]); adding them later: not stated.
+   - Done when 2 km pass without a gap or a halt, and the memory in use stays level.
+   - If it fails: load one section before the start and stay on it. NVIDIA's example with 640,000 instances and
+     931 million triangles takes 31 GB on the card and 110 GB of memory ([scale]); NY 23A has 1,071,100 instances.
+4. **Make one car drivable.** First the Stallion GT (`coupe.usda`): rear drive, no turbo. A second layer over the file
+   makes it one rigid body with NVIDIA's vehicle schemas and the game's numbers (table below).
+   - We have: wheels as separate parts; the numbers in `src/motor.js`, `src/chassis.js` and `src/vetture.js`; NVIDIA's
+     extension `omni.physx.vehicle` in 6.3.0 ([release]), which takes arrow keys and gamepads ([vehicles]).
+   - New: a tool that writes the layer; a vehicle context and a ground group in the stage ([vehicles]); a table of tire
+     friction for each weather, by material path ([friction]). The small layer of step 3 gets one set of materials.
+   - Done when it stands still on a slope, and 0-60 mph, braking and bends fit our test bench (`tools/banco-guida.mjs`).
+   - If it fails: set wheel torques by script, without NVIDIA's engine ([custom]). Or run the game's driving model next
+     to Isaac Sim and send only the car's position. It then drives as in the game, but feels no collider.
+5. **Add a driver.** A script steers for the middle of the right lane and sets gas and brake for the bends ahead.
+   - We have: `frames.json` and the rules of our cruise control (`src/traffic.js`). New: the script ([controller]).
+   - Done when it drives all of NY 23A in its lane, dry, in rain and in snow, and touches no rail.
+   - If it fails: carry the car along `frames.json`. That is enough for a film and for sensor data.
+6. **Cameras and film.** A chase camera, cameras beside the road, pictures from the path tracer.
+   - We have: a camera and a picture writer in the appendix. The game's driving model runs without a picture and gives
+     the pose of body and wheels at every step (checked on NY 23A). So a film needs neither step 4 nor step 5.
+   - New: a tool that writes such a drive into a USD layer as motion, and camera paths.
+   - Done when a short film has calm leaves, wheels that roll on the road, and no missing piece.
+   - If it fails: load fewer pieces for each shot, take more samples for each picture.
+7. **Optional: sensors, labels, ROS 2.** Camera with depth and class pictures ([camera]), lidar ([lidar]) and IMU
+   ([imu]) on the car; ROS 2 runs on Windows through Pixi ([ros]). We have: the labels. New: mounts, recording, a graph
+   for ROS 2. What a lidar ray does at a cut-out leaf: not stated. Done when class pictures fit the camera pictures,
+   lidar points lie on the road, and a program outside Isaac Sim drives the car.
+
+| The car's numbers | in NVIDIA's vehicle schema |
+|---|---|
+| direct | weight, center of gravity, inertia; wheel size, weight, inertia; torque curve (8 points at most, ours have 7 or 8), redline, flywheel; gears with the final drive in them, shift time; front/rear split; steering lock, wheelbase, track; brake torque and its split, hand brake; spring rate, sprung mass |
+| roughly | damping (one value, we have two); spring travel (NVIDIA's spring has [no force at full droop](https://nvidia-omniverse.github.io/PhysX/physx/5.6.1/docs/Vehicles.html), so travel is static sag plus our bump travel); tires (stiffness and a friction curve of three points instead of our Magic Formula); automatic gearbox; lean and dive |
+| no field ([list](https://docs.omniverse.nvidia.com/kit/docs/omni_usd_schema_physics/latest/physxschema/annotated.html)) | turbo lag, differential locks, anti-roll bars, grip that falls with load, tire warmth and delay, drag and wing, ABS, traction and stability control, brake fade, puddles, fallen leaves, ruts, damage |
+
+### What will look different, and why
+
+- **Tone:** colors, haze, glow and wet shine come from the game's own shaders. Isaac Sim has its own light and tone.
+- **Leaves:** they stand still, and the light through them is painted on, because the plain material lets none through.
+- **World:** a stage is one moment: no wind, moving water, rain, snowfall or traffic. Windows have no rooms behind them.
+- **Ground:** no puddles, cracks, seams or snow depth; thinner grass, hard borders (see "What is only approximated").
+- **Driving:** NVIDIA's tires are simpler, and ABS and stability control are missing. The car slides in another way.
+
+### Your decisions
+
+1. **The download and NVIDIA's terms.** 9.9 GB, free. Isaac Sim is free for "internal R&D and development purposes",
+   and films or data made with it may be sold without a paid license ([faq]). Omniverse, its base, is free for
+   individuals too. Whoever downloads or uses it accepts NVIDIA's Software License Agreement and Product Specific
+   Terms ([terms]). A login may be asked for ([install]). We can prepare sky, layers and recorded drive without it.
+2. **The graphics driver.** This PC has 595.79; NVIDIA tested 595.97 ([requirements]). Update first, or only on
+   trouble? The rest of the PC meets NVIDIA's "good" column: RTX 5090, 64 GB of memory, 1.5 TB free.
+3. **Which demo.** *A film:* steps 1, 2 and 6. *A drivable road:* steps 1 to 4, and 5 if it should drive by itself.
+   *Sensor data for robots:* steps 1, 2, 3 and 7, with the car carried along the road. Our advice: the film first, on
+   one section of NY 23A. It has the least new work and shows whether light and leaves hold. Then the drivable road.
+
+[requirements]: https://docs.isaacsim.omniverse.nvidia.com/6.3.0/installation/requirements.html
+[install]: https://docs.isaacsim.omniverse.nvidia.com/6.3.0/installation/install_workstation.html
+[dome1]: https://openusd.org/release/user_guides/schemas/usdLux/DomeLight_1.html
+[dome]: https://openusd.org/release/user_guides/schemas/usdLux/DomeLight.html
+[lighting]: https://docs.omniverse.nvidia.com/materials-and-rendering/latest/lighting.html
+[omnipbr]: https://docs.omniverse.nvidia.com/materials-and-rendering/latest/templates/OmniPBR.html
+[omnisurface]: https://docs.omniverse.nvidia.com/materials-and-rendering/latest/templates/parameters/OmniSurface_Geometry.html
+[text]: https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/independent/asset-structure-principles.html
+[cooking]: https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/dev_guide/rigid_bodies_articulations/collision.html
+[scale]: https://docs.omniverse.nvidia.com/dang/latest/guide/performance.html
+[release]: https://docs.isaacsim.omniverse.nvidia.com/6.3.0/overview/release_notes.html
+[vehicles]: https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/dev_guide/vehicles/vehicles.html
+[friction]: https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/extensions/ux/source/omni.physx.vehicle/docs/collision_filtering_and_materials.html
+[custom]: https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/extensions/ux/source/omni.physx.vehicle/docs/usd_representation.html
+[controller]: https://docs.omniverse.nvidia.com/kit/docs/omni_usd_schema_physics/latest/physxschema/class_physx_schema_physx_vehicle_controller_a_p_i.html
+[camera]: https://docs.isaacsim.omniverse.nvidia.com/6.3.0/sensors/isaacsim_sensors_camera.html
+[lidar]: https://docs.isaacsim.omniverse.nvidia.com/6.3.0/sensors/isaacsim_sensors_rtx_lidar.html
+[imu]: https://docs.isaacsim.omniverse.nvidia.com/6.3.0/sensors/isaacsim_sensors_physics_imu.html
+[ros]: https://docs.isaacsim.omniverse.nvidia.com/6.3.0/installation/install_ros.html
+[faq]: https://docs.isaacsim.omniverse.nvidia.com/6.3.0/common/license-faq.html
+[terms]: https://docs.omniverse.nvidia.com/dev-guide/latest/common/NVIDIA_Omniverse_License_Agreement.html
+
 ## Real roads (current)
 
 The game drives six real New York roads: ny23a, whiteface, ny86, ny9n, ny73

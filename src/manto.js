@@ -155,6 +155,19 @@ a:/*glsl*/`  vec2 dX=dFdx(coord),dY=dFdy(coord),wrapD=vec2(coord.x,d-400.*floor(
   vec2 sG=vec2(coord.x,d-220.*floor(d/220.))/2.2,gG=dX/2.2,hG=dY/2.2;
   float ragged=lane+(.3*(.45-hS)+.18*large+.1*(texture2D(fields,vec2(.37,d*.09)).g-.5))*(.3+.9*age)-.06*old*smoothstep(.55,.8,texture2D(fields,vec2(.71,d*.031)).r);
   sideGutter=smoothstep(4.05,4.12,ragged);
+  // Out of the villages the edge of the slab is broken: frost and lorries have bitten pieces a forearm long out of it, between them it stands a hand farther out (under a new cover
+  // it is nearly whole). Below it, two fingers deeper and in its shade, lies the shoulder. (The same edge as in ricca.js.)
+  float fuori=-1.;vec4 morso=vec4(.5),briciole=vec4(.5);
+  // (Where a side street comes in the asphalt goes on into it.)
+  float segno=inside<.01?-paint.b*4.:0.,segni=floor(segno+.5)*step(fwidth(segno),1e-4);bool foce=coord.x>0.?mod(segni,64.)>31.5:segni>63.5;if(foce)sideGutter=0.;
+  if(lane>3.7&&inside<.5&&paint.r>-.1&&!foce){
+    float street=0.;for(int i=0;i<6;i++)street=max(street,step(streets[i].x,d)*step(d,streets[i].y));
+    if(street<.5){
+      float pe=max(.0012,fwidth(coord.x));morso=texture2D(fields,coord*vec2(.43,.39)+.23);briciole=texture2D(fields,coord*vec2(1.7,.9));
+      fuori=lane+(.4*(texture2D(fields,vec2(coord.x<0.?.31:.74,d*.083)).g-.5)+.55*(morso.r-.5)+.12*(briciole.r-.5)+.14*(.45-hS))*(.35+.85*age)-4.16;
+      sideGutter=smoothstep(-.006-.5*pe,.006+.5*pe,fuori);
+    }
+  }
 `,
 b:/*glsl*/`  vec3 sunColor=keyLight*(.1+.92*max(0.,dot(norm,sun)));
   vec3 base=alb*(1.+large*.16+fine*.06);
@@ -244,8 +257,22 @@ c:/*glsl*/`  vec4 slow=texture2D(fields,vec2(coord.x*.017+.37,d*.0029)),mid_=tex
   // Beyond the edge: gravel, and what the tyres have dragged of it onto the asphalt.
   if(sideGutter>.001){
     vec3 stones=textureGrad(gravelMap,sG,gG,hG).rgb*4.2;
-    base=mix(base,mix(vec3(dot(stones,vec3(.3,.59,.11))),stones,.75),sideGutter);
+    if(fuori>-.9){
+      vec3 ghiaia=stones;
+      // The shoulder: sand and dust with single stones, toward the verge earth, in tongues.
+      float g=dot(stones,vec3(.3,.59,.11)),t=.5*mid_.g+.6*morso.g+.35*briciole.r-.5-(4.6-lane)*1.4,g2=dot(textureGrad(gravelMap,sG*2.3+.37,gG*2.3,hG*2.3).rgb,vec3(.3,.59,.11))*4.2;
+      vec3 sabbia=min(g,.17+.1*g)*mix(vec3(1.22,.98,.72),vec3(1.06,1.,.9),smoothstep(.12,.3,g))*(.62+.5*morso.b);
+      stones=mix(sabbia,vec3(.115,.078,.047)*(.35+3.*min(g2,.4))*(.7+.6*briciole.b),smoothstep(-.1,.12,t+.5*(g2-.2)));
+      nS.xy=mix(nS.xy,vec2(g-dot(textureGrad(gravelMap,sG+vec2(.004,0.),gG,hG).rgb,vec3(.3,.59,.11))*4.2,g-dot(textureGrad(gravelMap,sG+vec2(0.,.004),gG,hG).rgb,vec3(.3,.59,.11))*4.2)*.9,sideGutter);
+      // (a pull-off goes on beyond the shoulder: its gravel, not the earth of the verge)
+      stones=mix(stones,mix(vec3(g),ghiaia,.75),smoothstep(4.55,5.,lane+.5*(morso.b-.5)));
+      base=mix(base,stones,sideGutter);moisture*=1.-.42*sideGutter;
+    }else base=mix(base,mix(vec3(dot(stones,vec3(.3,.59,.11))),stones,.75),sideGutter);
     arm=mix(arm,vec3(.9,.9,0.),sideGutter);hS=mix(hS,.35,sideGutter);roughS=mix(roughS,.92,sideGutter);
+  }
+  if(abs(fuori)<.14){
+    float vede=(1.-smoothstep(.015,.06,pd))*(.35+.65*age),giu=smoothstep(-.006,.01,fuori)*(1.-smoothstep(.015,.11,fuori)),labbro=smoothstep(-.05,-.012,fuori)*(1.-smoothstep(-.012,.002,fuori));
+    base*=1.-(.66*giu-.25*labbro)*vede;
   }
 `,
 d:'',
@@ -270,7 +297,7 @@ e:/*glsl*/`  float chipPx=max(fw,pd);
   float worn=smoothstep(thin-.16,thin+.16,1.02-hS*.95+.55*(flake-.5)+.1*fresh)*scuff;
   // Repaired since the lines were painted, or not.
   float over=mix(1.,step(.45,fract(patchId*11.3)),inside_);
-  edge*=worn*over*(1.-mouth);centre*=worn*over;walk*=worn*(1.-.6*exp(-sq((abs(lane-1.97)-.82)*3.)));
+  edge*=worn*over*(1.-mouth)*(1.-sideGutter);centre*=worn*over;walk*=worn*(1.-.6*exp(-sq((abs(lane-1.97)-.82)*3.)));
   float ghost=0.;
   if(segHash>.6&&age>.3){
     // What is left of an earlier layout, a hand beside the present one.

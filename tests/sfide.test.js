@@ -26,13 +26,15 @@ function game(store){
   return app
 }
 function drive(app,limit=200){
-  const s=app.state,me=racer({polite:true,lane:1})
+  // (he does not know the slalom's rules and drives into its cars at any speed; with the four-wheel model he goes slowly enough there not to end as a wreck)
+  const s=app.state,me=racer({polite:true,lane:1,top:s.fisica&&s.sfida?.kind==='slalom'?22:60})
   while(!s.finished&&s.runTime<limit)s.tick(s.countdown>0?{throttle:.6}:me.controls(s,TICK))
   assert.ok(s.finished,'the run ends')
   const r={course:s.course,time:s.timing,previous:0,fresh:true,targets:[1,2,3],medal:0,place:s.race?.place||0}
   return app.sfide.finish(r)
 }
 
+const {abs,sign}=Math
 test('levels grow, storage survives and rubbish in it does not matter',()=>{
   assert.equal(sprintCount,19)
   for(let n=2;n<=LEVELS;n++)assert.ok(xpFor(n)-xpFor(n-1)>(n>2?xpFor(n-1)-xpFor(n-2):0)-1)
@@ -108,10 +110,10 @@ test('hints come one at a time and go for good once understood',()=>{
   const app=game(),hints=[]
   globalThis.matchMedia??=()=>({matches:false})
   app.state.event=(t,d)=>{if(t==='hint')hints.push(d)}
-  const p=new Primi(app),me=racer({polite:true,lane:1})
+  const p=new Primi(app),me=racer({polite:true,lane:1,stop:.95}) // (late and hard on the brakes, as the hint wants to see it)
   app.sfide.play('quick')
   const s=app.state
-  while(!s.finished&&s.runTime<90){const c=s.countdown>.3?{throttle:0}:s.countdown>0?{throttle:1}:{...me.controls(s,TICK)};s.tick(c);p.tick(s,{...c,turn:c.turn||0,brake:c.brake||0})}
+  while(!s.finished&&s.runTime<90){const c=s.countdown>.3?{throttle:0}:s.countdown>0?{throttle:1}:{...me.controls(s,TICK)};s.tick(c);p.tick(s,{...c,turn:abs(c.turn||0)>.08?sign(c.turn):0,brake:c.brake||0})} // (with keys every correction is a whole one)
   assert.equal(hints[0].id,'go');assert.equal(hints[1].done,true)
   for(let i=1;i<hints.length;i++)assert.notEqual(hints[i].done,hints[i-1].done)
   assert.ok(app.progress.hint('go')&&app.progress.hint('steer')&&app.progress.hint('brake'))

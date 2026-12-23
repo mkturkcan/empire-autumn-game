@@ -1,14 +1,19 @@
 // Colpo • the moment of a blow, and what comes after. The clock stops for a few
 // frames, a big one goes on in slow motion, the camera is thrown along the force
-// and shivers; then the drive goes on. A car that stands on its wheels is the
-// driver's again within a second, dented as it is. One that lies on its roof,
-// hangs in a tree or went too far out is set back on the road, rolling.
+// and shivers; then the drive goes on, with the dents. After a real crash (grave),
+// or when the car lies on its roof, hangs in a tree or went too far out, one sees
+// it happen, and then the car stands on the road again, whole and rolling
+// (drive.js recover, crash-fx.js rebase; the cut between is taglio.js).
 // The strength is a setting: 1 full, .45 light, 0 off.
 import {clamp,smooth} from './route.js'
 import {ripresa} from './ripresa.js'
 
 const {abs,exp,hypot,max,min,sin}=Math
-export const STUN=.72            // s of the drive: the driver sees stars
+// How long one looks on after a real crash, s on the wall: just over the limit, and the worst. Against the clock and in a race always the first.
+export const GUARDA=[1,1.6]
+// A real crash: 15 m/s in one blow (contact.js, the car is a wreck), or 12 within about a second (a corner caught: several blows, none of them that hard;
+// the driver sat before the wreck for four seconds), or driven into something at more than 45 mph.
+export const GRAVE={somma:12,urto:20}
 const quota=(s,cinema)=>!cinema?0:s.racing||s.competing?.4:1
 
 export const colpo={
@@ -18,7 +23,9 @@ export const colpo={
   rate:1,                         // what the clock of the drive makes of a second now
   trema:0,spinta:0,t:0,lx:0,ly:0,lz:0,twist:0,
   prima:-9,forte:0,
-  clear(){this.fermo=this.lento=this.trema=this.spinta=this.twist=0;this.rate=1;this.prima=-9;this.forte=0},
+  dal:null,duro:0,                // when the crash was that one looks at now (t), and how hard
+  grave:false,somma:0,quando:0,   // a real crash though no single blow made a wreck of it; the blows of the last second, and when the last of them was (drive time)
+  clear(){this.dal=null;this.duro=this.somma=0;this.grave=false;this.fermo=this.lento=this.trema=this.spinta=this.twist=0;this.rate=1;this.prima=-9;this.forte=0},
   // Seconds of the drive in dt seconds on the wall. Once per frame, before the ticks.
   tempo(s,dt){
     const real=dt
@@ -43,6 +50,11 @@ export const colpo={
   // A contact as the solver reports it (drive.js notifyContact).
   hit(s,data){
     const A=this.forza,dv=data.deltaV||0
+    if(!data.scrape&&!data.soft&&!data.ground&&dv>=3){
+      this.somma=this.somma*exp(-1.2*max(0,s.time-this.quando))+dv;this.quando=s.time
+      if(this.somma>=GRAVE.somma||(data.closing||0)>=GRAVE.urto&&dv>=5)this.grave=true
+    }
+    if(data.critical||this.grave){this.duro=max(this.duro,dv,this.grave?this.somma:0);this.dal??=this.t}
     if(!A||data.soft&&dv<3)return
     if(data.scrape){this.trema=max(this.trema,min(.3,.05+.035*dv)*A);return}
     if(dv<.9)return
@@ -62,7 +74,8 @@ export const colpo={
     if(dv>2.4)this.fermo=max(this.fermo,(.018+.066*big)*A*(.35+.65*again))
     const slow=dv>=8.5?quota(s,this.cinema)*A*(data.ground?.6:1):0
     if(slow>0){
-      const h=smooth(8.5,19,dv),long=(.42+.95*h)*slow
+      // (a real crash stays slow until it is cut away)
+      const h=smooth(8.5,19,dv),long=data.critical||this.grave?this.guarda(s)+.25:(.42+.95*h)*slow
       if(!this.lento||long>this.lento-this.eta){this.lento=long;this.eta=0;this.basso=1-(.52+.3*h)*min(1,.6+slow*.4)}
     }
   },
@@ -80,16 +93,17 @@ export const colpo={
     cam.fov-=6.5*this.spinta*(index>=2?.5:1)
     return true
   },
-  // Once per tick: what becomes of the car. Returns true when it has to be set back.
+  guarda(s){return GUARDA[0]+(GUARDA[1]-GUARDA[0])*(s.racing||s.competing?0:smooth(16,34,this.duro))},
+  // Once per tick: what becomes of the car. True when it has to be set back, and then in every tick until that is done (drive.js recover).
   dopo(s){
     const b=s.volo
     if(s.pair)return s.wrecked&&s.wreckTime>2.4
-    if(s.wrecked&&s.wreckTime>STUN&&(!b||b.grounded>2&&b.level>.7)){
-      // Its driver shakes his head and goes on, with what the car has left.
-      s.wrecked=false;s.wreckTime=0;s.incident=null
-      s.engineDamage=min(s.engineDamage||0,.34);s.bodyWear=min(s.bodyWear||0,.6)
-      s.event?.('revive',null)
+    if(!s.wrecked&&!this.grave)this.dal=null
+    else{
+      this.dal??=this.t
+      // (the clock on the wall; where nobody winds it, in a test or behind a tool, the time of the drive)
+      if(max(this.t-this.dal,s.wrecked?s.wreckTime:s.time-this.quando)>=(b&&!(b.grounded>2)?GUARDA[1]:this.guarda(s)))return true
     }
-    return b?b.stuck>.75||b.far>.2||b.wedged>2.6||s.wrecked&&s.wreckTime>3.4:s.wrecked&&s.wreckTime>2.4
+    return !!b&&(b.stuck>.75||b.far>.2||b.wedged>2.6)
   }
 }

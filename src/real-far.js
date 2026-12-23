@@ -14,7 +14,7 @@ import {relay} from './staffetta.js'
 import {farSunGLSL,farGroundGLSL,montiUniforms} from './monti.js'
 import {fallHueGLSL} from './bosco.js'
 import {common} from './light.js'
-import {alpineSurface} from './alpine.js'
+import {alpineFar} from './alpine.js'
 import {highland,forestUniforms} from './crinale.js'
 import {sink} from './balze.js'
 import {schiarisci,Fascio,sottile,BLOCK} from './fascio.js'
@@ -131,6 +131,7 @@ const lieHead=/varying vec3 P,N;\s*varying vec4 vFar;/,lieMain='void main(){',li
 varying vec3 P;
 uniform sampler2D farLie;
 uniform vec4 farFine,farWide,farSize; // corner, points a metre, first point in the picture; points of the fine grid, one over the size of the picture
+// (slope in x and z, lake, and how deep the point lies in a hollow: 8 steps a metre, 128 is level)
 vec4 lie(){
   vec2 q=(P.xz-farFine.xy)*farFine.z;
   if(q!=clamp(q,vec2(0.),farSize.xy))q=(P.xz-farWide.xy)*farWide.z+vec2(farWide.w,0.);
@@ -154,18 +155,19 @@ function* farLean(u,whole){
   for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++)sl.set(slopeAt(g,i,j),2*(j*g.w+i))
   const blend=(A,n,q,x,z)=>{const a=Math.min(g.w-1.001,Math.max(0,(x-g.x0)/g.step)),b=Math.min(g.h-1.001,Math.max(0,(z-g.z0)/g.step)),i=Math.floor(a),j=Math.floor(b),s=a-i,t=b-j,k=j*g.w+i,v=o=>A[n*o+q];return (v(k)*(1-s)+v(k+1)*s)*(1-t)+(v(k+g.w)*(1-s)+v(k+g.w+1)*s)*t}
   // the picture: slope and lakes, the wide grid to the right of the fine one
+  const cavo=(A,w,h,i,j,o,e)=>i<o||j<o||i>=w-o||j>=h-o?128:Math.round(Math.min(255,Math.max(0,128+8*e*((A[(j-o)*w+i]+A[(j+o)*w+i]+A[j*w+i-o]+A[j*w+i+o])/4-A[j*w+i])))),piega=Math.max(1,Math.round(40/step))
   const PW=W+1+g.w,PH=Math.max(H,g.h),pic=new Uint8Array(4*PW*PH),dot=(k,gx,gz,l,o)=>{const e=127/Math.hypot(gx,1,gz);pic[k]=Math.round(128-gx*e);pic[k+1]=Math.round(128-gz*e);pic[k+2]=Math.round(255*l);pic[k+3]=o}
   const n=W*H,z=new Float32Array(n),near=new Float32Array(n),pins=new Uint8Array(n),by=new Map(),t={}
   for(let j=0;j<H;j++){if(!(j&3))yield;for(let i=0;i<W;i++){
     const k=j*W+i,x=X0+i*step,q=Z0+j*step,a=i+oi,b=j+oj,own=x>=rim[0]&&q>=rim[1]&&x<=rim[2]&&q<=rim[3],o=b*w+a
     near[k]=Math.max(20,distante(x,q)-12)
     if(own){
-      z[k]=y[o]-(water[o]?flat[o]?4:.6:0);dot(4*(j*PW+i),...slopeAt(farLand,a,b),lake[o],farLand.open[o])
+      z[k]=y[o]-(water[o]?flat[o]?4:.6:0);dot(4*(j*PW+i),...slopeAt(farLand,a,b),lake[o],cavo(y,w,h,a,b,piega,1))
       if(R.away[o]<TAKE+30){pins[k]=1;toRoad(x,q,t);by.set(k,[t.d,t.l])}
       if(sea&&y[o]<-1){let on=0;for(let e=-1;e<2;e++)for(let c=-1;c<2;c++)if(a+c>=0&&b+e>=0&&a+c<w&&b+e<h&&y[o+e*w+c]>=-1)on=1;if(!on)z[k]=NaN}
-    }else{z[k]=onGrid(bed,x,q);dot(4*(j*PW+i),blend(sl,2,0,x,q),blend(sl,2,1,x,q),blend(wideLake,1,0,x,q),0)}
+    }else{z[k]=onGrid(bed,x,q);dot(4*(j*PW+i),blend(sl,2,0,x,q),blend(sl,2,1,x,q),blend(wideLake,1,0,x,q),128)}
   }}
-  for(let k=0;k<wide;k++)dot(4*((k/g.w|0)*PW+W+1+k%g.w),sl[2*k],sl[2*k+1],wideLake[k],0)
+  for(let k=0;k<wide;k++)dot(4*((k/g.w|0)*PW+W+1+k%g.w),sl[2*k],sl[2*k+1],wideLake[k],cavo(g.y,g.w,g.h,k%g.w,k/g.w|0,1,.25))
   const pos=[],road=[],idx=[],pieces=[],own=new Int32Array(2*n).fill(-1),blocks=yield* schiarisci({w:W,h:H,z,cell:step,pin:k=>pins[k]===1,near,flip:true})
   const vert=(x,h,q,d=-1e5,l=1e3)=>{pos.push(x,h,q);road.push(d,l);return pos.length/3-1}
   const ball=(from,levels)=>{const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let k=from;k<idx.length;k++)for(let e=0;e<3;e++){const v=pos[3*idx[k]+e];if(v<lo[e])lo[e]=v;if(v>hi[e])hi[e]=v}
@@ -175,15 +177,15 @@ function* farLean(u,whole){
   const spots=(h,w_,H_,x_,z_,s,i0,j0,n_,c)=>{const o=[];for(let j=j0;j<Math.min(H_-1,j0+n_);j+=c)for(let i=i0;i<Math.min(w_-1,i0+n_);i+=c){let t=-1e9;for(let q=j;q<=Math.min(H_-1,j+c);q++)for(let p=i;p<=Math.min(w_-1,i+c);p++)if(h[q*w_+p]>t)t=h[q*w_+p];if(t>-1e8)o.push([x_+(i+c/2)*s,z_+(j+c/2)*s,c*s*.71,t+3])}return o}
   for(const b of blocks){yield;const from=idx.length;b.fine=put(b.levels[0].idx);b.ball={...ball(from),spots:spots(z,W,H,X0,Z0,step,b.i,b.j,B,8)}}
   // the wide grid, 3.2 km to a piece
-  const at=new Int32Array(wide).fill(-1),node=k=>at[k]<0?at[k]=vert(g.x0+k%g.w*g.step,low[k],g.z0+(k/g.w|0)*g.step):at[k],frame=[X0,Z0,X1,Z1]
+  const at=new Int32Array(wide).fill(-1),node=k=>at[k]<0?at[k]=vert(g.x0+k%g.w*g.step,low[k],g.z0+(k/g.w|0)*g.step):at[k],frame=[X0+12,Z0+12,X1-12,Z1-12]
   for(let j0=1;j0<g.h;j0+=16)for(let i0=1;i0<g.w;i0+=16){
     yield
     const start=idx.length
     for(let j=j0;j<Math.min(g.h,j0+16);j++)for(let i=i0;i<Math.min(g.w,i0+16);i++){
       const a=(j-1)*g.w+i-1,b=a+1,c=a+g.w,d=c+1,xa=g.x0+(i-1)*g.step,za=g.z0+(j-1)*g.step,xb=xa+g.step,zb=za+g.step
       if(g.v[a]===-32768||g.v[b]===-32768||g.v[c]===-32768||g.v[d]===-32768)continue
-      if(xa>=X0&&xb<=X1&&za>=Z0&&zb<=Z1)continue
-      if(xb<=X0||xa>=X1||zb<=Z0||za>=Z1){for(const k of [a,c,b,b,c,d])idx.push(node(k));continue}
+      if(xa>=frame[0]&&xb<=frame[2]&&za>=frame[1]&&zb<=frame[3])continue
+      if(xb<=frame[0]||xa>=frame[2]||zb<=frame[1]||za>=frame[3]){for(const k of [a,c,b,b,c,d])idx.push(node(k));continue}
       for(const tri of [[a,c,b],[b,c,d]])for(const p of outside(tri.map(k=>[g.x0+k%g.w*g.step,low[k],g.z0+(k/g.w|0)*g.step]),frame)){const v=p.map(q=>vert(...q));for(let k=2;k<v.length;k++)idx.push(v[0],v[k-1],v[k])}
     }
     if(idx.length>start)pieces.push({...ball(start,[{e:0,start,count:idx.length-start}]),spots:spots(low,g.w,g.h,g.x0,g.z0,g.step,i0-1,j0-1,16,4)})
@@ -196,7 +198,7 @@ function* farLean(u,whole){
   yield;geo.setIndex(new T.BufferAttribute(new Uint32Array(idx),1));geo.setDrawRange(0,finest);yield
   const tex=new T.DataTexture(pic,PW,PH,T.RGBAFormat,T.UnsignedByteType);tex.minFilter=tex.magFilter=T.LinearFilter;tex.generateMipmaps=false;tex.name='Skyline • slope and lakes';tex.needsUpdate=true
   Object.assign(u,{farLie:{value:tex},farFine:{value:new T.Vector4(X0,Z0,1/step,0)},farWide:{value:new T.Vector4(g.x0,g.z0,1/g.step,W+1)},farSize:{value:new T.Vector4(W-1,H-1,1/PW,1/PH)}})
-  const mat=new T.ShaderMaterial({name:'Skyline • survey ground',vertexShader:lieVertex,fragmentShader:common+lontanoLieve.replace(lieHead,()=>lieFragment).replace(lieMain,()=>lieMain+'\n  vec4 lie_=lie(),vFar=vec4(lie_.z,lie_.w,0.,0.);vec3 N=vec3(lie_.x*2.00787-1.00393,0.,lie_.y*2.00787-1.00393);N.y=sqrt(max(.0025,1.-dot(N,N)));'),uniforms:u,defines:sea?{LONTANO:1,BASIN:1}:{LONTANO:1}})
+  const mat=new T.ShaderMaterial({name:'Skyline • survey ground',vertexShader:lieVertex,fragmentShader:common+lontanoLieve.replace(lieHead,()=>lieFragment).replace(lieMain,()=>lieMain+'\n  vec4 lie_=lie(),vFar=vec4(lie_.z,(lie_.w-.502)*32.,0.,0.);vec3 N=vec3(lie_.x*2.00787-1.00393,0.,lie_.y*2.00787-1.00393);N.y=sqrt(max(.0025,1.-dot(N,N)));'),uniforms:u,defines:sea?{LONTANO:1,BASIN:1}:{LONTANO:1}})
   const m=new Fascio(geo,mat,pieces),root=new T.Group();m.name='Skyline • 20 m';m.layers.set(7);m.renderOrder=8;m.userData.part=true;m.userData.whole=whole;m.land=orizzonte()
   root.name='Skyline • survey';root.add(m);root.userData.note=`${pieces.length} pieces, ${pos.length/3} corners, ${(finest/3e3).toFixed(0)} k triangles at the finest`
   return root
@@ -269,7 +271,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }
 `
-const fragment=common+alpineSurface+/*glsl*/`
+const fragment=common+alpineFar+/*glsl*/`
 uniform sampler2D schist;
 varying vec3 P,N;
 varying float H,L;
@@ -354,7 +356,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }
 `
-const crestFragment=common+alpineSurface+/*glsl*/`
+const crestFragment=common+alpineFar+/*glsl*/`
 uniform sampler2D schist;
 `+highland+farSunGLSL+farGroundGLSL+/*glsl*/`
 uniform sampler2D crestAtlas;

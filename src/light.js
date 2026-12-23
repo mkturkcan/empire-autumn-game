@@ -53,7 +53,7 @@ export class LightRig {
       shadeVP:U(M()), shadeDepth:U(null), shadePixel:U(1/2048), passId:U(0),
       shadeLastVP:U(M()), shadeLast:U(null), shadeHistory:U(0),
       // Rolling maps (rullo.js): shadeDepth is the main one, shadeLast the contact map, shadeFar the wide one.
-      shadeRoll:U(new T.Vector2()),shadeFarRoll:U(new T.Vector2()),shadeLastHome:U(new T.Vector4()),shadeStep:U(new T.Vector4()),shadeNear:U(new T.Vector4()),shadeWide:U(V()),taglio:U(1e4),
+      shadeRoll:U(new T.Vector2()),shadeFarRoll:U(new T.Vector2()),shadeLastHome:U(new T.Vector4()),shadeStep:U(new T.Vector4()),shadeNear:U(new T.Vector4()),shadeWide:U(V()),taglio:U(1e4),suolo:U(V()),
       // Far cascade: a coarse, rarely refreshed map that shades the
       // mid-distance forest and relief. shadeFarPixel 0 disables it.
       shadeFarVP:U(M()), shadeFar:U(null), shadeFarPixel:U(0),
@@ -218,9 +218,11 @@ export class LightRig {
         // [pioggia] A closed sky is brightest overhead and darkest at its edge, so the
         // air before the hills is a dark blue-grey, two thirds as bright as the
         // light on the ground. (It was brighter than the ground: white milk.)
-        const q=storm
+        // (The deck closes sooner than the light goes, nubi.js: two thirds of the way it is all but shut, and dark. The air before the hills goes with the deck,
+        // or while a front came up every ridge and tree far off stood white against it.)
+        const q=storm,v=smooth(.12,.6,deck)
         b.set(mix(b.x,mix(.455-a*.06,.3-a*.03,q),deck),mix(b.y,mix(.52-a*.11,.365-a*.07,q),deck),mix(b.z,mix(.59-a*.148,.45-a*.11,q),deck))
-        m.set(mix(m.x,mix(.285-a*.045,.165-a*.02,q),deck),mix(m.y,mix(.335-a*.075,.205-a*.035,q),deck),mix(m.z,mix(.392-a*.11,.255-a*.055,q),deck))
+        m.set(mix(m.x,mix(.285-a*.045,.165-a*.02,q),v),mix(m.y,mix(.335-a*.075,.205-a*.035,q),v),mix(m.z,mix(.392-a*.11,.255-a*.055,q),v))
       }else{
         b.set(mix(b.x,.489-a*.079,cover),mix(b.y,.541-a*.131,cover),mix(b.z,.593-a*.151,cover))
         m.set(mix(m.x,(real?.582:.566)-a*.107,cover),mix(m.y,.625-a*.159,cover),mix(m.z,(real?.648:.675)-a*.171,cover))
@@ -252,7 +254,7 @@ export class LightRig {
       u.skyFill.value.lerp(u.bounce.value,Math.max(deck,snow))
       // The air: the sky's own colour low over the horizon on each side.
       // [pioggia] Rain keeps a paler stretch of sky on the side of the sun, a storm a bright one.
-      const low=1-smooth(.1,.42,h),dull=1-cover+(1-snow)*(.07+.2*storm)*smooth(.5,.95,deck)
+      const low=1-smooth(.1,.42,h),velo=snow>0?deck:smooth(.12,.6,deck),dull=1-(storm?cover:velo)+(1-snow)*(.07+.2*storm)*smooth(.5,.95,deck)
       u.airAway.value.set(mix(.5,.36,low),mix(.61,.4,low),mix(.78,.52,low))
       // (While it snows a trace of peach is left on the side of the sun.)
       const peach=snow*cover
@@ -264,7 +266,7 @@ export class LightRig {
       // Lamps against what daylight is left. As long as the sun stands over the
       // horizon, even the shade has a hundred times their light: no patch on the road.
       u.lampGlow.value=Math.max(.035,.45*smooth(.85,1,a)*(1-.92*smooth(.01,.07,h)),cover*.9)
-      if(cover>0)u.airAway.value.lerp(u.mist.value,deck)
+      if(cover>0)u.airAway.value.lerp(u.mist.value,velo)
       this.#groundMist(d,rain,cover,snow)
       // [pioggia] Snow in the air hides far more than rain does. Heavy rain takes a
       // quarter of a slope 150 m off and leaves its darks dark; between the
@@ -462,7 +464,7 @@ vec3 fogTint(vec3 v){
     // the wet ridges stand white against a grey sky.
     // (A few degrees over the land the deck has half the light of its foot, and what stands
     // there in the rain takes the light of the cloud right behind it.)
-    return (airAway+airToward*(a2*a2*a2+.04*a))*(1.-.53*rainCloud*(1.-snowCover)*smoothstep(-.01,.14,v.y));
+    return (airAway+airToward*(a2*a2*a2+.04*a))*(1.-.516*smoothstep(.12,.6,rainCloud)*(1.-snowCover)*smoothstep(-.01,.14,v.y));
   }
   float k=sunShaft(v);
   // Cheap two-lobe in-scatter: a broad warm Mie glow toward the sun and a
@@ -499,6 +501,19 @@ float mistSum(float y){float h=y-groundMist.x;return h<0.?h:(1.-exp(-groundMist.
 // line in streaks. They cling to the woods, so they belong to the slope at p, and
 // hang above the eye: never where the car is about to drive. They end below the
 // skyline, for the sky behind a crest is clear and its trees would stand white.
+// A crown stands out before its slope. The strip that lies at its foot is not in front of the ground one sees behind it, a hundred metres on, and p knows only its own: so
+// trees stood white like hoarfrost before a dark wood, in the middle of autumn. A crown takes a share of the strips: little on a shoulder with open air behind, more where
+// the slope rises right behind it, less at its tip. Trees stand dark in the white, as they do. (Asked at the ground behind them instead, single trees got bands.)
+float strisceQui=1.;
+#ifndef LEGGERO
+float quotaStrisce(vec3 p,float z){
+  if(mistBand.z<=0.||terrainLightRect.w<.5||distance(p,cameraPosition)<=130.)return 1.;
+  vec3 t=terrainAt(p);vec2 b=(textureLod(terrainLightMap,vec3(t.xy*lightTile,0.),0.).gb*2.-1.)*t.z,d=p.xz-cameraPosition.xz;float r=max(1.,length(d));
+  // (the mean direction of the open sky leans away from a slope by half its angle; what counts is how much steeper than the view the ground rises)
+  float sale=-2.*dot(b,d)/(r*sqrt(max(.1,1.-dot(b,b))))-(p.y-cameraPosition.y)/r;
+  return mix(.12,.62,smoothstep(.04,.4,sale))*mix(1.15,.6,smoothstep(0.,.7,z));
+}
+#endif
 float mistStrips(vec3 p,float dist){
   vec3 e=p-cameraPosition;
   float az=atan(e.x,e.z)*10.18592+64.;
@@ -569,7 +584,7 @@ vec4 mistOver(vec3 p,float dist,vec3 v,float water,float lit){
   float a=tanh(clamp((y0-mistWood.x)*mistWood.y,-9.,9.)),b=tanh(clamp((p.y-mistWood.x)*mistWood.y,-9.,9.));
   float thin=abs(dy)<.5?1.-a*a:(b-a)/(dy*mistWood.y);
   float tau=groundMist.z*max(0.,dist-14.)*rho+mistWood.z*max(0.,dist-22.)*thin;
-  if(dist>130.&&mistBand.z>0.&&water>=0.)tau+=mistStrips(p,dist); // (water < 0: bare sky, no slope they could cling to)
+  if(dist>130.&&mistBand.z>0.&&water>=0.)tau+=mistStrips(p,dist)*strisceQui; // (water < 0: bare sky, no slope they could cling to)
   float g=.5+.5*dot(v,sun),g2=g*g;
   vec3 c=(mist*(1.+.28*relief+.22*rainCloud)+keyLight*lit*(.15+.05*sea+.5*g2*g2)*(1.+relief))*(1.-.15*sea);
   return vec4(mix(c,fogTint(v),sea*(1.-exp(-far*9e-5))),1.-exp(-tau));
@@ -647,6 +662,10 @@ vec3 paler(vec3 c){return mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,.5);}
 // How far a point is off the ground, 0 up to a metre and a half, 1 from five on (trunks and limbs say so): the contact map ends there, and what hangs in the next four metres
 // above such a point is in the main map alone. Without this the bough of a neighbour left the trunk in full sun, until the car had gone by.
 float shadeAloft=0.;
+// 1 on trunks and limbs. In the sun maps a tree is a painted card, and it stands right through the middle of its own stem: where the light goes along the stem's side the rows of texels lay
+// on it as rungs, a hand apart, up the whole trunk (ny23a 5700, 60 m off). So a stem asks from half a metre before itself on. (What its own crown takes, it knows by itself: nelFolto().
+// The boughs of the neighbours hang farther off and keep their shadows on it.)
+float shadeStem=0.;
 vec2 foltoQui=vec2(1.); // what the tree's own leaves leave of the sun (x) and of the sky (y): its trunk and limbs set it before they ask (nelFolto(), fronda.js)
 #endif
 vec3 groveLight(vec3 n,vec3 p){
@@ -677,6 +696,8 @@ vec3 groveLight(vec3 n,vec3 p){
   // side and a cool one, and the road in between the blue of the sky above it.
   float low=(1.-smoothstep(.1,.42,sun.y))*open;
   sky*=mix(vec3(1.),mix(vec3(.7,.9,1.2),vec3(1.2,1.04,.88),.5+.5*dot(n,normalize(vec3(sun.x,.12,sun.z)))),low);
+  // (Dim, but the eye still reads road, verge and rock there: more sky, and no bluer than before.)
+  sky*=1.+low*vec3(.8,.57,.38);
   // From across the road and from the litter on the floor, least from above. (Under
   // a closed deck, without sunlit crowns, from above.)
   vec3 leaf=(paler(crownGlow)*mix(.18+.2*low,1.,tl.y)+bounce*mix(vec3(.2,.19,.05),vec3(.18,.19,.2),snowCover))*leafy*mix(.74+.26*n.y,.6-.3*n.y,open);
@@ -684,9 +705,9 @@ vec3 groveLight(vec3 n,vec3 p){
   vec3 ground=keyLight*mix(vec3(.058,.053,.042),vec3(.056,.066,.09),snowCover)*(.55-.45*n.y)*mix(.4,1.,tl.y)*(1.-.5*roof);
   vec3 slope=keyLight*mix(vec3(.575,.455,.315),vec3(.38,.43,.54),snowCover)*tl.z*open;
 #ifdef LEGGERO
-  return (sky+leaf+needle+ground+slope)*foltoQui.y+lampLight(p,n)+beamLight(p,n)*lampGlow;
+  return (sky+leaf+needle+ground+slope)*(foltoQui.y*piede(p,n.y))+lampLight(p,n)+beamLight(p,n)*lampGlow;
 #else
-  return sky+leaf+needle+ground+slope+lampLight(p,n)+beamLight(p,n)*lampGlow;
+  return (sky+leaf+needle+ground+slope)*piede(p,n.y)+lampLight(p,n)+beamLight(p,n)*lampGlow;
 #endif
 }
 vec3 ambientLight(vec3 n,vec3 p){
@@ -742,7 +763,8 @@ void swayAt(vec3 p){
   shadeSway=-.5*(shadeVP*vec4(q.x,0.,q.y,0.)).xy;
 }
 #ifdef RULLO
-vec3 shadeFace=vec3(0.),shadeRise=vec3(0.); // which way the surface looks; how much it rises a metre farther across the rays (level ground does not), and whether that is too steep for texels, 0..1
+vec3 shadeFace=vec3(0.),shadeRise=vec3(0.); // which way the surface looks; how much it falls a metre farther across the rays (level ground does not), and whether that is too steep for texels, 0..1
+float shadeHang=0.; // a slope that rises away from the sun: the share of a tree's height that it takes off its shadow, 0..1
 #endif
 void leanOn(vec3 n){
 #ifdef RULLO
@@ -751,6 +773,7 @@ void leanOn(vec3 n){
   float e=sun.y/max(.06,dot(shadeFace,sun));
   shadeRise.xy=vec2(e*dot(shadeFace,a),e*dot(shadeFace,b)-b.y);
   shadeRise.z=smoothstep(.9,3.,max(abs(shadeRise.x),abs(shadeRise.y)));
+  shadeHang=sat(-shadeRise.y*b.y)*smoothstep(.1,.35,shadeFace.y);
 #elif !defined(LIEVE)
   vec3 a=vec3(shadeVP[0][0],shadeVP[1][0],shadeVP[2][0]),b=vec3(shadeVP[0][1],shadeVP[1][1],shadeVP[2][1]),c=vec3(shadeVP[0][2],shadeVP[1][2],shadeVP[2][2]);
   // (What the light only grazes, or does not reach at all, has no such plane any more:
@@ -893,6 +916,7 @@ float coverageAt(sampler2DShadow atlas,vec3 s){
 // The far map's texels are ~20 cm. Lift the receiver toward the light by a
 // few texels; the offset is invisible at the distances this map serves.
 float woodShade(vec3 p);
+float shadeOltre=0.; // metres towards the sun from which on the far map is asked, oltre()
 float farShadow(vec3 p){
 #ifdef RULLO
   vec3 s=(shadeVP*vec4(p,1.)).xyz*.5+.5;
@@ -912,11 +936,24 @@ float farShadow(vec3 p){
   if(g>=1.)return 1.;
   s.xy+=shadeFarRoll;
   if(passId>.5)return mix(texture(shadeFar,s),1.,g);
-  vec2 t=vec2(shadeFarPixel,shadeFarPixel*1.6)*.8;
-  float a=texture(shadeFar,s+vec3(t*vec2(.749,.36),0.))+texture(shadeFar,s-vec3(t*vec2(.749,.36),0.))+
-          texture(shadeFar,s+vec3(t*vec2(-.36,.749),0.))+texture(shadeFar,s-vec3(t*vec2(-.36,.749),0.));
+  vec2 t=vec2(shadeFarPixel,shadeFarPixel*1.6)*.8,o=vec2(.749,.36);
+#ifdef gl_FragDepthEXT
+  // (what stands so far off throws no edges: the sun makes them more than half a metre wide. The turn changes from picture to picture, as in softCoverage().)
+  if(shadeOltre>0.){float spin=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+shadeTurn+shadeSpin);o=vec2(cos(spin),sin(spin));t=max(t,vec2(2.7e-6,4.3e-6)*shadeOltre);}
+#endif
+  float a=texture(shadeFar,s+vec3(t*o,0.))+texture(shadeFar,s-vec3(t*o,0.))+
+          texture(shadeFar,s+vec3(t*vec2(-o.y,o.x),0.))+texture(shadeFar,s-vec3(t*vec2(-o.y,o.x),0.));
   return mix(a*.25,1.,g);
 #endif
+}
+// The fine map of the full game holds what stands within 142 m towards the sun, no more (renderer.js, shadow()). Under a low sun a wood on the ridge throws its
+// shadow much farther, and the road under it lay in full light. So the long map is asked besides, for what stands beyond the fine one; and where the fine one
+// gives way sideways, the long one takes over all of it. sunlit: the fine map's answer, already with its share w. z: the depth of the point there.
+float oltre(float sunlit,float w,float z,vec3 p){
+  if(shadeFarPixel<=0.)return w<1.?sunlit+(1.-w)*((shadeLite?1.:woodShade(p))-1.):sunlit;
+${real?/*glsl*/`  shadeOltre=max(0.,299.*z-22.)*max(0.,2.*w-1.);
+  float far=farShadow(p+sun*shadeOltre),near=1.+(sunlit-1.)*min(2.,1./max(w,.01));shadeOltre=0.;
+  return mix(min(near,far),near*far,sat(2.*w-1.)); // (at the seam both maps show the same trees)`:'  return w<1.?sunlit+(1.-w)*(farShadow(p)-1.):sunlit;'}
 }
 `+(true?nubiShade:/*glsl*/`
 // Cumulus shadows: the cloud layer itself, looked up along the sun ray at
@@ -968,43 +1005,87 @@ vec2 nelFolto(vec3 p,float via,float fitto){
 // The sun maps alone, 0 to 1. One read, two where maps change over or near the car: each level dissolves into the next over the last
 // third of its reach, by distance. Near the car the contact map draws what stands less than four metres over the ground, and the main
 // map is asked from there on upward; where that ends the main one takes over the rest again before the contact map lets go.
+// (Four metres of the tree that stands there. On a slope that rises towards the light's way the crown of the tree below is much nearer to the ground than that:
+// there the main map is asked from lower on, or the slopes beside the road had no shade of their woods until the car had left them behind.)
 bool shadeCrown=false;
-#if defined(RICCO)&&!defined(attribute)
-// One read makes a pyramid of every texel, whose corners show as steps along a slanting edge. So where the light changes, and only there, a strong machine
-// reads four places more: together they make a smooth hill of the texels round the point. Then the edge is drawn narrower again, and stays straight.
-// (crumpled sheet has an orlo of its own: scocca.js)
-float orloOmbra(sampler2DShadow m,vec3 s,vec2 texel){
-  // (All of it to 40 m, nothing from 60 m on. And none where the light only grazes a wall, a rock or a trunk: a wide look finds the thing itself there.)
-  float lit=SOLO(m,s),near=sat(gl_FragCoord.w*120.-2.)*(1.-shadeRise.z);
-  if(lit<=0.||lit>=1.||near<=0.||shadeLite)return lit;
-  vec2 k=shadeRise.xy*shadeStep.x*texel; // the depth a leaning surface gains from texel to texel (depth is height here)
-  vec2 z=vec2(textureSize(m,0)),f=fract(s.xy*z-.5),g=1.-f,v=(4.-6.*f*f+3.*f*f*f)/6.,l=g*g*g/6.+v,r=1.-l,a=v/l-1.-f,b=f*f*f/(6.*r)+1.-f,A=s.xy+a/z,B=s.xy+b/z;
-  a*=k;b*=k;
-  float hill=(SOLO(m,vec3(A,s.z+a.x+a.y))*l.x+SOLO(m,vec3(B.x,A.y,s.z+b.x+a.y))*r.x)*l.y+(SOLO(m,vec3(A.x,B.y,s.z+a.x+b.y))*l.x+SOLO(m,vec3(B,s.z+b.x+b.y))*r.x)*r.y;
-  // (Under a low sun it stays wide: there the edge of a wall three steps away is as soft as this.)
-  return mix(lit,sat((hill-.54)*(1.+shadeNear.x/max(1.e-4,shadeNear.w))+.54),near);
+#define RAGGIO .6 // half the width of the soft reads in the main map, texels: an edge of a quarter of a metre (with 1 small spots ran together, Cinematic has them single)
+#if defined(RICCO)&&!defined(attribute)&&!defined(LITE)&&!defined(UNA) // (LITE, the car's paint in this game, and what carries UNA always ask with one read, shadeLite: they do without the rest, which Apple's compiler would write out wherever they ask)
+// The sun is half a degree wide. What hangs six metres and more above the road, fifteen to forty along the ray, throws no edge narrower than a foot: patches of light run out softly, along the
+// sun twice as far as across it (the map lies across the rays), and a gap smaller than the disc is a dim round spot. Drawn with one read or sharpened again they were hard islands with bulging
+// rims, like the spots of a cow. So seven reads for all that hangs so high, six in a ring and the middle, which come nearest to a disc (four in the corners made every small gap a square).
+//   c: the place in the map, su: from this much depth above it on a thing counts as high, wide: half the ring's width in texels, texel: their size
+// What hangs lower stays as sharp as one read shows it: rails, posts, the feet of trunks. In the middle it cannot be told from the high things once these cover the place: then it is asked at
+// the brightest of the seven. (Without that a car at the edge of a roof's shade had a bright line through its own.)
+// (anello: the mean of the seven, the brightest, and which way that lies; no way at all if the middle itself is bright. d: where the ring begins. All reads are written out: in a loop
+// a chip waits for each of them before it asks for the next, which took twice the time.)
+vec4 anello(sampler2DShadow m,vec3 h,vec2 t,vec2 k,vec2 d){
+  vec2 e=.5*d+.866*vec2(-d.y,d.x),f=e-d,q=vec2(0.);vec3 A=vec3(d*t,dot(d,k)),B=vec3(e*t,dot(e,k)),C=B-A;
+  float o=SOLO(m,h),v=o,x=SOLO(m,h+C),y=SOLO(m,h-C);vec4 a=vec4(SOLO(m,h+A),SOLO(m,h-A),SOLO(m,h+B),SOLO(m,h-B));
+  if(o<.5){
+    if(a.x>v){v=a.x;q=d;}if(a.y>v){v=a.y;q=-d;}if(a.z>v){v=a.z;q=e;}if(a.w>v){v=a.w;q=-e;}if(x>v){v=x;q=f;}if(y>v){v=y;q=-f;}
+  }
+  return vec4((o+x+y+dot(a,vec4(1.)))/7.,v,q);
 }
-#define ORLO(m,s,texel) orloOmbra(m,s,texel)
-#else
-#define ORLO(m,s,texel) SOLO(m,s)
 #endif
 float mappe(vec3 p){
   vec3 s=(shadeVP*vec4(p,1.)).xyz*.5+.5,o=mat3(shadeVP)*shadeFace*.5;
-  float home=atHome(s.xy,shadeHome),close=shadeCrown?0.:atHome(s.xy,shadeLastHome),lit=1.;
+  float home=atHome(s.xy,shadeHome),close=atHome(s.xy,shadeLastHome)*float(!shadeCrown),lit=1.,stem=shadeStem*(.5*sun.y+.7*shadeStep.y)*inversesqrt(max(.05,1.-sun.y*sun.y));
+#if defined(RICCO)&&!defined(attribute)&&!defined(LITE)&&!defined(UNA)
+  float una=float(!shadeLite)*step(passId,1.5); // (0: one read is enough, for leaves and in what mirrors. And no a ? b : c with a read in it: the translator writes that out at length.)
+#endif
   if(home>0.){
     vec3 m=s+o*shadeStep.y*(1.3+1.5*shadeRise.z);
-    lit=ORLO(shadeDepth,vec3(m.xy+shadeRoll,m.z-shadeStep.x*(.05+4.*sat(2.*close-1.)*(1.-shadeAloft))),vec2(shadeStep.y));
+    float up=.05+stem+max(.35,4.*(1.-shadeHang))*sat(2.*close-1.)*(1.-shadeAloft);
+    vec3 c=vec3(m.xy+shadeRoll,m.z-shadeStep.x*up);
+#if defined(RICCO)&&!defined(attribute)&&!defined(LITE)&&!defined(UNA)
+    // The sun through layers: at the place where one lets most through the next nearer one is asked, and none any more where one leaves nothing. (Without that a car at the edge of a roof's
+    // shade had a bright line through its own.)
+    // Under a low sun a wood throws its shadow from a hundred metres off and more. From there the sun's disc makes every edge half a metre wide, and no single leaf shows any more: what
+    // stands farther than 140 m, as in the full game, oltre(). (From 90 m on, the streaks of the nearer trees ran together to one grey. The ring is turned from pixel to pixel and from picture to
+    // picture: standing still it drew a far pole seven times, side by side.)
+    float basso=una*(1.-smoothstep(.24,.3,sun.y)),ritto=1.-smoothstep(.3,.6,abs(shadeFace.y)),soft=una*sat(gl_FragCoord.w*120.*(1.+ritto)-2.)*(1.-shadeRise.z)*(1.-shadeStem);
+    vec4 r=vec4(1.,1.,0.,0.),q=r;
+    if(basso>0.){
+      vec2 k=.3*shadePixel/shadeStep.y*vec2(1.,1.6);float spin=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+shadeTurn+shadeSpin);
+      r=mix(r,anello(shadeDepth,vec3(c.xy,m.z-shadeStep.x*140.*sun.y),k,vec2(0.),vec2(cos(spin),sin(spin))),basso);c.xy+=r.zw*k;
+    }
+    lit=0.;
+    if(r.x>.004){
+      // What hangs high: soft patches on road and shoulder, all of it to 40 m, nothing from 60 m on. (An upright wall beyond the fine map: there every edge is soft, also that of its own eaves,
+      // and twice as far. With one read their shadows hung in teeth, a hand high.)
+      if(soft>0.){
+        vec2 k=RAGGIO*shadeRise.xy*shadeStep.x*shadeStep.y,w=vec2(RAGGIO*shadePixel);
+        q=mix(q,anello(shadeDepth,vec3(c.xy,c.z-shadeStep.x*max(0.,mix(6.5,.4,ritto*(1.-sat(2.*close)))-up)),w,k,vec2(1.,0.)),soft);c+=vec3(q.zw*w,dot(q.zw,k));
+      }
+      lit=r.x*min(1.,q.x*min(1.,SOLO(shadeDepth,c)/max(q.y,.01))/max(r.y,.01));
+    }
+#else
+    lit=SOLO(shadeDepth,c);
+#endif
   }
   if(home<1.){
     vec3 m=s+o*shadeStep.z*1.1;
-    float wide=atHome(s.xy,shadeFarHome),far=wide>0.?SOLO(shadeFar,vec3(m.xy*shadeWide.x+shadeWide.yz,m.z-shadeStep.x*.3)):1.;
-    lit=mix(wide<1.?mix(shadeLite?1.:woodShade(p),far,wide):far,lit,home);
+    float wide=atHome(s.xy,shadeFarHome),far=1.;
+    if(wide<1.)if(!shadeLite)far=woodShade(p);
+    if(wide>0.)far=mix(far,SOLO(shadeFar,vec3(m.xy*shadeWide.x+shadeWide.yz,m.z-shadeStep.x*.3)),wide);
+    lit=mix(far,lit,home);
   }
   if(close>0.){
     // (a wall is higher by so much from one texel to the next; what stands on level ground keeps its shadow at its foot)
     vec2 grain=shadeStep.w*vec2(1.,shadeNear.x/max(1.e-4,shadeNear.w));
     float off=shadeStep.w*(.6+2.2*shadeRise.z),room=.012+min(3.*shadeStep.w,dot(abs(shadeRise.xy),grain));
-    lit*=mix(1.,ORLO(shadeLast,vec3((s.xy+o.xy*off)*shadeNear.xw+shadeNear.yz,s.z+o.z*off-shadeStep.x*room),grain),sat(2.*close));
+    vec3 c=vec3((s.xy+o.xy*off)*shadeNear.xw+shadeNear.yz,s.z+o.z*off-shadeStep.x*room);
+#if defined(RICCO)&&!defined(attribute)&&!defined(LITE)&&!defined(UNA)
+    // (Four places on a turned square, a texel from the point, for all that stands in the fine map: with one read the texels stood along every slanting edge of house, pole and car as saw teeth.)
+    float soft=una*sat(gl_FragCoord.w*120.-2.)*(1.-shadeRise.z),ombra;
+    if(soft>0.){
+      vec2 w=soft/vec2(textureSize(shadeLast,0)),k=soft*shadeStep.x*shadeRise.xy*grain,e=vec2(.93,.367),g=vec2(-.367,.93);vec3 a=vec3(e*w,dot(e,k)),b=vec3(g*w,dot(g,k));
+      ombra=dot(vec4(SOLO(shadeLast,c+a),SOLO(shadeLast,c-a),SOLO(shadeLast,c+b),SOLO(shadeLast,c-b)),vec4(.25));
+    }else ombra=SOLO(shadeLast,c);
+    lit*=mix(1.,ombra,sat(2.*close));
+#else
+    lit*=mix(1.,SOLO(shadeLast,c),sat(2.*close));
+#endif
   }
   return lit;
 }
@@ -1029,8 +1110,8 @@ float staticShadow(vec3 p){
     w=mix(w,nearShare(last),shadeHistory);
   }
   sunlit=mix(1.,sunlit,home);w*=home;
-  // Hand what the near maps leave to the far cascade: near*w + far*(1-w).
-  if(w<1.)sunlit+=(1.-w)*((shadeFarPixel>0.?farShadow(p):shadeLite?1.:woodShade(p))-1.);
+  // What the near maps leave, and what they cannot know, the far one tells.
+  sunlit=oltre(sunlit,w,here.z,p);
   // Ridges beyond the maps' reach: the valley floor goes into the shade of
   // the far wall at sunset while the opposite slopes still glow.
   sunlit*=ridgeSun(p)*autoShade(p);
@@ -1072,7 +1153,11 @@ float sunGlide(vec3 p){
     s+=shadeHistory<.999?textureLod(shadeDepth,now+a*k,0.)*(1.-shadeHistory):0.;
     if(shadeHistory>0.)s+=textureLod(shadeLast,last+b*k,0.)*shadeHistory;
   }
-  return s/6.*ridgeSun(p)*cloudShade(p)*(1.-under*.993);
+  s/=6.;
+#ifndef RULLO
+  s=oltre(s,1.,now.z,p); // (what stands beyond the fine map)
+#endif
+  return s*ridgeSun(p)*cloudShade(p)*(1.-under*.993);
 }
 float hash21(vec2 p){
   vec3 q=fract(vec3(p.xyx)*.1031);

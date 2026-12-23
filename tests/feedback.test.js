@@ -45,6 +45,14 @@ test('Wheel impulses survive a short bridge crossing and leave quiet asphalt qui
   f.flush(1180)
   assert.equal(p.effects.length,before+1)
 })
+test('The left wheels are felt in the left hand, the right ones in the right, and the boost as one blow',()=>{
+  const hit=wheel=>{const f=new Feedback(),p=simulated(),s=new Drive();f.attach(p.pad);s.vel=29;f.sample(s,TICK);s.ride.wheels[wheel].joint=.8;f.sample(s,TICK);f.flush(100);return p.effects[0]}
+  const left=hit(2),right=hit(3)
+  assert(left.strongMagnitude>1.8*right.strongMagnitude&&right.weakMagnitude>1.5*left.weakMagnitude)
+  const f=new Feedback(),p=simulated(),s=new Drive();f.attach(p.pad);s.vel=29;let blows=0,last=0
+  for(let i=0;i<120;i++){s.over=1;f.sample(s,TICK);if(f.weight>last)blows++;last=f.weight}
+  assert.equal(blows,1)
+})
 test('Detaching, permission failure and changing to a controller with no actuator are safe',async()=>{
   const f=new Feedback(),p=simulated(),s=new Drive()
   let calls=0

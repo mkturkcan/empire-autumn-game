@@ -113,8 +113,13 @@ export const lite=typeof document==='undefined'?false:q.has('lite')?q.get('lite'
 export const rich=lite&&(q.has('rich')?q.get('rich')!=='0':machine.mac&&!machine.handheld&&machine.power>=2&&memory>=8)
 // Leaves, needles and bark of the strong Mac with the light of the full game (fronda-ricca.js, radici.js, graffio.js). ?foglia=0: the short programs.
 export const ricche=rich&&q.get('foglia')!=='0'
-// Its grass: real blades near the camera (lame.js), fine cards behind them (fili.js). ?erba=1; without it the short cards of every light game (ciuffi.js).
-export const prati=rich&&q.get('erba')==='1'
+// Its grass: real blades near the camera (lame.js), fine cards behind them (fili.js). ?erba=0: the short cards of every other light game (ciuffi.js).
+export const prati=rich&&q.get('erba')!=='0'
+// Fallen leaves with a shape, a thickness and a shade of their own near the eye (foglie.js, tappeto.js) instead of painted ones only. ?foglie=0: without.
+export const strewn=rich&&q.get('foglie')!=='0'
+// Samples for every outline in its picture, which is drawn with fewer points than the screen has: a crown is hardly anything but outlines, and with one sample each its
+// leaves came and went from picture to picture (contorni.js, fronda.js). ?ms=4: with them; one number, before the first draw: the driver finishes its programs for it.
+export const contorni=rich?Math.max(0,Math.min(4,Number(q.get('ms'))||0)):0
 // For shaders without `common`.
 export const leggero=lite?'#define LEGGERO 1\n'+(rich?'#define RICCO 1\n':''):''
 // Pictures. ?scan=half: all scans at half their side, a quarter of their memory, and nothing else changed. The tools work like this (LEAN,

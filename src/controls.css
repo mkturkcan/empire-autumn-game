@@ -144,6 +144,8 @@
   touch-action:manipulation;margin-top:0;font-size:clamp(13px,1.56vmin,16px)
 }
 #hud #signal.severe{--warning:#ff8865}
+/* With a mouse the notice is one of the plates of the display (hud.css), as large as the others: 16 px at most were hardly to be read on a large screen, and it stood in the place of the hint. */
+@media (pointer:fine){#hud #signal:not([hidden]){font-size:1em;min-height:0;padding:.5em 1.3em .42em 1.1em;background:none;box-shadow:none;border-radius:0}#hud #signal:enabled:active{background:none}}
 #hud #signal .axle{height:2.1em;width:1.54em;flex:none}
 #hud #signal b{display:block;color:white;font-weight:600;letter-spacing:.01em}
 #hud #signal small{display:block;font-size:.88em;color:var(--warning);line-height:1.25;margin-top:.12em}

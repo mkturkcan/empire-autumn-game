@@ -1,13 +1,16 @@
 // Largo (wide): the screens of Macs, iPads and many new monitors show deeper reds and oranges than sRGB has names for (Display P3). Where the screen can, the
 // canvas speaks P3 too. Every colour is translated and looks as it did; only strong red and orange, leaves in the sun, tail lights, the low sun, go on a
 // quarter of the way to the edge of P3 (?p3=.5: half the way). Yellow, green, blue and skin stay where they are.
-//   p3          whether this page does it: only with ?p3=1 for now (PROVED below), ?p3=0 never
+//   p3          whether this page does it: wherever the screen can (PROVED below), ?p3=0 never
 //   largo(gl)   once, before the first picture
 //   tono(r,g,b) a colour of the page's own style (sRGB, 0..1) as text for a shader that writes straight onto the canvas
 //   largoGLSL   vec3 largo(vec3 c): linear sRGB (0..1) to linear P3; for the last step before the display encoding
 const ask=typeof location==='undefined'?null:new URLSearchParams(location.search).get('p3')
-const can=typeof WebGL2RenderingContext!=='undefined'&&'drawingBufferColorSpace' in WebGL2RenderingContext.prototype
-const PROVED=false // (true: on by itself wherever the screen has P3. Not before the whole page has been seen like that)
+// (a browser that has the property but not this space would keep silent, and the picture would be pale: a picture in memory takes the same names, and says so)
+const can=typeof WebGL2RenderingContext!=='undefined'&&'drawingBufferColorSpace' in WebGL2RenderingContext.prototype&&(()=>{
+  try{return new ImageData(1,1,{colorSpace:'display-p3'}).colorSpace==='display-p3'}catch{return false}
+})()
+const PROVED=true // (on by itself wherever the screen has P3; the whole page was compared on a P3 screen on Dec 22: within 1 of 255 but for strong red and orange)
 export const p3=can&&ask!=='0'&&(!!Number(ask)||PROVED&&!!globalThis.matchMedia?.('(color-gamut: p3)').matches)
 const way=Number(ask)>0&&Number(ask)<1?Number(ask):.25
 export function largo(gl){if(p3)gl.drawingBufferColorSpace='display-p3'}

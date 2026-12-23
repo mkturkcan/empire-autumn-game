@@ -2,12 +2,16 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import * as O from '../src/officina.js'
+import {lineup} from '../src/motor.js'
 
 const mem=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),m}}
 
 test('every ready-made car and a thousand random ones survive their share code',()=>{
   const same=(a,b,what)=>{for(const k of Object.keys(a)){if(/^#/.test(a[k]??'')&&/^#/.test(b[k]??''))for(const i of [1,3,5])assert.ok(Math.abs(parseInt(a[k].slice(i,i+2),16)-parseInt(b[k].slice(i,i+2),16))<=8,what+' '+k);else if(typeof a[k]==='number')assert.ok(Math.abs(a[k]-b[k])<.04,what+' '+k+': '+a[k]+' '+b[k]);else assert.equal(b[k],a[k],what+' '+k)}}
   for(const b of O.builds){const o=O.cleanOrder({...O.stock(b.car),...b.o},b.car),r=O.decodeOrder(O.encodeOrder(o,b.car));assert.equal(r.car,b.car);same(o,r.order,b.name)}
+  // (every car comes back as itself; and a code of version 7, a State Trooper with a little dirt, still opens)
+  for(let car=0;car<lineup.length;car++){const o=O.cleanOrder({...O.stock(car),dirt:.25},car),r=O.decodeOrder(O.encodeOrder(o,car));assert.equal(r?.car,car,lineup[car].name);same(o,r.order,lineup[car].name)}
+  assert.equal(O.decodeOrder('5G000-00M07-KR')?.car,6)
   const rand=O.dice(7)
   for(let i=0;i<1000;i++){const o=O.cleanOrder(O.randomOrder(rand,i%6,{race:i%2===0}),i%6),c=O.encodeOrder(o,i%6),r=O.decodeOrder(c);assert.ok(c.length<=120);same(o,r.order,'random '+i)}
 })

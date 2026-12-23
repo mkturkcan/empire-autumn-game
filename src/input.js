@@ -1,10 +1,11 @@
 import {clamp} from './route.js'
 import {TouchDeck,tilt} from './touch.js'
 import {Feedback} from './feedback.js'
+import {impugna} from './pulsanti.js'
 
 const commands={
   Escape:'pause',KeyP:'photo',KeyH:'hud',KeyC:'camera',KeyV:'pilot',
-  KeyM:'sound',KeyN:'next',KeyF:'full',KeyR:'recover',KeyX:'upshift',KeyZ:'downshift'
+  KeyM:'sound',KeyN:'next',KeyG:'horn',KeyF:'full',KeyR:'recover',KeyX:'upshift',KeyZ:'downshift'
 }
 const directions={
   ArrowLeft:'left',ArrowRight:'right',ArrowUp:'throttle',ArrowDown:'brake',
@@ -28,7 +29,8 @@ export class Input {
     this.controller=false
     // fine: the steering comes from something that knows how far (stick,
     // slider, tilted phone), not from keys that are all or nothing.
-    this.values={turn:0,throttle:0,brake:0,hand:0,look:0,back:0,boost:0,fine:false}
+    // horn: G, or a press on the right stick (servizio.js). honk: it was pressed since the last picture, however briefly.
+    this.values={turn:0,throttle:0,brake:0,hand:0,look:0,back:0,boost:0,horn:0,fine:false}
     const unlock=()=>app.audio.start()
     addEventListener('keydown',e=>{
       if(e.metaKey||e.ctrlKey||e.altKey||!app.ready||e.target?.closest?.('input,textarea,select,[contenteditable]'))return
@@ -39,8 +41,8 @@ export class Input {
       if(!e.repeat)unlock()
       if(app.menu.page){
         if(!e.repeat||code.startsWith('Arrow'))app.menu.key(code)
-      }else if(directions[code]){
-        this.keys.add(code)
+      }else if(directions[code]||code==='KeyG'){
+        this.keys.add(code);if(code==='KeyG'&&!e.repeat)this.honk=1
       }else if(!e.repeat)app.action(commands[code])
     })
     addEventListener('keyup',e=>this.keys.delete(e.code))
@@ -74,6 +76,7 @@ export class Input {
     const {app,values:v}=this
     v.turn=v.throttle=v.brake=v.hand=v.look=v.back=v.boost=0
     v.fine=false
+    v.horn=this.keys.has('KeyG')||this.honk?1:0;this.honk=0
     const apply=type=>{
       if(type==='left')v.turn--
       else if(type==='right')v.turn++
@@ -86,13 +89,13 @@ export class Input {
     if(this.readPads)try{pad=navigator.getGamepads?.()}catch{this.readPads=false}
     this.pad=null
     if(pad)for(const p of pad)if(p&&p.connected&&p.mapping==='standard'){
-      this.pad=p
+      this.pad=p;impugna(p.id)
       const val=i=>p.buttons[i]?.value||0
       for(let i=0;i<padButtons.length;i++){
         const active=val(i)>.52
         if(active&&!this.pressed[i]){
           this.controller=true
-          if(app.taglio?.on){app.taglio.skip();this.pressed[i]=true;continue} // any button ends a cut
+          if(app.taglio?.on&&app.taglio.kind!=='recover'){if(app.taglio.kind!=='foto'||i===9||!i&&performance.now()-app.taglio.since>900)app.taglio.skip();this.pressed[i]=true;continue} // any button ends a cut (but the one after a wreck: the hands are on the wheel; a photo finish only Start, and A after a moment)
           const tabs=app.menu.page==='settings'||app.menu.page==='garage',code=tabs&&i===4?'KeyQ':
             tabs&&i===5?'KeyE':
             app.menu.page==='photo'&&i===4?'KeyF':
@@ -115,6 +118,7 @@ export class Input {
         v.boost=val(1)>.5||!app.prefs.gearbox&&val(4)>.5?1:0
         v.brake=deadZone(val(6));v.throttle=deadZone(val(7))
         v.hand=val(0)
+        if(val(11)>.5)v.horn=1
         v.look=deadZone(p.axes[2]||0)
         v.back=(!app.prefs.gearbox&&val(5)>.49)||(p.axes[3]||0)>.69?1:0
         if(v.throttle||v.brake||v.hand||v.look||v.back||v.boost||Math.abs(v.turn)>.06)this.controller=true

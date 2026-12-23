@@ -8,8 +8,9 @@ export const apertures=['Deep focus','ƒ/2.8','ƒ/1.4']
 export const stops=[Infinity,2.8,1.4]
 export const focusLabels=['Car','Landscape']
 export const cabinFocus=['Wheel','Landscape','Dials','Selector']
+// (a picture at rest took 8 without the open lens: nine tones to every edge, and in all that dissolves the dots kept an eighth of its contrast)
 export function stillSamples(orbit,exporting=false){
-  return orbit?.aperture?(exporting?24:16):8
+  return orbit?.aperture&&!exporting?16:24
 }
 const iris=[[0,0]]
 for(const [r,n,phase] of [[.704,7,.217],[.376,3,.724],[.927,5,.336],[.583,3,.031],[.86,5,.911]]){

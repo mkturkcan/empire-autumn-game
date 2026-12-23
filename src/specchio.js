@@ -9,9 +9,11 @@ import {rich} from './leggero.js'
 // Below the High preset the distances are missing; the cars then guess them
 // (misura 0, mondo() in vernice.js).
 export const vista={misura:{value:0}}
-// The light game keeps the fourth power of (39 / metres): in the smaller octaves, where crown and sky lie in one texel, the crown's distance then wins, and
+// The light game keeps the fourth power of (28 / metres): in the smaller octaves, where crown and sky lie in one texel, the crown's distance then wins, and
 // a crown edge glides with the crown. (With the plain mean it went at half the speed of the car and jumped whenever its face was taken anew.)
-const quarta=rich?'float w=39.*min(gl_FragColor.a,.4);w*=w;gl_FragColor.a=w*w;':''
+// (28 and no more: a half float ends at 65504, and some drivers, Vulkan here, add four of them in that same precision for the next octave. With 39 everything
+// nearer than 3.4 m, so the road, came out as infinity there: each ray that goes down then read one and the same point, and the car was milky below.)
+const quarta=rich?'float w=28.*min(gl_FragColor.a,.4);w*=w;gl_FragColor.a=w*w;':''
 
 const tondo=()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));return g}
 const passata=(name,uniforms,fragmentShader)=>{
@@ -24,12 +26,12 @@ export class Specchio{
   constructor(){
     this.lens=new T.OrthographicCamera(-1,1,1,-1,0,1)
     // Colour through; distance along the ray, not along the axis, into alpha.
-    this.quad=passata('Specchio',{colour:{value:null},depth:{value:null},lens:{value:new T.Vector2()}},/*glsl*/`
+    this.quad=passata('Specchio',{colour:{value:null},depth:{value:null},lens:{value:new T.Vector2()},from:{value:new T.Vector2()}},/*glsl*/`
 uniform sampler2D colour,depth;
-uniform vec2 lens;
+uniform vec2 lens,from;
 varying vec2 at;
 void main(){
-  ivec2 p=ivec2(gl_FragCoord.xy);
+  ivec2 p=ivec2(gl_FragCoord.xy+from);
   float z=texelFetch(depth,p,0).r;
   gl_FragColor=vec4(texelFetch(colour,p,0).rgb,z>=.9999999?0.:(1.-z*(1.-lens.x/lens.y))/(lens.x*length(vec3(at,1.))));${quarta}
 }`)
@@ -42,6 +44,7 @@ void main(){
     const target=cube.renderTarget,n=target.width
     if(cube.coordinateSystem!==r.coordinateSystem){cube.coordinateSystem=r.coordinateSystem;cube.updateCoordinateSystem()}
     const camera=cube.children[k],mips=target.texture.generateMipmaps
+    scene.lato?.(k) // (specchietto.js: what this side can see)
     if(!vista.misura.value){
       target.texture.generateMipmaps=mips&&last
       r.setRenderTarget(target,k);r.render(scene,camera)
@@ -57,9 +60,42 @@ void main(){
     r.setRenderTarget(target,k);r.render(this.quad,this.lens)
     target.texture.generateMipmaps=mips
   }
+  // Many faces of one moment: side by side on a sheet, in one pass, then each to its place in the cube. (Two passes for each face made ten of five, and the
+  // chip of a Mac fetches and stores its target for every one of them. The sheet is wiped once and whole, that costs nothing there.)
+  sheet(r,scene,cube,faces){
+    if(!vista.misura.value){for(const k of faces)this.face(r,scene,cube,k,k===faces.at(-1));return}
+    const target=cube.renderTarget,n=target.width,mips=target.texture.generateMipmaps,auto=r.autoClear
+    if(cube.coordinateSystem!==r.coordinateSystem){cube.coordinateSystem=r.coordinateSystem;cube.updateCoordinateSystem()}
+    const f=this.foglio??=new T.WebGLRenderTarget(3*n,2*n,{type:target.texture.type,minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthTexture:new T.DepthTexture(3*n,2*n,T.UnsignedIntType)})
+    if(f.width!==3*n)f.setSize(3*n,2*n)
+    f.viewport.set(0,0,3*n,2*n);f.scissorTest=false
+    r.setRenderTarget(f);r.clear();r.autoClear=false;f.scissorTest=true
+    try{
+      // (all of them in one pass, if the list knows which side sees what: parco.js)
+      if(scene.tutti&&r.parco?.on){
+        const S=this.lati??=cube.children.map((camera,k)=>({camera,view:new T.Vector4(),bit:1<<k})),wide=this.wide??=new T.OrthographicCamera(-4e3,4e3,4e3,-4e3,-4e3,4e3)
+        for(const k of faces)S[k].view.set(k%3*n,(k/3|0)*n,n,n)
+        wide.parent=cube;wide.layers.mask=cube.children[0].layers.mask;wide.matrixWorld.makeTranslation(cube.position);wide.matrixWorldInverse.copy(wide.matrixWorld).invert()
+        f.viewport.copy(S[faces[0]].view);f.scissorTest=false;scene.tutti(faces);r.setRenderTarget(f)
+        r.parco.lati(faces.map(k=>S[k]),scene.vede,()=>r.render(scene,wide))
+      }else for(const k of faces){
+        f.viewport.set(k%3*n,(k/3|0)*n,n,n);f.scissor.copy(f.viewport)
+        scene.lato?.(k)
+        r.setRenderTarget(f);r.render(scene,cube.children[k])
+      }
+      const u=this.quad.material.uniforms
+      u.colour.value=f.texture;u.depth.value=f.depthTexture;u.lens.value.set(cube.children[0].near,cube.children[0].far)
+      for(const k of faces){
+        u.from.value.set(k%3*n,(k/3|0)*n)
+        target.texture.generateMipmaps=mips&&k===faces.at(-1)
+        r.setRenderTarget(target,k);r.render(this.quad,this.lens)
+      }
+      u.from.value.set(0,0)
+    }finally{r.autoClear=auto;target.texture.generateMipmaps=mips}
+  }
   all(r,scene,cube){
     if(cube.parent===null)cube.updateMatrixWorld()
-    for(let k=0;k<6;k++)this.face(r,scene,cube,k,k===5)
+    if(this.on)this.sheet(r,scene,cube,[0,1,2,3,4,5]);else for(let k=0;k<6;k++)this.face(r,scene,cube,k,k===5)
   }
 }
 
@@ -82,23 +118,26 @@ float distanza(vec3 d){
 #ifdef RICCO
 // The light game on a strong machine draws one face a picture: a side is up to eight pictures old, and the car some metres on. So the way since then
 // counts in full, the distance is asked where the ray arrives and not where it sets out, and the face it lands on is asked for its own place.
-// Another car stands in the player's surroundings, five metres off the middle at most, and they go by with his way.
+// Another car stands in the player's surroundings, six metres and a half off the middle at most (so far away are the panes at the ends of a bus), and they go by with his way.
 vec3 scarto(vec3 P,int k){
   vec3 at=probeAt[k];
   #ifdef LITE
     vec3 c=playerPos+roadUp*1.224,f=P-c;
-    return f*min(1.,5./max(length(f),.01))+c-at;
+    return f*min(1.,6.5/max(length(f),.01))+c-at;
   #else
     vec3 f=P-at;
     return f*min(1.,16./max(length(f),.01));
   #endif
 }
 // 1 / metres to the nearest things in one texel of this octave
-float presso(vec3 d,float l){return .025641*sqrt(sqrt(max(textureLod(probe,d,l).a,0.)));}
-// (t metres along R lies the ball of radius 1/w round the place of the face: 1/t)
-float ritorno(vec3 f,vec3 R,float w){
-  float D=1./clamp(w,1.e-4,.4),b=dot(f,R);
-  return 1./max(sqrt(max(D*D-dot(f,f)+b*b,0.))-b,.25*D);
+float presso(vec3 d,float l){return .035714*sqrt(sqrt(max(textureLod(probe,d,l).a,0.)));}
+// The same round about this direction, four looks at an octave of sixteen texels a side, and it changes nowhere faster than over a hand's breadth on the panel.
+// (Leaf by leaf, forty steps along the ray, was truer for a single trunk. But at the edge of each crown the distance jumps to that of the sky, and there the picture
+// tore: stairs in the tree line on a boot lid, shreds on a door, ragged edges on the flat back of a bus.)
+float presso4(vec3 d){
+  vec3 b=abs(d);float far=max(b.x,max(b.y,b.z)),l=log2(float(textureSize(probe,0).x))-4.,t=.09375*far;
+  vec3 way=step(vec3(far),b),u=way.yzx*t,v=way.zxy*t;
+  return .035714*sqrt(sqrt(max(.25*(textureLod(probe,d+u+.4*v,l).a+textureLod(probe,d-u-.4*v,l).a+textureLod(probe,d+v-.4*u,l).a+textureLod(probe,d-v+.4*u,l).a),0.)));
 }
 // For a wide cone: one look at the distance.
 vec3 incontroLargo(vec3 P,vec3 R,float giu,float climb,out float k){
@@ -106,23 +145,11 @@ vec3 incontroLargo(vec3 P,vec3 R,float giu,float climb,out float k){
   return R+scarto(P,lato(R+scarto(P,lato(R))*k))*k;
 }
 vec3 incontro(vec3 P,vec3 R,float giu,float climb,out float k){
-  float suolo=smoothstep(.015,.15,-climb),l=log2(float(textureSize(probe,0).x))-4.;
-  k=mix(presso(R,l+1.),giu,suolo);
-  vec3 f=scarto(P,lato(R)),d=R+f*k;
-  f=scarto(P,lato(d));
-  if(suolo<1.){
-    // The nearest thing round about sets the pace. Where its picture has a gap, what lies behind has its own, unless the near thing hid it from the camera.
-    vec3 b=abs(d);
-    float far=max(b.x,max(b.y,b.z)),t=.17*far;
-    vec3 way=step(vec3(far),b),u=way.yzx*t,v=way.zxy*t;
-    float w=max(presso(d,l),max(max(presso(d+u+.4*v,l),presso(d-u-.4*v,l)),max(presso(d+v-.4*u,l),presso(d-v+.4*u,l)))),n=ritorno(f,R,w),a=presso(R+f*n,2.);
-    if(a<.6*w){
-      float m=ritorno(f,R,a);
-      if(presso(R+f*m,2.)<.6*w)n=m;
-    }
-    k=mix(n,giu,suolo);
-  }
-  return R+f*k;
+  // (three rounds: ask how far it is where the ray looks, go there, ask again)
+  float suolo=smoothstep(.015,.15,-climb);
+  vec3 X=R;
+  for(int i=0;i<3;i++){k=mix(presso4(X),giu,suolo);X=R+scarto(P,lato(X))*k;}
+  return X;
 }
 #else
 vec3 incontro(vec3 P,vec3 R,float giu,float climb,out float k){

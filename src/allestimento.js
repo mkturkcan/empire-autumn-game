@@ -18,9 +18,31 @@ export const misure=[
   [-2.22,2.27,.86,.15, .98,1.32, -.15,.53,-1.42,.0, .10,1,.94,.797, .23,0],
   [-2.29,2.34,.84,.14, 1.03,1.25, -.12,.53,-1.55,.0, .26,.92,.9,.81, .16,0],
   [-2.23,2.20,.83,.155,.95,1.25, -.10,.652,-1.32,.0, .13,.62,.86,.775, .12,0],
-  [-2.24,2.43,.89,.225,1.0,1.36, -.02,.57,-1.30,.0, .10,1,.98,.955, .32,0],
-  [-2.94,2.90,1.36,.44,1.07,1.99, -.66,.93,-1.85,.0, .13,1.14,1.1,.705, .15,0],
-  [-2.43,2.46,.98,.315,.96,1.58, -.38,.66,-1.60,.0, .10,.95,.95,1.083, .30,0],
+  [-2.38,2.42,.92,.235,.96,1.372, -.02,.60,-1.45,.0, .10,1,.95,.94, .30,0],
+  [-2.94,2.93,1.34,.53,.99,1.95, -.76,.95,-2.20,.0, .13,1.14,1.1,.800, .16,0],
+  [-2.45,2.47,1.0,.42,.98,1.73, -.38,.70,-1.60,.0, .10,1,.95,1.083, .30,0],
+  // Trooper, Kestrel, Volta, Stallion 69, Ridgeback, plow, school bus
+  [-2.40,2.44,.93,.20,.94,1.44, -.15,.60,-1.50,.0, .10,.95,.95,.95, .25,0],
+  [-2.05,1.93,.90,.18,.91,1.41, -.15,.58,-1.35,.0, .10,.90,.85,.95, .25,0],
+  [-2.39,2.53,.91,.24,.97,1.386, -.10,.56,-1.50,.0, .10,1,.95,.93, .20,0],
+  [-2.28,2.44,.87,.20,.91,1.30, .10,.56,-1.30,.0, .10,1,.95,.95, .20,0],
+  [-2.18,2.0,1.15,.42,.95,1.80, -.35,.80,-1.30,.0, .12,1,1,1.10, .20,0],
+  [-3.20,3.80,1.70,.60,1.22,2.62, -.90,1.35,-2.40,.0, .12,1.1,1.1,1.40, .30,0],
+  [-5.42,5.28,1.70,.55,1.22,3.06, -2.20,1.20,-4.30,.0, .12,1.2,1.1,1.40, .30,0],
+  // orchard truck, pumper, Goshawk, Linnet
+  [-2.30,2.58,1.24,.45,.945,1.82, -.05,.85,-1.40,.0, .12,1,1,1.0, .20,0],
+  [-3.18,3.93,1.69,.60,1.10,2.54, -.55,1.25,-2.20,.0, .12,1.1,1.1,1.40, .30,0],
+  [-2.30,2.37,.80,.17,1.02,1.13, -.10,.50,-1.55,.0, .10,.90,.90,.80, .18,0],
+  [-2.10,1.95,.88,.18,.935,1.20, .05,.56,-1.25,.0, .10,.90,.90,.82, .20,0],
+  // Trillium, Shale, Keuka, Trailside, 250 Crew, Highpeaks, Otsego
+  [-2.20,2.38,.93,.20,.92,1.44, -.15,.60,-1.45,.0, .10,.95,.92,.95, .22,0],
+  [-2.55,2.95,1.15,.45,1.01,1.79, -.45,.85,-1.75,.0, .12,1,1,1.1, .20,0],
+  [-2.22,2.42,1.03,.28,.955,1.62, -.15,.68,-1.50,.0, .10,.95,.95,1.05, .22,0],
+  [-2.20,2.25,1.05,.30,.93,1.69, -.15,.70,-1.45,.0, .10,.95,.95,1.05, .25,0],
+  [-2.87,3.02,1.28,.45,1.0,2.0, -.75,.92,-1.95,.0, .13,1.1,1.1,1.1, .20,0],
+  [-2.30,2.42,1.0,.28,.925,1.68, -.25,.66,-1.50,.0, .10,.95,.95,1.0, .25,0],
+  [-2.34,2.42,.94,.20,.915,1.445, -.20,.60,-1.55,.0, .10,.95,.95,.98, .25,0],
+  [-2.27,2.46,.91,.21,.96,1.389, -.15,.58,-1.50,.0, .10,1,.95,.96, .22,0], // Breakneck
 ]
 // Share of metal in the turning face of each wheel design, and how far out its closed hub reaches.
 const pieno={1:[.40,.22],2:[.46,.24],3:[.42,.24],4:[.52,.30],5:[.74,.34],6:[.66,.26],7:[.90,.50],8:[.93,.30],9:[.40,.22]}
@@ -53,13 +75,13 @@ function numeri(car,o,model){
 // The paint words are those of Motor.setOrder; without it the older three
 // finishes and four rim colours stand in.
 function lacca(car,o){
-  const c=coatOf(o)
+  const c=coatOf(o,car.data.model??car.data.id)
   if(car.setOrder)return car.setOrder(c)
   car.setPaint(o.paint)
   car.params.coachFinish.value.y=o.fin===3||o.fin===4?1:o.fin===2?2:0
 }
 export function vesti(car,order,model=car.data.model??car.data.id){
-  const o=cleanOrder(order,model<6?model:0)
+  const o=cleanOrder(order,model<lineup.length?model:0)
   lacca(car,o)
   numeri(car,o,model)
   if(car.cerchio!==o.wheel)montaCerchi(car,o.wheel)
@@ -105,11 +127,13 @@ export async function prendi(app,what,keep=false){
 // The cars of the opponents are built while a menu is open, one per idle moment:
 // all five at the start of a race would be one long frame.
 export function allena(app,grid){
-  const g=app.game,todo=grid.filter(r=>r.order&&!g.stable?.has(r.name)),idle=globalThis.requestIdleCallback??(f=>setTimeout(f,90))
+  const g=app.game,todo=grid.filter(r=>r.order&&!g.stable?.has(r.name+r.carId)),idle=globalThis.requestIdleCallback??(f=>setTimeout(f,90))
   const next=()=>{
     if(!app.menu?.page)return // the drive has begun: the grid builds what is missing
     const r=todo.shift();if(!r||!g.racer||!g.trafficData)return
-    g.racer({name:r.name,order:r.order,tint:r.tint,id:r.carId,variant:r.carId});idle(next)
+    // (a body that does not come with the start is fetched first)
+    const build=()=>{g.racer({name:r.name,order:r.order,tint:r.tint,id:r.carId,variant:r.carId});idle(next)}
+    g.trafficData[r.carId]?build():g.lieve(r.carId).then(build,()=>idle(next))
   }
   if(todo.length)idle(next)
 }

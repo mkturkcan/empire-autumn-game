@@ -236,3 +236,24 @@ test('Fine rims heat only the steel rotor and share the lifetime of the unmodifi
     fallback.material.dispose()
   }
 })
+
+test('A car that stops in falling snow gathers snow slowly and keeps what it had, a parked one has its cover from the start',()=>{
+  const clock={value:0},snowfall={value:.6},car=new Motor(fleet[2],{eyePos:{value:new Vector3()},clock,snowfall},'',0),rest=()=>car.params.rest.value
+  const t={...road,speed:30},run=(seconds,speed)=>{t.speed=speed;for(let k=0;k<seconds*20;k++){clock.value+=.05;car.poseTraffic(t,0)}}
+  run(5,30);assert.equal(rest(),0)
+  // Rammed: from 30 m/s to nothing within one picture.
+  t.speed=0;car.poseTraffic(t,0);assert.equal(rest(),0,'white at once')
+  run(1.5,0);assert.equal(rest(),0);run(58,0);assert.ok(rest()<.002,'after a minute '+rest())
+  run(120,0);assert.ok(rest()>.06&&rest()<.2,'a thin veil after three minutes '+rest())
+  const veil=rest();run(1,1);assert.ok(rest()>=veil,'creeping does not blow it off')
+  run(420,0);assert.equal(rest(),1)
+  // The wind of the drive, not one picture, takes it.
+  t.speed=9;clock.value+=.05;car.poseTraffic(t,0);assert.ok(rest()>.9);run(9,20);assert.equal(rest(),0)
+  // Another car has its own: the one that has stood there since yesterday, and what it has when it is pushed off its place.
+  const old={...road,speed:0,parked:true};car.poseTraffic(old,0);assert.equal(rest(),1);old.parked=false;clock.value+=.05;car.poseTraffic(old,0);assert.ok(rest()>.99)
+  car.poseTraffic(t,0);assert.equal(rest(),0)
+  // The clock of the picture starts again after 2048 s; nobody sees that.
+  run(300,0);const now=rest();clock.value=0;car.poseTraffic(t,0);assert.equal(rest(),now)
+  // Without snow nothing gathers.
+  snowfall.value=0;run(200,0);assert.equal(rest(),now)
+})

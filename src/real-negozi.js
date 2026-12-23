@@ -8,8 +8,9 @@
 // Everything here is STYLED; only plan, place and ground are surveyed.
 import {L,C} from './real-casa.js'
 import {mostra} from './vetrina.js'
-import {kitOf,lato,bovindo,shaft,stile as sty,pick,lerp} from './real-dimora.js'
+import {kitOf,lato,tratti,bovindo,shaft,stile as sty,pick,lerp} from './real-dimora.js'
 import {vaso,zucca} from './ottobre.js'
+import {dentro} from './real-fianchi.js'
 
 export const TIPI=/^(emporio|facciata|fila|doppia|blocco)$/
 // which of them stands on a plan
@@ -38,8 +39,8 @@ export function negozi(t){
   function vetrina(Q,x0,x1,o={}){
     const {m,H}=Q,b0=o.b||m,w=x1-x0,n=o.n??Math.max(1,Math.round(w/(6.4+1.4*H(140)))),y=b0.floor,dove=kitOf().at(lato(Q,b0,'f').F,(x0+x1)/2-b0.x0,0,0),g=mostra(Q.f.name,dove[0],dove[2]),D=b0.doors??=[],sash=H(141)<.45?[.05,.05,.05]:H(141)<.75?Q.sc[1]:Q.sc[2]
     let aperta=H(166)<.65 // (one window of the front carries the OPEN sign)
-    const luci=[],soglie=[],alto=b0.top!=null?b0.top-y>3.25:b0.h>3.05;b0.vetrina=1
-    const luce=(p,q,i)=>{const e=q-p;if(e<.7)return;const k=Math.max(1,Math.round(e/2.1))
+    const luci=[],tratti_=[],soglie=[],alto=b0.top!=null?b0.top-y>3.25:b0.h>3.05;b0.vetrina=1
+    const luce=(p,q,i)=>{const e=q-p;if(e<.7)return;const k=Math.max(1,Math.round(e/2.1));tratti_.push([p,q,k])
       for(let j=0;j<k;j++){const u0=p+e*j/k+(j?.06:0),u1=p+e*(j+1)/k-(j<k-1?.06:0),c={side:'f',at:(u0+u1)/2,w:u1-u0,fix:1,cw:.06,lit:H(145+i)<.86,sash};luci.push([u0,u1])
         D.push({...c,yo:.58,h:1.9,kind:'shop',style:g+(aperta?2:H(170+D.length)<.4?1:0),depth:.15});aperta=false;if(alto)D.push({...c,yo:2.64,h:.34,kind:'win',style:4,depth:.1})}}
     for(let i=0;i<n;i++){
@@ -59,11 +60,12 @@ export function negozi(t){
       if(o.fascia){K.box(M,F,U(x0)+.02,U(x1)-.02,0,.1,yb,yb+hb,A_,'flrd');K.box(M,F,U(x0)-.1,U(x1)+.1,0,.34,yb+hb,yb+hb+.1,T,'flrtd')}
       if(far)return
       for(const [a,b] of luci){const p=U(a),q=U(b),k=Math.max(1,Math.round((q-p)/1.15))
-        K.box(M,F,p-.06,q+.06,0,.03,y+.03,y+.5,A_,'flrt');K.box(M,F,p-.09,q+.09,-.02,.09,y+.5,y+.57,T,'flrtd')
-        if(X)for(let j=0;j<k;j++){const u0=p+(q-p)*j/k+.06,u1=p+(q-p)*(j+1)/k-.06;K.box(X,F,u0,u1,.03,.046,y+.11,y+.44,T,'flrtd');K.box(X,F,u0+.06,u1-.06,.046,.052,y+.17,y+.38,A_,'f')}}
+        K.box(M,F,p-.06,q+.06,0,.03,y+.03,y+.5,A_,'flrt');K.box(M,F,p-.09,q+.09,-.02,.09,y+.5,y+.57,T,'flrtd');void k}
+      if(X)tratti_.forEach(([a,b,k],i)=>{const u=(U(a)+U(b))/2;K.fa.vetrina(K.strati(null,X,F,u,0),K,F,u,0,y,{w:b-a,n:k,col:Q.accent,trim:T.col,sash,hs:alto?.34:0,seed:Math.floor(H(167)*200)+i,g:Q.g0})})
+      if(X)soglie.forEach((d,i)=>{if(H(168+i)<.7)K.fa.zerbino(K.strati(null,X,F,U(d),0),K,F,U(d),-.5,y+.004,{w:.8,d:.4,seed:Math.floor(H(169)*200)+i})})
       // pilasters at the ends and between two shops, on plinths
       for(let i=0;i<=n;i++){const u=U(i===0?x0+.17:i===n?x1-.17:x0+w*i/n),h=o.fascia?yb:y+3.02;if(!o.fascia&&b0.top-y<3.1)break
-        K.box(M,F,u-.14,u+.14,0,.075,y-.02,h,T,'flr');K.box(M,F,u-.17,u+.17,0,.11,y-.02,y+.3,T,'flrt');K.box(M,F,u-.17,u+.17,0,.11,h-.15,h,T,'flrtd')}
+        K.box(M,F,u-.14,u+.14,0,.075,y-.02,h,T,'flr');K.box(M,F,u-.17,u+.17,0,.11,y-.02,y+.3,T,'flrt');K.box(M,F,u-.17,u+.17,0,.11,h-.15,h,T,'flrtd');if(X)K.fa.lesena(K.strati(null,X,F,u,0),K,F,u,0,y,{h:h-y,col:T.col,tipo:H(171)<.5?0:1,seed:Math.floor(H(172)*200)+i,g:Q.g0})}
       if(!o.fascia)return
       for(const d of soglie)K.scalini(M,X,F,U(d),y,Math.min(...[-.5,0,.5].map(e=>Q.gy(K.at(F,U(d)+e,.4,0),y)+.04)),Q.seed) // (where the street falls away along the front)
       K.box(M,F,U(x0)-.03,U(x1)+.03,0,.2,yb+hb-.09,yb+hb,T,'fd')
@@ -77,6 +79,7 @@ export function negozi(t){
   }
   // a canvas awning with a scalloped valance on its frame
   function tendone(Q,F,a,b,y1,S){const {M,X}=Q,K=kitOf(),d=1.15,drop=.6,A=(u,o,y)=>K.at(F,u,o,y),n=Math.max(2,Math.round((b-a)/.26))
+    if(X){K.fa.tenda(K.strati(M,X,F,(a+b)/2,.6),K,F,(a+b)/2,0,y1,{w:Math.round((b-a)*4)/4,alt:drop,sporto:d,vol:.24,col:S.col,righe:S.seed>.5,seed:Math.floor(Q.H(150)*200)});return}
     M.face([A(a,.04,y1),A(b,.04,y1),A(b,d,y1-drop),A(a,d,y1-drop)],[a,0,b,0,b,1.3,a,1.3],S,[F.nx,1,F.nz])
     M.face([A(a,.04,y1-.02),A(b,.04,y1-.02),A(b,d,y1-drop-.02),A(a,d,y1-drop-.02)],[a,0,b,0,b,1.3,a,1.3],S,[-F.nx,-1,-F.nz])
     for(const [e,s] of [[a,-1],[b,1]])for(const k of [1,-1])M.face([A(e+s*k*.004,.04,y1),A(e+s*k*.004,d,y1-drop),A(e+s*k*.004,.04,y1-drop)],[0,0,1.3,0,0,.6],S,[F.tx*s*k,0,F.tz*s*k])
@@ -86,7 +89,8 @@ export function negozi(t){
   }
   // a gooseneck lamp over the board
   function collo(Q,F,u,y,conta){const {X}=Q,K=kitOf(),d=sty(C.DARK,[.035,.05,.04]),A=(o,h)=>K.at(F,u,o,y+h),p=[[0,-.04],[.1,.14],[.3,.2],[.46,.12]]
-    K.box(X,F,u-.05,u+.05,0,.03,y-.09,y+.01,d,'flrtd');for(let i=1;i<4;i++)K.beam(X,A(...p[i-1]),A(...p[i]),.024,d)
+    if(!X){K.box(X,F,u-.05,u+.05,0,.03,y-.09,y+.01,d,'flrtd');for(let i=1;i<4;i++)K.beam(X,A(...p[i-1]),A(...p[i]),.024,d)}
+    if(X){K.fa.lampada(K.strati(null,X,F,u,.3),K,F,u,0,y-.05,{tipo:'collo',sporto:.5,col:pick([[.03,.031,.033],[.018,.055,.032],[.7,.69,.65],[.2,.03,.025]],Q.H(151)),seed:Math.floor(Q.H(152)*200)});if(conta)Q.lamps.push(A(.5,-.16));return}
     const c=A(.48,0);shaft(X,c[0],c[2],y-.02,y+.11,.15,.035,d,9);K.box(X,F,u-.07,u+.07,.41,.55,y-.012,y-.006,sty(C.LAMP,[1,1,1]),'d');if(conta)Q.lamps.push(A(.5,-.08))}
   // what a shop puts out in October, against its wall or on its porch
   function fuori(Q,b0,luci,o){const {X,H}=Q;if(!X||!luci.length)return
@@ -109,11 +113,18 @@ export function negozi(t){
       // corbelled courses under the coping, a sawtooth band between them
       for(const [a,b,d] of [[-.12,0,.06],[-.26,-.12,.04],[-.62,-.5,.05],[-.68,-.62,.03]])K.box(M,F,-.0,w+.0,0,d,y+a,y+b,S,'flrtd')
       if(X)for(let u=.06;u<w-.1;u+=.24)K.box(X,F,u,u+.12,0,.045,y-.5,y-.26,S,'flrd');return}
+    if(!far&&X){const l=w+.02;K.box(M,F,-.03,w+.03,-.18,.01,y-.01,y+.05,T,'fblrtd');K.fa.cornice(K.strati(M,X,F,w/2,.3),K,F,w/2,0,y,{l,tipo:'bottega',alto:.72,sporto:.46,col:T.col,seed:Math.floor(Q.H(153)*200)});K.box(M,F,.06,w-.06,0,.056,y-.6,y-.41,A_,'f')
+      if(o.fila&&m.top<y-1.1)K.box(M,F,-.05,w+.05,0,.07,m.top-.2,m.top-.04,T,'flrtd');return}
     K.box(M,F,-.24,w+.24,-.18,.38,y,y+.13,T,'fblrtd');if(far)return
     K.box(M,F,-.14,w+.14,-.02,.24,y-.13,y,T,'flrd');K.box(M,F,-.04,w+.04,0,.06,y-.62,y-.13,A_,'flrd');K.box(M,F,-.06,w+.06,0,.1,y-.68,y-.62,T,'flrtd')
     const n=Math.max(3,Math.round(w/.85));for(let i=0;i<=n;i++){const u=.1+(w-.2)*i/n;K.box(M,F,u-.05,u+.05,.06,.23,y-.3,y-.13,T,'flrd');K.box(X||M,F,u-.045,u+.045,.06,.14,y-.52,y-.3,T,'flrd')}
     if(o.fila&&m.top<y-1.1)K.box(M,F,-.05,w+.05,0,.07,m.top-.2,m.top-.04,T,'flrtd')
   })}
+
+  // the iron fire escape on the free side of a brick block
+  function uscita(Q){const {X,H,m}=Q,K=kitOf();if(!X||Q.far)return;for(const e of H(174)<.5?['l','r']:['r','l']){const w=lato(Q,m,e),s=tratti(Q.blocks,m,w).find(s=>s.state==='open'&&s.u1-s.u0>5);if(!s)continue
+    const u=lerp(s.u0+2.2,s.u1-2.2,.25+.5*H(175)),y=Math.max(...[-1.2,0,1.2].map(t=>Q.gy(K.at(w.F,u+t,.5,0),Q.g0)));if([-1.4,-.7,0,.7,1.4].some(t=>[.3,.9,1.5].some(o=>{const c=K.at(w.F,u+t,o,0);return dentro(c[0],c[2],Q.f.p)})))continue
+    K.fa.antincendio(K.strati(X,X,w.F,u,.5),K,w.F,u,0,y,{piani:Array.from({length:m.st-1},(_,k)=>m.floor+m.h*(k+1)-y+.08),muro:Q.W,seed:Math.floor(H(176)*229)});return}}
 
   return {
     // ---- the gabled store: porch, shop windows, rooms over them, shingles in the gable
@@ -163,7 +174,7 @@ export function negozi(t){
     blocco(Q){
       const {m,H}=Q;m.h=3.4;m.st=piani(Q,Q.A>130&&H(20)<.75?2:1);m.roof='flat';coda(Q);m.top=m.floor+m.st*m.h+.25;m.fronte=m.top+1.15;m.para=.42;Q.shutter=null
       Q.sp={win:{w:.94,h:1.9,sill:.75,pitch:2.5,style:H(27)<.6?0:1,side:3.6},corner:0,frieze:0,roofO:{eave:.3,rake:.28,vent:false}}
-      corona(Q);vetrina(Q,m.x0,m.x1,{fascia:1});ali(Q);fumaiolo(Q,lerp(m.x0,m.x1,H(51)<.5?.1:.9),lerp(m.z0,m.z1,.4),{y:m.top+.1});servizio(Q)
+      if(m.st>1&&H(173)<.75)Q.after.push(()=>uscita(Q));corona(Q);vetrina(Q,m.x0,m.x1,{fascia:1});ali(Q);fumaiolo(Q,lerp(m.x0,m.x1,H(51)<.5?.1:.9),lerp(m.z0,m.z1,.4),{y:m.top+.1});servizio(Q)
     }
   }
 }

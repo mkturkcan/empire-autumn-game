@@ -99,8 +99,10 @@
     }
     function show(why=''){
       const a=result.all,top=(k,n=6)=>[...a].sort((x,y)=>y[k]-x[k]).slice(0,n).map(r=>`${(r[k]/1e3).toFixed(1)} s (${r.letters} letters, ${r.id})`).join('\n    '),sum=k=>(a.reduce((s,r)=>s+r[k],0)/1e3).toFixed(1)
+      // How long the last starts of the game took (src/avvio.js keeps five of them in this browser)
+      let starts=[];try{starts=JSON.parse(localStorage.getItem('empire-autumn-starts')||'[]').map(s=>`${new Date(s.at).toISOString().slice(0,16)} UTC, ${s.road}, ${s.light?'light':'full'} game, power ${s.power}, ${s.programs} programs${s.ahead?` (${s.ahead} linked ahead)`:''}, ${s.mb} MB: `+s.steps.map(([t,name])=>(t/1e3).toFixed(1)+' s '+name).join(', '))}catch{}
       const text=['Empire Autumn, graphics check',new Date().toISOString().slice(0,16)+' UTC','Browser: '+navigator.userAgent,'Graphics: '+(result.card??'unknown'),'Limits: '+(result.limits??''),`Programs tried: ${result.tried}, refused: ${result.bad.length}, graphics lost: ${result.lost.length}, in ${((result.ms??0)/1e3).toFixed(0)} s (linking ${sum('link')} s, first draws ${sum('draw')} s)`,
-        why||result.end?'Stopped: '+(why||result.end):'',result.bad.length?'Refused:\n    '+result.bad.map(r=>`${r.id} · ${r.where} · group ${r.kind} · ${r.letters} letters · link ${r.link} ms · draw ${r.draw} ms · ${r.why}`).join('\n    '):'','Slowest to link:\n    '+top('link'),'Slowest first draws:\n    '+top('draw')].filter(Boolean).join('\n')
+        why||result.end?'Stopped: '+(why||result.end):'',result.bad.length?'Refused:\n    '+result.bad.map(r=>`${r.id} · ${r.where} · group ${r.kind} · ${r.letters} letters · link ${r.link} ms · draw ${r.draw} ms · ${r.why}`).join('\n    '):'','Slowest to link:\n    '+top('link'),'Slowest first draws:\n    '+top('draw'),starts.length?'Last starts of the game:\n    '+starts.join('\n    '):''].filter(Boolean).join('\n')
       result.text=text;result.done=true;$('out').textContent=text;$('out').hidden=$('copy').hidden=false;$('bar').value=1
       $('say').textContent=why?'The check stopped early. Please copy the result.':result.bad.length?`Done. ${result.bad.length} of ${result.tried} graphics programs were refused. Please copy the result.`:`Done. All ${result.tried} graphics programs work here.`
     }

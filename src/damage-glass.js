@@ -1,5 +1,7 @@
 import {Vector4} from 'three'
 import {donorOf,modelOf,shapes,warpX,warpY,warpZ} from './fleet.js'
+import {real} from './route.js'
+import {crepeGLSL,semeDi} from './ragnatela.js'
 
 const {abs,min,max}=Math
 const tables=new WeakMap()
@@ -62,7 +64,8 @@ export class GlassDamage{
   constructor(source){
     this.table=prepareGlass(source)
     this.scars=Array.from({length:8},()=>new Vector4(0,0,0,0))
-    this.uniforms={windowScars:{value:this.scars},brokenGlass:{value:0}}
+    this.semi=new Float32Array(8)
+    this.uniforms={windowScars:{value:this.scars},windowSeeds:{value:this.semi},brokenGlass:{value:0}}
     this.active=false
   }
   repair(){
@@ -100,9 +103,9 @@ export class GlassDamage{
       let scar=!a.w||delta(a)<.121?a:!b.w||delta(b)<delta(a)?b:a
       const before=scar.w
       if(before>=1)continue
-      if(!before)scar.set(x,y,z,load)
+      if(!before){scar.set(x,y,z,load);this.semi[this.scars.indexOf(scar)]=semeDi(x,y,z)}
       else scar.w=min(1,before+(1-.42*before)*load)
-      const failure=side?.39:.777
+      const failure=side||real&&i===1?.39:.777 // (the rear screen is tempered like the doors: whole or in crumbs)
       if(before<failure&&scar.w>=failure){
         if(!debris)debris=[]
         debris.push({slot:i,x,y,z,load:scar.w})
@@ -114,7 +117,7 @@ export class GlassDamage{
   }
 }
 
-export const glassFragment=/*glsl*/`
+const vecchio=/*glsl*/`
   uniform float brokenGlass;
   uniform vec4 windowScars[8];
   varying float vPane;
@@ -152,8 +155,10 @@ export const glassFragment=/*glsl*/`
     float ridge=textureLod(abrasionMap,uv+vec2(.0022,-.0027),mip).b;
     vec2 edge=abs(uv-.5);
     float border=1.-smoothstep(.421,.493,max(edge.x,edge.y));
-    float veins=border*smoothstep(.039,.482,brush.b);
-    float lip=border*(1.-veins)*smoothstep(.043,.464,ridge);
+    // (From some metres off the texture is blurred and says how much of a point the cracks cover. Pushed over a low threshold there, all of it was a crack:
+    // the middle of every struck screen was one white star with hard black holes.)
+    float sfuma=smoothstep(.2,2.2,mip),veins=border*mix(smoothstep(.1,.62,brush.b),sat(brush.b*1.05),sfuma);
+    float lip=border*(1.-veins)*mix(smoothstep(.1,.6,ridge),sat(ridge),sfuma);
     // A hard blow loads both plies of the laminated screen. The inner
     // cracks travel farther along the scuttle, with offset branches held
     // by the interlayer. Keep them out of the side glass and far LOD.
@@ -164,13 +169,16 @@ export const glassFragment=/*glsl*/`
       float reach=1.-smoothstep(.429,.491,max(abs(radial.x),abs(radial.y)));
       float back=textureLod(abrasionMap,radial+.5,max(0.,mip-.33)).b;
       float both=smoothstep(.416,.934,hit.w)*(1.-smoothstep(169.,324.,distance2));
-      float line=reach*both*smoothstep(.05,.539,back);
+      float line=reach*both*mix(smoothstep(.1,.62,back),sat(back*1.05),sfuma);
       veins=max(veins,.85*line);
       lip=max(lip,(1.-veins)*line*.39);
     }
     float rim=1.-abs(dot(safeNorm(vNormal),safeNorm(cameraPosition-vWorld)));
-    float light=.335+.43*rim+.289*brush.a;
-    vec3 white=vec3(.704,.847,.855)*light;
+    // Broken glass has no light of its own: grey-green under the sky, white only where an edge catches the sun. (It was a fixed white, five times as bright as
+    // everything round it in the shade: lightning on the screen.)
+    vec3 sole=keyLight*sunHere,day=bounce*(.78+.5*rim)+sole*(.07+.1*rim);
+    day=mix(day,vec3(dot(day,vec3(.3,.59,.11))),.45);
+    vec3 white=vec3(.74,.85,.82)*day*(.8+.45*brush.a)+sole*.42*smoothstep(.02,.34,ridge-brush.b); // (one flank of a crack faces the sun, the other does not)
     float impact=smoothstep(.034,.359,hit.w)*influence;
     float craze=smoothstep(side?.176:.542,side?.656:.915,fracture+.086*brush.a);
     float chip=smoothstep(.034,.441,hit.w)*(1.-smoothstep(.005,.062+.075*hit.w,radius));
@@ -178,22 +186,22 @@ export const glassFragment=/*glsl*/`
       vec2 grain=granules(plane*(side?64.:38.)+.631);
       float sparkle=grain.y*grain.y;
       float close=1.-smoothstep(102.,261.,distance2);
-      white+=vec3(.168,.181,.207)*sparkle;
-      colour=mix(colour,vec3(.069,.099,.111)+white*sparkle*.57,craze*close*.687);
+      white*=1.+.35*sparkle;
+      colour=mix(colour,vec3(.12,.17,.17)*day+white*sparkle*.57+sole*.3*smoothstep(.93,1.,grain.y),craze*close*.687);
       // Tempered fragments nearest the sill shake free first. The facets
       // still in the frame lose their coherent reflection in individual
       // cells, revealing a dark recess with a light-catching torn edge.
       if(side){
         float loss=smoothstep(.732,.966,fracture+.259*(grain.y-.5))*close;
-        colour=mix(colour,vec3(.012,.017,.024)+.049*sparkle,loss);
+        colour=mix(colour,vec3(.012,.017,.024)+.06*day*sparkle,loss);
         veins*=1.-loss;
         white*=1.-.83*loss;
       }
       veins=max(veins,grain.x*craze*close);
       lip=max(lip,(1.-grain.x)*craze*.172);
     }
-    colour=mix(colour,vec3(.021,.036,.047),lip*.82*impact);
-    return mix(colour,white,min(.91,.957*veins*impact+chip*(.23+.46*brush.a)));
+    colour=mix(colour,vec3(.021,.036,.047),lip*.62*impact);
+    return mix(colour,white,min(.88,.9*veins*impact+chip*(.23+.46*brush.a)));
   }
   vec3 brokenPane(vec3 colour){
     int pane=clamp(int(vPane+.5)-1,0,3);
@@ -205,3 +213,41 @@ export const glassFragment=/*glsl*/`
     return mix(colour,cracked,1.-smoothstep(529.,2401.,distance2));
   }
 `
+// Real roads. The windscreen is laminated: the same star as from the seat (ragnatela.js). Doors and rear screen are tempered: whole, or all of it in crumbs of six
+// or seven millimetres, and most of those have gone; a ragged border of them sticks in the frame, and through the hole one sees the dark cabin.
+const nuovo=/*glsl*/`
+  uniform float brokenGlass,windowSeeds[8];
+  uniform vec4 windowScars[8];
+  ${crepeGLSL}
+  // how much of the pane has gone here (0..1), and what sticks in the frame: its crumbs
+  float mancante(out vec4 g){
+    g=vec4(0.);int pane=int(vPane+.5)-1;if(brokenGlass<.5||pane<1||pane>3)return 0.;
+    vec4 a=windowScars[pane],b=windowScars[pane+4],q=a.w>b.w?a:b;if(q.w<.39)return 0.;
+    vec3 n=normalize(vFace),u=normalize(vec3(0.,1.,0.)-n*n.y),r=cross(u,n);vec2 p=vec2(dot(vLocal,r),dot(vLocal,u));
+    g=granelli(p*150.);
+    float d=length(vLocal-q.xyz),campo=.12+2.6*q.w*q.w,orlo=d+.16*seme1(floor(p.x*9.)+37.*floor(p.y*9.))+.07*seme1(floor(p.x*31.)+17.*floor(p.y*31.))+.012*g.w;
+    return step(orlo,campo);
+  }
+  float perduto(){vec4 g;return mancante(g);}
+  vec3 brokenPane(vec3 colour){
+    int pane=clamp(int(vPane+.5)-1,0,3);
+    vec3 ray=cameraPosition-vWorld;float distance2=dot(ray,ray);if(distance2>2401.)return colour;
+    float px=.7*(length(dFdx(vLocal))+length(dFdy(vLocal))),lontano=1.-smoothstep(529.,2401.,distance2);
+    // Broken glass has no light of its own: grey-green under the sky, white only where an edge catches the sun.
+    vec3 sole=keyLight*sunHere,day=bounce*.95+sole*.12;day=mix(day,vec3(dot(day,vec3(.3,.59,.11))),.45);
+    if(pane>0){
+      vec4 a=windowScars[pane],b=windowScars[pane+4],g;if(max(a.w,b.w)<.39)return colour;
+      float via=mancante(g),fine_=1.-smoothstep(.002,.006,px);
+      vec3 briciola=vec3(.55,.68,.64)*day*(.35+.75*mix(.33,g.w*g.w,fine_))+sole*.5*smoothstep(.9,1.,g.w)*fine_;
+      briciola=mix(briciola,vec3(.02,.028,.03),.6*mix(.3,g.z,fine_));
+      return mix(colour,mix(briciola,colour,via),lontano*mix(.86,1.,via));
+    }
+    vec3 n=normalize(vFace),u=normalize(vec3(0.,1.,0.)-n*n.y),s=sun*mat3(modelMatrix),k=vec3(0.);vec2 verso=normalize(vec2(s.x,dot(s,u))+1e-3);
+    for(int i=0;i<5;i+=4){vec4 q=windowScars[i];if(q.w<.03)continue;vec3 d=vLocal-q.xyz;k=max(k,ragnatela(vec2(d.x,dot(d,u)),q.w,windowSeeds[i],px,verso));}
+    vec3 chiaro=vec3(.74,.85,.82)*day*.95+sole*.3;
+    colour=mix(colour,vec3(.014,.02,.024),min(.75,.65*k.y)*lontano);
+    colour=mix(colour,chiaro,min(.85,.8*k.x)*lontano);
+    return mix(colour,vec3(.6,.7,.68)*day,min(.88,k.z)*lontano);
+  }
+`
+export const glassFragment=real?nuovo:vecchio

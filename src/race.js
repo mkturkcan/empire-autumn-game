@@ -1,10 +1,13 @@
 import {climate} from './climate.js'
 import {damp,resetChassis,setRatio,setup,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact} from './contact.js'
-import {lineup,paint} from './motor.js'
+import {lineup,paint,rimessa} from './motor.js'
+import {lite,rich} from './leggero.js'
 import {SPAN,clamp,curve,smooth,sprints,routeName,real,LENGTH} from './route.js'
 import {think,steer,character,fumble} from './pilota.js'
 import {scuderia} from './officina.js'
+import {slower} from './fisica.js'
+import {direct,stage} from './duello.js'
 
 const {abs,cos,sin,max,min,sign,sqrt,PI}=Math
 export const difficultyNames=['Club','Pro','Expert']
@@ -98,7 +101,22 @@ export const raceGrid=[
   {name:'D. Brennan',carId:0,tint:6}
 ]
 // On a real road each of them has a car to his own taste, always the same one.
-if(real)scuderia(raceGrid,routeName).forEach((o,i)=>{raceGrid[i].order=o;raceGrid[i].paint=o.paint})
+// One table: who drives what, the first of his list that stands in the garage (rimessa, motor.js); in snow some take another one. A weak computer keeps
+// the light old bodies (each new one is a packet of two megabytes), and so do two players and the race of the day (there everybody meets the same field) and the elimination, where nobody evens the cars out (duello.js).
+const cars={'J. Mercer':[1],'K. Doyle':[7],'T. Walsh':[9],'R. Hayes':[8],'D. Brennan':[0]},snowy={'T. Walsh':[10]}
+const strong=!lite||rich
+for(const r of raceGrid)r.old=r.carId
+let dressed=''
+export function gridIn(white=false,modern=true){
+  const key=real?(modern&&strong?'new':'old')+(white?' snow':''):dressed
+  if(key!==dressed){
+    dressed=key
+    for(const r of raceGrid)r.carId=modern&&strong&&[...(white&&snowy[r.name]||[]),...cars[r.name]].find(id=>rimessa.includes(id))||(modern&&strong&&cars[r.name][0]===0?0:r.old)
+    scuderia(raceGrid,routeName).forEach((o,i)=>{raceGrid[i].order=o;raceGrid[i].paint=o.paint})
+  }
+  return raceGrid
+}
+gridIn()
 
 // Who starts where. Every sprint of a real road has another man on pole, so
 // the race in front of the player is never the same; the whole road keeps the
@@ -151,6 +169,8 @@ class Opponent {
     this.variant=this.id=this.carId=entry.carId
     this.tint=entry.tint;this.order=entry.order??null;this.paint=entry.paint
     this.car=lineup[this.id]
+    // A little hatch or an old fastback on a grid of racing cars has been prepared for it: enough power and top speed to be in the fight (pilota.js).
+    if(real&&this.id>5){this.tone=clamp(.33*this.car.weight/this.car.power,1,2);this.car={...this.car,speed:max(this.car.speed,this.id===10?235:260)}}
     this.railPaint=paint(this.paint??this.tint).toArray()
     const mine=startPlace(s)-1,free=slotOf(i,s.course??-1),slot=this.slot=free<mine?free:free+1
     this.side=this.side0=slot%2?1:-1
@@ -205,17 +225,18 @@ export function resetRace(s){
   // Rival pace follows the player's car class (the same pace factor that
   // scales the medal targets): cornering speed and throttle, so Club is
   // winnable in the pickup and Pro is as hard in the Falco as in the Corsa.
-  const carPace=lineup[s.carId]?.pace??1
+  const carPace=()=>(lineup[s.carId]?.pace??1)*(s.fisica?slower(s.carId,s.wetness||0,s.snow||0):1)
   const order=[]
   // On Club, as long as the player is new or slow, the left column gets away
   // late: two cars to pass in the first seconds, before the first bend sorts
   // everybody by skill. The better he gets, the more awake they are.
   const asleep=real&&!level&&s.course>=0&&s.skill==null&&!s.startFrom?smooth(1.1,1.5,s.form??clubForm):0
-  s.traffic=[]
+  s.traffic=[];s.back=-9
+  if(real)gridIn(s.weather===4,!s.pair&&!s.sfida?.daily&&!s.sfida?.marks)
   s.l=1.67*SPAN
   for(let i=0;i<raceGrid.length;i++){
     const t=new Opponent(s,i,skill)
-    t.power=min(1,t.power/carPace**2)*(1-1.15*(1-ease))
+    t.power=min(1,t.power/carPace()**2)*(1-1.15*(1-ease))
     t.ease=ease
     if(asleep&&t.slot>1&&t.slot%2===0)t.reaction+=asleep*(t.slot>3?1.4:1.2)
     s.traffic.push(t)
@@ -225,12 +246,14 @@ export function resetRace(s){
   const from=startPlace(s),player=entry('You',6,s.carId,null,s.d,null)
   order.splice(from-1,0,player)
   order.forEach((o,i)=>o.place=real?i+1:o.place)
-  s.race={order,player,difficulty:level,skill,carPace,total:order.length,place:from,
+  s.race={order,player,difficulty:level,skill,get carPace(){return carPace()},total:order.length,place:from,
     gap:order[0].d-s.d,ahead:0,behind:null,leaderGapTime:null,elapsed:0,nextPlan:0,
     secondsAhead:null,secondsBehind:null}
   if(real){
     s.race.from=min(...order.map(o=>o.d))-1
     for(const o of order){o.log=new Float32Array(Math.ceil((s.finishLine-s.race.from)/MARK)+2);o.marks=Math.floor((o.d-s.race.from)/MARK)}
+    // The director (duello.js). Not where the rivals are measured on their own, and not in the elimination, where everybody drives for himself.
+    if(s.skill==null&&!s.sfida?.marks)stage(s,fairFor(s),[1.04,proShare,.92][level]/(level?1:ease),s.form??[clubForm,1.1,1][level])
   }
 }
 
@@ -277,7 +300,7 @@ function openSide(s,t,side,gap,leader){
 
 function plan(s,t){
   const race=s.race,u=max(0,t.speed)
-  if(real)return think(s,t,race.skill??race.difficulty,together(s,t,race.difficulty)*t.ease)
+  if(real)return race.regia?think(s,t,race.skill??race.difficulty,1,t.base*t.push):think(s,t,race.skill??race.difficulty,together(s,t,race.difficulty)*t.ease)
   // Mild rubber band so a one-minute sprint stays close: up to 5% (Club)
   // or 2.5% (Pro) more pace when 220 m behind the player, less when ahead.
   // The Grand Tour keeps pure driver pace.
@@ -392,11 +415,12 @@ function navigate(t,dt){
   const waiting=t.time<t.reaction||t.delay>0||t.wrecked
   input.turn=real&&!lost?steer(t,dt):clamp((t.lane-t.l)*.466-t.lat*.108,-.963,.963)
   // Launch at the traction limit, then settle into each driver's own pace.
-  const power=real?t.power*(1-.22*(t.snow||0)):t.power
+  const power=real?min(1,t.power*(t.pull??1))*(1-.22*(t.snow||0)):t.power
   const throttle=min(1,power+(1-power)*(1-smooth(42,104,t.d-t.start))+.3*(t.over||0)+.08*(t.draft||0))
   input.throttle=waiting?0:clamp(.19+deficit*.364,0,throttle)
   input.brake=waiting?(u>.1 ? .44:.25):want<.4&&u<1 ? .36:clamp(-deficit*.173,0,.91)
   input.hand=0
+  if(t.surge!=null){t.kick=damp(t.kick||0,t.surge,4,dt);(t.tune??={}).power=(t.tone||1)*(1+(.56-.24*min(1,t.snow||0)+(.08+.08*min(1,t.snow||0))*(t.urge||0))*t.kick)} // (pilota.js: an attack on the player)
   if(real&&!waiting)fumble(t,input)
   stepChassis(t,input,dt)
   t.travel+=t.vel*dt
@@ -413,6 +437,7 @@ function breathe(s,t,dt){
     const dz=b.d-t.d,side=abs(b.l-t.l)
     if(dz>3.4&&dz<48&&side<1.9)hole=max(hole,smooth(48,11,dz)*smooth(1.9,.8,side)*smooth(18,31,t.vel))
   }
+  if(t.bold>0)hole*=1.5 // (sent forward by the director, duello.js: he has the run of it)
   t.draft+=(hole-t.draft)*(1-Math.exp(-dt*(hole>t.draft?1.5:2.4)))
   if(t.draft<.002)t.draft=0
   const burn=t.wants&&t.charge>(t.over>.2?0:.4)
@@ -457,6 +482,10 @@ const last=name=>name.replace(/^.*\s/,'')
 function news(s){
   const r=s.race
   if(!r.player||r.player.finishTime!=null)return
+  // Somebody comes from behind to get by (duello.js): who, and how many seconds he still has to make good. Once for every attack.
+  const h=r.regia?.hunter
+  if(!h||h.d>s.d)r.called=null
+  else if(r.called!==h&&h.gap>-1.6&&h.gap<-.25&&r.elapsed>9&&!s.wrecked&&say(s,r,last(h.name)+' closes in','bad','+'+(-h.gap).toFixed(1)))r.called=h
   for(const t of s.traffic){
     const gap=t.d-s.d,near=gap>-40&&gap<230
     if(t.wrecked&&!t.out){t.out=true;if(near||gap>0)say(s,r,last(t.name)+' is out of shape',gap>0?'good':'')}
@@ -482,12 +511,13 @@ function news(s){
     if(behind.d-s.d>-6&&front.d-s.d<140)say(s,r,last(front.name)+' takes '+last(behind.name),'')
   }
 }
-function say(s,r,text,tone){
+function say(s,r,text,tone,note=''){
   // Once is news. The third missed gear of the same man is noise.
-  const heard=r.heard??=new Set()
-  if(r.elapsed-(r.told??-9)<4.5||r.elapsed<3||heard.has(text))return
-  heard.add(text);r.told=r.elapsed
-  s.event('news',{text,tone})
+  const heard=r.heard??=new Set(),key=text+(note&&Math.floor(r.elapsed/14))
+  if(r.elapsed-(r.told??-9)<4.5||r.elapsed<3||heard.has(key))return false
+  heard.add(key);r.told=r.elapsed
+  s.event('news',{text,tone,note})
+  return true
 }
 function visible(s){
   const near=s.nearby
@@ -510,6 +540,7 @@ export function stepRace(s,dt){
   }
   if(r.elapsed>=r.nextPlan){
     r.nextPlan=r.elapsed+.078
+    if(r.regia)direct(s,min(.2,r.elapsed-(r.regia.at0??r.elapsed)+1e-6),o=>apart(s,r,o)),r.regia.at0=r.elapsed
     for(const row of r.order){
       if(row.player||row.finishTime!=null)continue
       weather(s,row.car)
@@ -568,6 +599,14 @@ function since(s,r,front,d){
   return max(0,r.elapsed-front.log[k]-(next-front.log[k])*(u-k)/span)
 }
 
+// Seconds between a rival and the player, + ahead of him.
+const apart=(s,r,o)=>{
+  const t=o.car,gap=t.d-s.d,time=gap>0?since(s,r,o,s.d):since(s,r,r.player,t.d)
+  return time==null?gap/max(9,s.vel):gap>0?time:-time
+}
+// What a clean run needs here today, in his car (as main.js fair(), without the menu's modules).
+const fairFor=s=>(parFor(s.course)||wholePar())*(lineup[s.carId]?.pace??1)*(s.weather===4?1.22:s.weather===2||s.weather===5?1.03:1)*(s.fisica?slower(s.carId,s.weather===2||s.weather===5?1:0,s.weather===4?1:0):1)
+
 // Elimination (sfide.js): at every mark whoever comes last is out. The rest of
 // the field has gone by, so nobody has to dodge him.
 function eliminate(s,r){
@@ -607,7 +646,8 @@ function byPlace(a,b){
   return b.d-a.d||a.grid-b.grid
 }
 function standings(s){
-  const r=s.race,order=r.order
+  const r=s.race,order=r?.order
+  if(!order)return
   for(const row of order)row.d=row.finishTime==null?clamp((row.car||s).d,0,s.finishLine):s.finishLine
   order.sort(byPlace)
   for(let i=0;i<order.length;i++)order[i].place=i+1

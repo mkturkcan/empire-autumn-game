@@ -1,7 +1,9 @@
 import * as T from 'three'
 import {real} from './route.js'
 import {intero} from './risparmio.js'
-import {lite,ricche} from './leggero.js'
+import {lite,ricche,prati} from './leggero.js'
+import {veloGLSL,veliUniforms} from './velo.js'
+import {luceGLSL,luceUniforms} from './luce.js'
 // Graffio (scratch): the fine end of the sun's shadow.
 //
 // A shadow map draws nothing thinner than its texels of two centimetres and has to
@@ -44,6 +46,7 @@ uniform sampler2D colour,depth;
 uniform vec2 size,viewExtent,viewShift;
 uniform vec3 toSun,sunTone,skyTone;
 uniform float clipNear,clipFar,framePhase,steps,cracks;
+${veloGLSL}${lite?'':luceGLSL}
 float meters(float z){return clipNear/(1.-z+z*clipNear/clipFar);}
 float farAt(ivec2 q){return meters(texelFetch(depth,clamp(q,ivec2(0),ivec2(size)-1),0).r);}
 vec3 at(ivec2 q){return vec3(((vec2(q)+.5)/size*2.-1.+viewShift)*viewExtent,-1.)*farAt(q);}
@@ -58,8 +61,7 @@ void main(){
   // (.977 is the glass of a lamp, reconstruct.js.) .98: tufts of grass cut out of a card (fili.js). They throw nothing: under each of them lay the straight foot of its card as a black bar.
   gl_FragColor=vec4(c.rgb,leaf?c.a:c.a>.9785?1.:c.a);
   // (below .955 stand the car and the traffic, they shade themselves)
-  if(c.a<CHI)return;
-  float z=farAt(here);
+${lite?'  if(c.a<CHI'+(prati?'||leaf&&int(packHalf2x16(vec2(c.a,0.))&0xffffu)-0x4000<3025':'')+')return; // (nor a leaf with next to no sun)\n  float z=farAt(here);':'  float z=farAt(here);\n  vec3 lit=lume(c,gl_FragCoord.xy/size,z);gl_FragColor.rgb*=lit;\n  if(c.a<CHI)return;'}
   if(z>44.)return;
   vec3 p=vec3((gl_FragCoord.xy/size*2.-1.+viewShift)*viewExtent,-1.)*z;
   float dot1=2.*viewExtent.y*z/size.y; // a pixel in metres
@@ -68,7 +70,7 @@ void main(){
   vec3 n=cross(abs(r.z)<abs(l.z)?r:l,abs(t.z)<abs(b.z)?t:b);
   n*=inversesqrt(max(1e-20,dot(n,n)));
   if(dot(n,p)>0.)n=-n;
-  float seed=fract(noise(gl_FragCoord.xy)+framePhase*.68513),share=leaf?.42*float((int(packHalf2x16(vec2(c.a,0.))&0xffffu)-0x4000)/5041):max(0.,c.a-1.),hid=0.;
+  float seed=fract(noise(gl_FragCoord.xy)+framePhase*.68513),share=leaf?${prati?'.25':'.42'}*float((int(packHalf2x16(vec2(c.a,0.))&0xffffu)-0x4000)/${prati?3025:5041}):max(0.,c.a-1.),hid=0.;
   if(share>.04){
     float up=dot(n,toSun),reach=clamp(.05*z,.16,.7);
     // Start beyond the pixel's own surface, farther if the light only grazes it.
@@ -85,6 +87,9 @@ void main(){
     }
     hid*=1.-smoothstep(30.,44.,z);
   }
+  // Smoke is in the picture already. The dark of the leaves and the grass behind it does not belong on it: it peppered every cloud with black dots.
+  float chiaro=libero(p);
+  hid*=chiaro;
   // Cracks and corners.
   float dark=0.;
   if(cracks>0.&&z<30.){
@@ -98,12 +103,12 @@ void main(){
       if(near>0.&&!tuft(q))dark+=near;
       u=vec2(-.73737*u.x-.67549*u.y,.67549*u.x-.73737*u.y);
     }
-    dark=min(1.,dark*.36)*cracks*(1.-smoothstep(16.,30.,z));
+    dark=min(1.,dark*.36)*cracks*chiaro*(1.-smoothstep(16.,30.,z));
   }
   // What is left when the sun goes has the colour of the sky.
   vec3 s=share*sunTone,a=(1.-share)*skyTone;
   vec3 left=(a+s*(1.-hid))/max(a+s,vec3(1e-4));
-  gl_FragColor.rgb=c.rgb*left*(1.-dark*mix(.9,.35,share*(1.-hid)));
+  gl_FragColor.rgb=c.rgb*left*(1.-dark*mix(.9,.35,share*(1.-hid)))${lite?'':'*mix(vec3(1.),lit,chiaro)'};
 }
 `
 
@@ -112,7 +117,8 @@ export class Graffio{
     const U=value=>({value})
     this.rig=u
     this.u={colour:U(null),depth:U(null),size:U(new T.Vector2()),viewExtent:null,viewShift:null,toSun:null,sunTone:U(new T.Vector3()),skyTone:U(new T.Vector3()),
-      clipNear:null,clipFar:null,framePhase:null,steps:U(10),cracks:U(1)}
+      clipNear:null,clipFar:null,framePhase:null,steps:U(10),cracks:U(1),...veliUniforms,...luceUniforms,luceKey:u.keyLight,luceSky:u.bounce}
+    this.velo=null // the smoke of the crashes and the camera that sees it (crash-fx.js puts it here)
     this.target=new T.WebGLRenderTarget(1,1,{depthBuffer:false,stencilBuffer:false,type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter})
     this.camera=new T.OrthographicCamera(-1,1,1,-1,.1,10)
     const g=new T.BufferGeometry()
@@ -137,8 +143,10 @@ export class Graffio{
   // Between the scene and the camera's own passes (optics.js), which read the result.
   draw(r,optics,scene){
     const o=optics.u,u=this.u
+    this.velo?.mostra() // (the wide shadows of air.js read it too, also where this pass is off)
     if(!this.rig.sunTrace.value){o.mainColor.value=scene.texture;return}
     this.forma(optics)
+    if(luceUniforms.luceKnobs.value.x>0)optics.luce.draw(r,scene.texture) // (light from one thing to the next: this pass lays it on, for it knows what is sun)
     const t=this.target,v=scene.viewport
     if(t.width!==scene.width||t.height!==scene.height)t.setSize(scene.width,scene.height)
     t.viewport.copy(v);t.scissor.copy(scene.scissor);t.scissorTest=scene.scissorTest

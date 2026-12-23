@@ -2,14 +2,14 @@
 // Auto is the finest preset that holds the frame rate here with a sharp enough picture. It goes by the power of the graphics chip
 // (leggero.js: its name, or a short test) and by what each preset costs (fidelity.js). Driving corrects the estimate: the size of
 // the picture at once (driving-resolution.js), the preset only behind a menu or at the next start. Nothing jumps on the road.
-import {profiles,automatic,frameCost,canvasCost} from './fidelity.js'
+import {profiles,automatic,frameCost,canvasCost,skyCost} from './fidelity.js'
 import {machine,lite,rich,forced,LIGHT} from './leggero.js'
 import {real} from './route.js'
 
 const known=real&&machine.webgl,first=machine.light // what Auto meant when this page began
 export class Scelta{
   constructor(rate=60){
-    this.rate=rate||60;this.windows=[];this.auto=0
+    this.rate=rate||60;this.windows=[];this.auto=0;this.sky=2 // (the weather, climate.js: main.js keeps it up to date)
     if(known)this.auto=this.best()
     // Not even the smallest picture 60 times a second: begin with a steady 30.
     this.slow=known&&this.rate>45&&(lite?this.room(0)<.21:this.room(0,1)<.53)
@@ -30,13 +30,15 @@ export class Scelta{
     const label=i=>!i||!machine.mac||machine.handheld?profiles[i].label:i===1?'Mac':profiles[i].label+' · PC'
     return q||!known?label(q):'Auto · '+label(this.auto)
   }
+  // What a point costs under this weather, in rain 1.
+  get load(){return skyCost[this.sky]??1}
   // What a frame costs a chip of power 1: [ms at any size, ms per million points of the scene]. In the light game with a canvas of the screen's own size
   // the last two passes no longer follow the scene.
   price(q){
     const i=this.level(q),[fixed,each]=frameCost[i],most=profiles[i].output
     if(!most)return [fixed,each]
     const d=globalThis.devicePixelRatio||1,canvas=this.canvas=Math.min(most,(globalThis.innerWidth||1280)*(globalThis.innerHeight||720)*d*d)/1e6
-    return [fixed+canvasCost*canvas,each-canvasCost]
+    return [fixed+canvasCost*canvas,(each-canvasCost)*this.load]
   }
   // Million pixels that fit into a frame here.
   room(q,share=.8){
@@ -50,7 +52,9 @@ export class Scelta{
     this.cpu=cpu
     // No clock on the card (Safari, Firefox, phones): a rate below the wanted one tells the same, unless the processor is what lags.
     if(!ms){if(!(fps>4)||fps>this.rate*.93||cpu>620/fps)return;ms=1000/fps}
-    const [fixed,each]=this.price(q),a=this.windows,power_=(fixed+each*pixels)/ms
+    // (A light sky proves a little less than it seems to: what is learned on a dry road must hold in rain as well, and nobody may begin there with a picture
+    // that is too large.)
+    const [fixed,each]=this.price(q),a=this.windows,power_=(fixed+each*pixels*(lite&&this.load<1?.88:1))/ms
     // Apple's chips lower their clock while there is time left, and 13 ms are 7 then: as long as the pictures come in time such a frame can only show that
     // the chip is stronger than thought. (Else a quiet drive would talk an M5 Pro down until the next start gave it the picture of an M2.)
     if(machine.mac&&power_<machine.power&&(fps>this.rate*.93||!(ms>.9*1000/this.rate)))return

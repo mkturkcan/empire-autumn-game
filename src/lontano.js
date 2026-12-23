@@ -109,7 +109,7 @@ void main(){
   // out of it. Past 2 km they leave one by one, each at a distance of its own, and of the
   // coarsest ring only those stay that stand before the sky or before a farther hill.
   // (Without them from 1.1 km on, the head of a mountain 1.5 km away was a painted meadow.)
-  float tolto=!nuovo||snowCover>.5?0.:plot.z>3.?1.:smoothstep(0.,140.,dist-1900.-640.*s2);
+  float tolto=!nuovo?0.:plot.z>3.?1.:smoothstep(0.,140.,dist-1900.-640.*s2);
   bool ciglio=tolto>0.;
   if(ciglio){
     vec2 via=-to/dist,none;float cy=cameraPosition.y,top=(y+10.-cy)/dist;
@@ -438,7 +438,15 @@ export class Lontano{
     if(!camera||this.lay&&!this.beds&&!this.lay())return
     const e=camera.matrixWorld.elements,x=e[12],y=e[13],z=e[14],l=hypot(e[8],e[10])||1,fx=-e[8]/l,fz=-e[10]/l
     const went=hypot(x-this.eye[0],z-this.eye[1]),same=fx*this.dir[0]+fz*this.dir[1]
-    if(!this.again&&went<(this.beds?3:9)&&same>.9994){this.laid=false;return}
+    const stays=went<(this.beds?3:9)&&same>.9994
+    if(!this.again&&stays){this.laid=false;return}
+    // Late tiles are worked out between two lists, two milliseconds of them a picture, and the list is made once more when the last one is there; if all of them
+    // stand at the rim, where trees have no size yet, with the next three metres. (It was made anew in every picture until then, 4 ms, and the wood at the road
+    // before it. That took all the time there was for new tiles, so where many trees stand they never came and it went on: 41 times a second at whiteface, Dec 22)
+    if(stays&&this.beds){
+      for(const end=performance.now()+2;this.late.length;){this.tile(this.late.shift());if(performance.now()>end)break}
+      if(++this.turns<(this.late.length||!this.near?14:0)){this.laid=false;return}
+    }
     // The wood at the road is laid into riparo.js before the slopes behind it are asked. On a drive that is the work of one picture and the slopes are that of
     // the next: both together made the longest pictures of ny218. If the last picture made the list of the road anyway, that one will do, so the two take turns
     // and neither is made twice. After a jump or a cut nothing waits.
@@ -489,11 +497,14 @@ export class Lontano{
   // list: the tiles that may show, nearest first. A tile is worked out when it is first wanted; on a drive two or three come into reach in a second, at the rim
   // where trees have no size yet, so a few milliseconds a time are enough.
   spread(list,x,y,z,fx,fz,c,s){
-    const S=this.sown,cut=!S.size||hypot(x-(this.from?.[0]??1e9),z-(this.from?.[1]??1e9))>120,end=performance.now()+(cut?1e9:2.5),snow=(this.u.snowCover?.value??0)>.5,m=this.root
-    this.from=[x,z];let n=0,late=false;const R=this.first?this.riparo:null;if(R)R.open=null;const H=q=>{q.lo=1e9;q.hi=-1e9;for(let i=0;i<q.n;i++){const o=i*16,a=q.M[o+13];if(a<q.lo)q.lo=a;const b=a+(q.M[o+4]-.84)*q.M[o+5]*q.M[o+10];if(b>q.hi)q.hi=b}}
+    const S=this.sown,cut=!S.size||hypot(x-(this.from?.[0]??1e9),z-(this.from?.[1]??1e9))>120,snow=(this.u.snowCover?.value??0)>.5,m=this.root
+    this.from=[x,z];this.late=[];this.near=false;this.turns=0;let n=0,room=cut?1e9:1.5;const R=this.first?this.riparo:null;if(R)R.open=null
     for(const t of list){
       const [px,pz,r,size,,ring]=t,key=px*4+ring*.25+pz*1e6;let q=S.get(key)
-      if(!q){if(performance.now()>end){late=true;continue}S.set(key,q=(ring>3?this.beds[1]:this.beds[0]).sow(px,pz,ring));q.x=px;q.z=pz;q.reach=ring>3?LAST:ring>1?FAR:NEAR;H(q)}
+      if(!q){
+        if(room<0){this.late.push(t);if(r<(ring>3?LAST-225:ring>1?FAR-175:NEAR-65))this.near=true;continue}
+        const t0=performance.now();q=this.tile(t);room-=performance.now()-t0
+      }
       if(!q.n)continue
       // (all of it behind the wood at the road: asked where its nearest edge lies)
       if(R&&r>size*1.5){const k=1-size*.71/r;if(R.hides(x+(px-x)*k,q.lo-2,z+(pz-z)*k,q.hi-q.lo+4,size*1.42))continue}
@@ -525,6 +536,12 @@ export class Lontano{
     }
     if(S.size>1500)for(const [k,q] of S)if(hypot(q.x-x,q.z-z)>q.reach+800)S.delete(k)
     m.count=n;for(const [a,k] of [[m.instanceMatrix,16],[m.instanceColor,3]]){a.clearUpdateRanges();a.addUpdateRange(0,n*k);a.needsUpdate=n>0}
-    this.again=late // (the rest with the next picture but one)
+    this.again=this.late.length>0 // (update() has them worked out)
+  }
+  // One tile, once: its trees, its place, its lowest foot and highest tip.
+  tile([px,pz,,,,ring]){
+    const q=(ring>3?this.beds[1]:this.beds[0]).sow(px,pz,ring);q.x=px;q.z=pz;q.reach=ring>3?LAST:ring>1?FAR:NEAR;q.lo=1e9;q.hi=-1e9
+    for(let i=0;i<q.n;i++){const o=i*16,a=q.M[o+13];if(a<q.lo)q.lo=a;const b=a+(q.M[o+4]-.84)*q.M[o+5]*q.M[o+10];if(b>q.hi)q.hi=b}
+    this.sown.set(px*4+ring*.25+pz*1e6,q);return q
   }
 }

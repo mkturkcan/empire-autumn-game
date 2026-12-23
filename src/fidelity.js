@@ -38,8 +38,14 @@ export const profiles=Object.freeze([
 // wood costs 8 %, ground and rock 8 to 12, the four reads of the sun map nothing one could measure).
 // (canvasCost: of the light game's share per million pixels, what resolve and film take; they follow the canvas, the rest follows the scene.)
 // (On the timing page, .64 in the dry and .86 in rain.)
+// (In the evening, leaves, needles and rain cheaper: 6.9 ms per million points of the scene at 1500 m in rain, 4.8 on NY-23A in the dry.)
+// (What does not follow the points, once more in quiet minutes, Dec 22: 11 to 18 on the small chip, which is worse at small triangles than a Mac, and a
+// third of that was the sheet of the car's mirrors, specchio.js, which costs half to two thirds of it since 22:13. 4.5 lies between: a drive starts a little smaller and is
+// where it belongs two to five seconds later.)
 export const canvasCost=.8
-export const frameCost=Object.freeze([[23,9.6],rich?[2.5,8.6]:[2.5,6.4],[23,9.6],[26.5,9.6],[40,9.6],[49,9.5],[62,9.1]])
+// skyCost: what a point costs under each weather of climate.js (Changing, After rain, Rain, Dry, Snow, Storm) when it costs 1 in rain; only what was measured.
+export const skyCost=Object.freeze([1,1,1,.75,1,1])
+export const frameCost=Object.freeze([[23,9.6],rich?[4.5,7.7]:[2.5,6.4],[23,9.6],[26.5,9.6],[40,9.6],[49,9.5],[62,9.1]])
 // Auto: the finest preset that leaves a fifth of the frame free while it draws at least 72 of 100 pixels of the screen
 // (the finest one: all of them). `light`: this page is the light game.
 export function automatic({power=1,memory=8}={},width=1280,height=720,dpr=1,rate=60,light=false){

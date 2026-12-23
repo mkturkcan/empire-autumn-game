@@ -3,29 +3,62 @@ import {attachAero} from './aero.js'
 import {attachFlex} from './flex.js'
 import {setupArm,moveArm} from './wishbone.js'
 import {designFor,gridDesign,liveryShader} from './livery.js'
-import {models,modelOf} from './fleet.js'
+import {models,modelOf,shapes,mano} from './fleet.js'
 import {LENGTH,real} from './route.js'
+import {manto} from './climate.js'
 import {binary} from './asset.js'
 import {prepareCalipers,attachCalipers} from './calipers.js'
+import {calza} from './pneumatici.js'
 import {attachRolling,rollingVertex,rollingFragment} from './rolling.js'
 import {selectRims} from './rim.js'
 import {attachCabin,glazing} from './glazing.js'
 // Cars on the real roads wear the lacquer, lamps and glass of this module.
-import {lacquer,coachFragment,coachVertex,coachUniforms,dressLamps,livrea} from './vernice.js'
-import {viaCars} from './fughe.js'
+import {lacquer,coachFragment,coachVertex,coachUniforms,dressLamps,livrea,ariaDi} from './vernice.js'
+import {viaCars,lisce} from './fughe.js'
 import {lite as lightGame} from './leggero.js'
+import {laccaDi} from './materia.js'
+import {vele,vela} from './veli.js'
 import {vesti} from './accessori.js'
 
 // pace: clean-run time against the Corsa 6S (tools/autodrive.mjs, CAR=<id>,
 // Mirror Lake trial, dry), so medal targets fit each car class.
+// kind: how the car page groups them. not: what of an order (officina.js) the body cannot take. truck: running boards and a roof spoiler for skirts and wing.
 export const lineup = [
-  {make:'Thorne', name:'Corsa 6S', pace:1, year:'2025', type:'Twin-turbo flat six', power:518, weight:1510, speed:305, grip:1.08, edge:.994, tint:real?3:0}, // green on the October roads, silver is still in the list
-  {make:'Thorne', name:'Falco R', pace:0.969, year:'2026', type:'Naturally aspirated V10', power:702, weight:1430, speed:335, grip:1.16, edge:1.04, tint:1},
-  {make:'Thorne', name:'Strale 82', pace:1.032, year:'1982', type:'Turbocharged V6', power:362, weight:1150, speed:278, grip:.98, edge:.955, tint:3},
-  {make:'Thorne', name:'Stallion GT', pace:1.041, year:'2025', type:'Naturally aspirated V8', power:486, weight:1745, speed:250, grip:1.0, edge:.955, tint:2},
-  {make:'Thorne', name:'Granite TR', pace:1.119, year:'2025', type:'Twin-turbo V8 pickup', power:560, weight:2650, speed:180, grip:.86, edge:1.04, tint:5},
-  {make:'Thorne', name:'Summit GTS', pace:1.075, year:'2026', type:'Supercharged V8 SUV', power:475, weight:2290, speed:250, grip:.95, edge:.985, tint:6},
+  {make:'Thorne', name:'Corsa 6S', pace:1, year:'2025', type:'Twin-turbo flat six', power:518, weight:1510, speed:305, grip:1.08, edge:.994, tint:real?3:0, kind:'sport'}, // green on the October roads, silver is still in the list
+  {make:'Thorne', name:'Falco R', pace:0.969, year:'2026', type:'Naturally aspirated V10', power:702, weight:1430, speed:335, grip:1.16, edge:1.04, tint:1, kind:'sport'},
+  {make:'Thorne', name:'Strale 82', pace:1.032, year:'1982', type:'Turbocharged V6', power:362, weight:1150, speed:278, grip:.98, edge:.955, tint:3, kind:'classic'},
+  {make:'Thorne', name:'Stallion GT', pace:1.041, year:'2025', type:'Naturally aspirated V8', power:486, weight:1745, speed:250, grip:1.0, edge:.955, tint:6, kind:'sport'},
+  {make:'Thorne', name:'Granite TR', pace:1.119, year:'2025', type:'Twin-turbo V8 pickup', power:560, weight:2650, speed:180, grip:.86, edge:1.04, tint:5, kind:'rough', truck:true},
+  {make:'Thorne', name:'Summit GTS', pace:1.075, year:'2026', type:'Supercharged V8 SUV', power:475, weight:2290, speed:250, grip:.95, edge:.985, tint:6, kind:'rough', truck:true},
+  {make:'Mohawk', name:'State Trooper', pace:1.055, year:'2024', type:'Police V8, all-wheel drive', power:370, weight:1990, speed:240, grip:.95, edge:.94, tint:5, kind:'duty', not:['design','num','split','second','wing','front','skirt','kit']},
+  {make:'Kestrel', name:'Kestrel RS', pace:1.045, year:'2026', type:'Turbo four, all-wheel hatch', power:300, weight:1290, speed:235, grip:1.03, edge:.91, tint:6, kind:'rough', not:['wing','front','skirt','kit']},
+  {make:'Volta', name:'Volta E', pace:1.01, year:'2027', type:'Two electric motors', power:760, weight:2290, speed:250, grip:1.03, edge:.98, tint:4, kind:'sport', not:['wing','front','skirt','kit','voice']},
+  {make:'Thorne', name:'Stallion 69', pace:1.12, year:'1969', type:'7.0-liter V8 fastback', power:375, weight:1560, speed:205, grip:.84, edge:.91, tint:7, kind:'classic', not:['wing','front','skirt','kit']},
+  {make:'Ironwood', name:'Ridgeback', pace:1.16, year:'2026', type:'Turbo V6 off-roader', power:315, weight:2150, speed:175, grip:.82, edge:.96, tint:3, kind:'rough', truck:true, not:['wing','front','skirt','kit']},
+  {make:'Highway Dept.', name:'Tug Hill Plow', pace:3.15, year:'2019', type:'Turbodiesel plow truck', power:350, weight:15500, speed:105, grip:.58, edge:1.25, tint:2, kind:'duty', not:['design','num','split','second','wing','front','skirt','kit','wheel','rim','lip','rimSheen','caliper','ride','lamp']},
+  {make:'Saranac', name:'Schoolcoach', pace:3, year:'2016', type:'Turbodiesel school bus', power:300, weight:11500, speed:105, grip:.55, edge:1.24, tint:2, kind:'duty', not:['design','num','split','second','wing','front','skirt','kit','wheel','rim','lip','rimSheen','caliper','ride','lamp']},
+  {make:'Kinderhook', name:'Half-Ton', pace:2, year:'1950', type:'Straight-six orchard truck', power:91, weight:1480, speed:128, grip:.7, edge:.945, tint:3, kind:'classic', truck:true, not:['design','num','split','second','wing','front','skirt','kit','wheel','rim','lip','rimSheen','caliper','lamp']},
+  {make:'Kinderhook', name:'Pumper', pace:3.35, year:'1952', type:'Straight-six fire engine', power:154, weight:7200, speed:108, grip:.57, edge:1.10, tint:1, kind:'duty', not:['design','num','split','second','wing','front','skirt','kit','wheel','rim','lip','rimSheen','caliper','ride','lamp']},
+  {make:'Goshawk', name:'Goshawk 12', pace:.95, year:'2026', type:'Naturally aspirated V12', power:1020, weight:1290, speed:360, grip:1.3, edge:1.02, tint:0, kind:'sport', not:['wing','front','skirt','kit']},
+  {make:'Linnet', name:'Linnet S', pace:1.057, year:'2026', type:'Turbo six, open two-seater', power:335, weight:1380, speed:270, grip:1.06, edge:.935, tint:6, kind:'sport', not:['wing','front','skirt','kit','tint']},
+  // 17 to 23: cars of today, still being built (finite below)
+  {make:'Volta', name:'Trillium', pace:1.125, year:'2024', type:'Electric sedan, rear motor', power:335, weight:1765, speed:201, grip:.96, edge:.925, tint:4, kind:'daily', not:['wing','front','skirt','kit','voice']},
+  {make:'Volta', name:'Shale', pace:1.19, year:'2024', type:'Electric steel pickup', power:603, weight:3000, speed:180, grip:.86, edge:1.015, tint:0, kind:'daily', not:['design','num','split','second','wing','front','skirt','kit','voice']},
+  {make:'Volta', name:'Keuka', pace:1.12, year:'2025', type:'Electric crossover, two motors', power:389, weight:1990, speed:201, grip:.94, edge:.96, tint:6, kind:'daily', not:['wing','front','skirt','kit','voice']},
+  {make:'Mohawk', name:'Trailside', pace:1.34, year:'2025', type:'Compact SUV, 2.5-liter four', power:203, weight:1640, speed:190, grip:.86, edge:.93, tint:3, kind:'daily', not:['wing','front','skirt','kit']},
+  {make:'Ironwood', name:'250 Crew', pace:1.45, year:'2024', type:'6.6-liter V8 crew-cab pickup', power:403, weight:3130, speed:165, grip:.78, edge:1.02, tint:7, kind:'daily', truck:true, not:['wing','front','skirt','kit']},
+  {make:'Mohawk', name:'Highpeaks', pace:1.24, year:'2025', type:'Turbo flat-four wagon', power:260, weight:1720, speed:208, grip:.89, edge:.935, tint:3, kind:'daily', not:['wing','front','skirt','kit']},
+  {make:'Mohawk', name:'Otsego', pace:1.235, year:'2025', type:'Front-drive family sedan', power:225, weight:1580, speed:210, grip:.92, edge:.92, tint:0, kind:'daily', not:['wing','front','skirt','kit']},
+  {make:'Thorne', name:'Breakneck', pace:1.03, year:'2026', type:'Twin-turbo straight-six coupe', power:480, weight:1740, speed:290, grip:1.05, edge:.965, tint:6, kind:'sport', not:['wing','front','skirt','kit']},
 ]
+// Which of them stand in the garage. A car that is still being built stays away, unless somebody puts ?garage=1 into the address.
+const finite=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]
+// Rows without a body: their packets are not in public/models yet. Take a number out as soon as they are, and ?garage=1 shows that car. (At present all are there.)
+export const attesa=new Set([])
+export const rimessa=/[?&]garage=1/.test(globalThis.location?.search??'')||globalThis.__garage?lineup.map((_,i)=>i).filter(i=>!attesa.has(i)):finite
+// The order in which they are shown (the car page: each within its group; lists; the next one in the game for two). Whoever is not named stands behind.
+const mostra=[0,1,24,17,2,15,16,8,19,18,22,23,20,21,9,7,10,13,6,12,11,14,3,5,4],posto=i=>mostra.includes(i)?mostra.indexOf(i):99+i
+export const inFila=[...rimessa].sort((a,b)=>posto(a)-posto(b))
 export const colours=[
   ['Titanium','#626a76'],['Vermilion','#961307'],['Goldenrod','#f2a218'],['Adirondack',real?'#163d27':'#0e5148'],
   ['Porcelain','#d6d3cc'],['Midnight','#15191f'],['Hudson Blue','#15274d'],['Cranberry','#6f1223'],
@@ -49,13 +82,16 @@ export function parseVehicle(buf,index,lite=false){
     const idx=new Uint32Array(buf,p,i);p+=i*4
     const g=new T.BufferGeometry()
     const pos=new Float32Array(n*3), normal=new Int16Array(n*3), surface=new Uint8Array(n*2)
+    let usura=null // (the two spare bytes of a corner, if anything is in them: age and dirt, 0 to 127, or the way a lamp's cover looks: vernice.js, dressLamps)
     for(let k=0;k<n;k++){
       for(let j=0;j<3;j++){
         pos[k*3+j]=v[k*8+j]*unit
         normal[k*3+j]=v[k*8+j+3]
       }
       surface[k*2]=v[k*8+6];surface[k*2+1]=v[k*8+7]
+      if((v[k*8+6]|v[k*8+7])>>8){usura??=new Int8Array(n*2);usura[k*2]=v[k*8+6]>>8;usura[k*2+1]=v[k*8+7]>>8}
     }
+    g.usura=usura
     g.setAttribute('position',new T.BufferAttribute(pos,3))
     g.setAttribute('normal',new T.BufferAttribute(normal,3,true))
     g.setAttribute('finish',new T.BufferAttribute(surface,2))
@@ -64,9 +100,16 @@ export function parseVehicle(buf,index,lite=false){
     return g
   }
   const entry=modelOf(index)
-  const body=group(),wheel=group()
-  return prepareCalipers({id:entry.base,variant:index,model:index,label:entry.name,lite,
-    offset,radius,frontRadius,rear,front,tail,body,wheel,plates:findPlates(body,tail)})
+  const body=group(),wheel=group(),wheelRear=p<buf.byteLength?group():undefined // (a truck: two tyres beside each other at the back, another wheel in front)
+  const segno=entry.segno??index;if(segno>8.5||segno>2.5&&segno<5.5)senzaTavola(body)
+  return calza(prepareCalipers({id:entry.base,variant:index,model:index,label:entry.name,lite,
+    offset,radius,frontRadius,rear,front,tail,body,wheel,wheelRear,offsetFront:shapes[entry.file]?.offsetFront,mirrorsAt:shapes[entry.file]?.mirrorsAt,plates:findPlates(body,tail)}))
+}
+// The wide European board behind the New York plate: the paint hides it on these bodies (coachVertex in vernice.js, the same question), the shadow map
+// knew nothing of that, and a board that nobody saw threw a ragged shadow on the round nose behind it. Its corners stay, findPlates measures them.
+function senzaTavola({index,attributes:{position,finish}}){
+  const p=position.array,f=finish.array,i=index.array,via=k=>(f[2*k]===11||f[2*k]===12)&&p[3*k+1]<1.4
+  for(let k=0;k<i.length;k+=3)if(via(i[k])&&via(i[k+1])&&via(i[k+2]))i[k+1]=i[k+2]=i[k]
 }
 // Registration plates sit between the two blue end bands of the original
 // enamel. Measure them once so the shader can repaint a New York plate.
@@ -76,7 +119,7 @@ function findPlates(body,tail){
   const rear=box(),front=box()
   for(let i=0,j=0;j<p.length;i++,j+=3){
     const m=f[2*i],x=p[j],y=p[j+1],z=p[j+2]
-    if(Math.abs(x)>.34||y>.85||y<.15)continue
+    if(Math.abs(x)>.34||y>1.12||y<.15)continue // (in the gate of an SUV or a pickup it hangs at y .8 to 1.1, on the light school bus too)
     const b=z>1.2&&m===12?rear:z< -1.2&&(m===11||m===12)?front:null
     if(!b)continue
     b[0]=Math.min(b[0],y);b[1]=Math.max(b[1],y)
@@ -90,7 +133,7 @@ function findPlates(body,tail){
 // Two packets have their wheels set wider than the bodies they carry: the Summit
 // by ten centimetres, the coupe's front pair by four. Under the arches with them,
 // brake calipers and all. Half track of the front and the rear axle.
-const strette={summit:[.787,.799],coupe:[.806,.85]}
+const strette={}
 function stringi(data){
   const to=strette[modelOf(data.variant).file];if(!to)return data
   const p=data.calipers?.position,by=to.map(v=>data.offset-v)
@@ -114,6 +157,7 @@ export async function vehicleData(id,lite=false){
   const res=await binary('./models/'+entry.file+(lite&&!pieno?'-lite':'')+'.car')
   if(!res.ok) throw Error('Vehicle '+id+' unavailable')
   const data=stringi(parseVehicle(await res.arrayBuffer(),id,lite))
+  if(lite&&lisce.has(entry.file))data.via=true
   return lacquer?dressLamps(data):data
 }
 
@@ -216,7 +260,7 @@ const vertexShader=/*glsl*/`
 varying vec3 vLocal,vWorld,vNormal,vFace;
 varying vec2 vFinish;
 attribute vec2 finish;
-#ifndef LITE
+#if !defined(LITE)&&!defined(ARIA) // (ARIA: the light text stands in front and has them)
 uniform vec3 playerDir,playerPos;
 #endif
 ${rollingVertex}
@@ -259,7 +303,7 @@ vec3 finishColor(int m){
   if(m==3)return vec3(.021,.022,.026);
   if(m==4)return vec3(.38,.395,.427);
   if(m==5)return vec3(.58,.584,.589);
-  if(m==6)return vec3(.072,.071,.074);
+  if(m==6)return vec3(.02,.0201,.0205);
   if(m==7)return vec3(.39,.009,.023);
   if(m==8 || m==9)return vec3(.54,.014,.028);
   if(m==10)return vLocal.z< -1.38&&wheelFinish.w<2.5?vec3(.143,.174,.198):vec3(.74,.81,.94);
@@ -652,9 +696,10 @@ export class Motor extends T.Group{
       uniforms.sillState={value:new T.Vector3(.018,.018,0)}
       this.updateCabin=attachCabin(uniforms,data.id)
     }
-    if(lacquer)coachUniforms(uniforms,data,common)
+    if(lacquer){coachUniforms(uniforms,data,common);laccaDi(uniforms.lacca.value,tint,mano(data.model??data.variant??data.id,tint),entry.file)}
+    if(entry.rims&&uniforms.wheelRGB){const c=paint(entry.rims);uniforms.wheelRGB.value.set(c.r,c.g,c.b,entry.rimSheen??1)} // (wheels that leave the works in a colour of their own)
     this.updateRolling=attachRolling(this)
-    this.material=new T.ShaderMaterial({vertexShader:lacquer?coachVertex(vertexShader):vertexShader,fragmentShader:lib+(lacquer?coachFragment:fragmentShader),uniforms,
+    this.material=new T.ShaderMaterial({vertexShader:lacquer?(simple?ariaDi(lib):'')+coachVertex(vertexShader):vertexShader,fragmentShader:lib+(lacquer?coachFragment:fragmentShader),uniforms,
       side:T.DoubleSide,defines:simple?{LITE:1}:{}})
     this.aria=lib // for the plate of dark under it (impronta.js), which stands in the same mist
     this.shell=new T.Mesh(data.body,this.material)
@@ -663,7 +708,7 @@ export class Motor extends T.Group{
     this.rims=[]
     for(const z of [data.rear,data.front]) for(const s of [-1,1]){
       const r=z>0?data.radius:data.frontRadius
-      const obj=new T.Mesh(data.wheel,this.material)
+      const obj=new T.Mesh(z>0&&data.wheelRear||data.wheel,this.material)
       obj.position.set(s*(z>0?data.offset:data.offsetFront??data.offset),r,z)
       obj.userData.radius=r
       obj.userData.rideOffset=0
@@ -677,8 +722,10 @@ export class Motor extends T.Group{
     this.updateCalipers=attachCalipers(this)
     this.updateAero=attachAero(this,sharedLayout)
     this.updateFlex=attachFlex(this)
+    if(lib&&vele(this)){vela(this.shell,this);livrea(this)} // (without light text it is the ghost of a time trial, which gets a material of its own, rival.js)
   }
-  setPaint(tint){this.params.paintRGB.value.copy(paint(tint));this.partnerTint=undefined}
+  // kind: 'steel' bare sheet, 'film' matt wrap; else lacquer, and the colour tells which (materia.js)
+  setPaint(tint,kind){this.params.paintRGB.value.copy(paint(tint));if(this.params.lacca)laccaDi(this.params.lacca.value,tint,kind,modelOf(this.data.model??this.data.variant??this.data.id).file);this.partnerTint=undefined}
   setDesign(order){
     const [livery,clearcoat,rims]=designFor(order)
     this.params.coachFinish.value.set(livery,clearcoat,rims,this.data.id);livrea(this)
@@ -691,14 +738,14 @@ export class Motor extends T.Group{
   setOrder(o={}){
     const p=this.params;if(!p.paintMix)return this
     const c=hex=>hex==null?null:paint(hex),set=(v,q,w)=>v.set(q?.r??0,q?.g??0,q?.b??0,w)
-    if(o.paint!=null)this.setPaint(o.paint)
-    const two=o.split?c(o.second):null,rim=c(o.wheels),cal=c(o.calipers),flip=c(o.flip)
+    if(o.paint!=null)this.setPaint(o.paint,o.kind)
+    const who=modelOf(this.data.model??this.data.variant??this.data.id),two=o.split?c(o.second):null,rim=c(o.wheels??who.rims),cal=c(o.calipers),flip=c(o.flip)
     set(p.paintTwo.value,two,two?o.split:0)
-    p.paintMix.value.set(o.flake??-1,o.pearl??0,o.sheen??-1,0)
+    p.paintMix.value.set(o.flake??who.flake??-1,o.pearl??0,o.sheen??who.sheen??-1,0)
     p.paintFlip.value.set(flip?.r??0,flip?.g??0,flip?.b??0)
-    set(p.wheelRGB.value,rim,rim?o.rimSheen??1:-1)
+    set(p.wheelRGB.value,rim,rim?o.rimSheen??who.rimSheen??1:-1)
     set(p.caliperRGB.value,cal,cal?1:0)
-    p.glassTint.value.set(o.tint??-1,o.tintRear??o.tint??-1,o.tintScreen??-1,0)
+    p.glassTint.value.set(o.tint??-1,o.tintRear??o.tint??-1,o.tintScreen>=0?o.tintScreen:who.chiaro?0:-1,0) // (chiaro: a windshield through which one sees wheel and seats)
     p.sporco.value=o.dirt??0
     return this
   }
@@ -716,10 +763,11 @@ export class Motor extends T.Group{
     if((this.data.lite||t.remote)&&!this.ordine)this.params.coachFinish.value.set(design[0],design[1],design[2],this.data.id) // (ordine: a design of the garage)
     livrea(this)
     selectRims(this)
-    this.params.rest.value=t.parked?1:1-Math.min(1,Math.max(0,(Math.abs(t.speed??0)-2.2)/3.4))
+    this.params.rest.value=manto(t,this.params.clock?.value??0,this.params.snowfall?.value??0)
     // A parked car is dark; dust and fallen leaves come with the spot.
     if(this.params.acceso){
       this.params.acceso.value=t.parked?0:1
+      if(this.params.chiguida){this.guida??=this.params.chiguida.value.w;this.params.chiguida.value.w=t.parked?0:this.guida} // (nobody sits in a parked car, not even while its alarm flashes)
       this.params.leaves.value=t.leaves??0
       this.params.dusty.value=t.dusty??.12
       // Road haze in the wet: a car of the traffic brings its miles along, one that stands was rained clean, a rival starts as clean as you.

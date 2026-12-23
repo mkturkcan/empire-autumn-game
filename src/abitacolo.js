@@ -8,14 +8,24 @@ float cassa(vec2 q,vec2 h,float r){q=abs(q)-h+r;return length(max(q,0.))+min(max
 float sedile(vec2 q){
   return min(min(cassa(q+vec2(0.,.25),vec2(.235-.13*sat(q.y*1.5+.35),.3),.08),cassa(q-vec2(0.,.135),vec2(.112-.12*sat(q.y-.135),.062),.045)),cassa(vec2(abs(q.x)-.045,q.y-.05),vec2(.007,.05),.004));
 }
+// The wide cabs of the school bus and the plow, and the benches of the bus: a row every .81 m, two seats, the aisle, two seats. n: 0 the first row that a line
+// of sight from z meets, 1 the one after it.
+float larghezza(){return wheelFinish.w==13.||wheelFinish.w==18.?1.13:wheelFinish.w==20.?.87:.74;}
+float banco(float z,float s,int n){float k=(z+1.95)/.81;return -1.95+.81*clamp((s>0.?ceil(k+.02):floor(k-.02))+s*float(n),0.,8.);}
+float panca(vec2 q){return cassa(vec2(abs(q.x)-.63,q.y+.2),vec2(.455,.475),.1);}
 // p on the pane, d the line of sight, both in the car's frame; luogo: belt line,
 // front seat backs, rear bench, dashboard; fuori: the scene beyond; guida: 1 with a driver.
 vec3 abitacolo(vec3 p,vec3 d,float px,vec3 sky,vec3 fuori,vec4 luogo,float tetto,float buio,float guida,float seme){
   vec3 stoffa=seme<.55?vec3(.02,.021,.023):seme<.8?vec3(.075,.074,.072):vec3(.17,.125,.082);
+  bool scuola=wheelFinish.w==13.;
+  bool posto=chiguida.y>.5;
+  float volante=posto?chiguida.x:-.37,ruota=posto?chiguida.z-.48:luogo.w+.27;
+  if(posto){tetto=max(tetto,chiguida.y+.17);luogo.y=chiguida.z+.17;}
+  if(scuola){stoffa=vec3(.11,.07,.04);luogo.z=4.6;}
   float e=.004+px,coda=luogo.z+.55;
   vec3 s=vec3(sign(d.x),sign(d.y),sign(d.z)),b=max(abs(d),vec3(1.e-3));
   // Where the line of sight leaves the cabin again.
-  float lato=(.74-s.x*p.x)/b.x,testa=((s.z<0.?-luogo.w:coda)-s.z*p.z)/b.z,cielo=(s.y>0.?tetto-p.y:p.y-luogo.x+.75)/b.y;
+  float lato=(larghezza()-s.x*p.x)/b.x,testa=((s.z<0.?-luogo.w:coda)-s.z*p.z)/b.z,cielo=(s.y>0.?tetto-p.y:p.y-luogo.x+.75)/b.y;
   float t=max(.05,min(lato,min(testa,cielo)));
   vec3 q=p+d*t;
   float su=q.y-luogo.x;
@@ -31,10 +41,10 @@ vec3 abitacolo(vec3 p,vec3 d,float px,vec3 sky,vec3 fuori,vec4 luogo,float tetto
   // beside, in a few a head on the rear bench.
   float chi=0.,tp=t;vec3 pelle=vec3(0.),n=vec3(0.,1.,0.);
   if(guida>0.){
-    float zs=luogo.y-.12,yt=min(luogo.x+.205,tetto-.135);
-    vec3 v=vec3(-.37,luogo.x-.05,luogo.w+.27),H=vec3(-.37,yt+.02*(seme-.5),zs-.06);
-    chi=persona(p,d,H,v+vec3(-.165,.035,0.),v+vec3(.165,.03*sin(seme*40.),0.),seme,2.*timedRun,px<.004,tp,pelle,n);
-    float s2=timedRun>.5?.5:fract(seme*61.7);vec3 u;vec3 m;
+    float zs=chiguida.z+.06,yt=chiguida.y;
+    vec3 v=vec3(volante,luogo.x-.05,ruota),H=vec3(volante,yt+.02*(seme-.5),chiguida.z);
+    chi=persona(p,d,H,v+vec3(-.165,.035,0.),v+vec3(.165,.03*sin(seme*40.),0.),seme,timedRun>.5?2.:chiguida.w-1.,px<.004,tp,pelle,n);
+    float s2=timedRun>.5||scuola?.5:fract(seme*61.7);vec3 u;vec3 m;
     if(s2<.36){
       vec3 Q=vec3(.37,yt-.025*fract(seme*5.3),zs-.02);
       if(persona(p,d,Q,Q+vec3(-.09,-.5,-.24),Q+vec3(.09,-.5,-.24),fract(seme*3.17+.41),0.,px<.004,tp,u,m)>0.){chi=1.;pelle=u;n=m;}
@@ -51,11 +61,11 @@ vec3 abitacolo(vec3 p,vec3 d,float px,vec3 sky,vec3 fuori,vec4 luogo,float tetto
   for(int i=0;i<2;i++){
     // From far to near.
     bool dietro=(i==0)==(d.z>0.);
-    float z=dietro?luogo.z:luogo.y,k=(z-p.z)/(b.z*s.z);
+    float z=scuola?banco(p.z,s.z,1-i):dietro?luogo.z:luogo.y,k=(z-p.z)/(b.z*s.z);
     if(k<=0.||k>=t)continue;
     if(!fatto&&k<tp){c=pelle;fatto=true;}
     vec2 a=(p+d*k).xy-vec2(0.,luogo.x);
-    float o=dietro?min(cassa(a+vec2(0.,.3),vec2(.64,.29),.06),min(cassa(vec2(abs(a.x)-.4,a.y-.075),vec2(.12,.07),.04),cassa(a-vec2(0.,.04),vec2(.1,.05),.03)))
+    float o=scuola?panca(a):dietro?min(cassa(a+vec2(0.,.3),vec2(.64,.29),.06),min(cassa(vec2(abs(a.x)-.4,a.y-.075),vec2(.12,.07),.04),cassa(a-vec2(0.,.04),vec2(.1,.05),.03)))
       :sedile(vec2(abs(a.x)-.37,a.y));
     float luce=.1+.3*smoothstep(-.3,.24,a.y);
     // The padding turns away from the light at its edges.
@@ -63,8 +73,8 @@ vec3 abitacolo(vec3 p,vec3 d,float px,vec3 sky,vec3 fuori,vec4 luogo,float tetto
   }
   if(!fatto)c=pelle;
   // The steering wheel.
-  float kv=(luogo.w+.27-p.z)/(b.z*s.z);
-  if(kv>0.&&kv<min(t,tp+.06)){vec2 v=(p+d*kv).xy-vec2(-.37,luogo.x-.05);float r=length(v);c=mix(c,vec3(.012)*sky,(1.-smoothstep(-e,e,min(abs(r-.18)-.012,max(abs(v.y+.02)-.018,r-.18))))*.92);}
+  float kv=(ruota-p.z)/(b.z*s.z);
+  if(kv>0.&&kv<min(t,tp+.06)){vec2 v=(p+d*kv).xy-vec2(volante,luogo.x-.05);float r=length(v);c=mix(c,vec3(.012)*sky,(1.-smoothstep(-e,e,min(abs(r-.18)-.012,max(abs(v.y+.02)-.018,r-.18))))*.92);}
   return c;
 }
 `

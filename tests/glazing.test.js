@@ -8,7 +8,7 @@ import {Motor,vehicleData} from '../src/motor.js'
 import {prepareGlass} from '../src/damage-glass.js'
 import {PanelDamage} from '../src/damage.js'
 import {unpackCockpits} from '../src/cockpit.js'
-import {makeGrip} from '../src/cockpit-hands.js'
+import {makeGrip,follow} from '../src/cockpit-hands.js'
 import {common} from '../src/light.js'
 
 // Use the actual pane, column and seat dimensions. All the checks are
@@ -158,9 +158,11 @@ for(const data of stock){
         const tangent=point.set(0,1,0).applyQuaternion(grip.uniforms.palms.value[k])
         near(arm.z,tangent.x);near(arm.w,tangent.y)
         const local=new Point(arm.x,arm.y,reach.getComponent(k+2)).applyAxisAngle(zAxis,-a)
-        near(local.x,shade.getComponent(k*2))
-        near(local.y,shade.getComponent(k*2+1))
-        near(hoop(local.x,local.y,id),0,.0015)
+        // (a rigid hand that slides round a corner of the rim leaves its middle by up to 5 mm)
+        const loose=follow(a,a*side>0)===a||id===2?1e-6:.0052
+        near(local.x,shade.getComponent(k*2),loose)
+        near(local.y,shade.getComponent(k*2+1),loose)
+        near(hoop(local.x,local.y,id),0,Math.max(loose,.0015))
         // Check the actual grip volume against the independent Blender
         // surface. A zero-depth or detached hand would miss the rim.
         let hits=0,nearest=Infinity

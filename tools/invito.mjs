@@ -5,11 +5,14 @@
 // The look stands in index.html itself, between the words "invito {" and "} invito". tests/invito.test.js compares both.
 import fs from 'node:fs'
 import {cards,others,drives} from '../src/invito.js'
+import {lettere} from './lettere.mjs'
 
 const jobs=process.argv.slice(2).map(a=>a.split('=')),LIMIT=+(process.env.KB||245)*1024
 let html=fs.readFileSync('index.html','utf8')
 const once=(a,b,text)=>{const i=html.indexOf(a),j=html.indexOf(b,i);if(i<0||j<0)throw Error('index.html has no '+a);html=html.slice(0,i)+a+text+html.slice(j)}
 once('<!-- invito { -->','<!-- } invito -->','<div class="iv">'+cards()+'</div>\n    <nav class="iv-rest" aria-label="More">'+others()+'</nav>')
+// (the letters of the titles: with the first bytes of the page)
+once('/* lettere { */','/* } lettere */','\n'+lettere()+'\n')
 if(jobs.length){
   const {chromium}=await import('playwright'),browser=await chromium.launch({channel:'chrome',headless:true})
   try{

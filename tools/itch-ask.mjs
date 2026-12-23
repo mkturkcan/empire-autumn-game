@@ -35,7 +35,7 @@ export const without=['--disable-gpu','--enable-unsafe-swiftshader','--mute-audi
 // screen do not count, they are only shown.
 export const noted=path.join(dir,'asked.txt')
 export const mark=()=>{
-  const h=crypto.createHash('sha1'),walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:1)){const f=path.join(d,e.name);if(e.isDirectory())walk(f);else if(!/\.(plate|card)\.jpg$|[\\/]invito[\\/][^\\/]+$/.test(f)){const s=fs.statSync(f);h.update(f+s.size+' '+s.mtimeMs)}}}
+  const h=crypto.createHash('sha1'),walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:1)){const f=path.join(d,e.name);if(e.isDirectory())walk(f);else if(!/\.(plate|card)\.jpg$|[\\/](invito|intro)[\\/][^\\/]+$/.test(f)){const s=fs.statSync(f);h.update(f+s.size+' '+s.mtimeMs)}}}
   for(const d of ['src','public'])walk(path.join(root,d));h.update(fs.readFileSync(path.join(root,'index.html')));return h.digest('hex')
 }
 export async function ask(roads=all,say=console.log){
@@ -56,7 +56,7 @@ export async function ask(roads=all,say=console.log){
       await page.addInitScript(()=>{window.__sviluppato=[];localStorage.setItem('empire-autumn-1',JSON.stringify({quality:6,muted:true}))})
       await page.addInitScript(quiet);await page.addInitScript(record)
       try{
-        await page.goto(base+'?route='+road+'&title=1&diagnostics=1&relay=1&'+qs,{waitUntil:'commit'})
+        await page.goto(base+'?route='+road+'&title=1&diagnostics=1&'+(mode==='rich'?'':'relay=1&')+qs,{waitUntil:'commit'})
         let ready=false;for(const t0=Date.now();Date.now()-t0<120e3&&!ready;){await nap(250);ready=await Promise.race([page.evaluate('window.app?.ready===true||document.getElementById("load").className==="error"&&"broken"').catch(()=>false),nap(2000)]);if(ready==='broken'){ready=false;break}if(n>120&&Date.now()-last>25e3)break}
         const step=async(name,code,ms=160)=>{stage=name;await Promise.race([page.evaluate(code).catch(e=>errors.push(name+': '+String(e).split('\n')[0].slice(0,160))),nap(8000)]);await nap(ms)}
         // (what is linked behind the title belongs to the list too, on a weak computer above all)
@@ -76,7 +76,11 @@ export async function ask(roads=all,say=console.log){
           for(let d=0;d<(LENGTH??length??12000);d+=700)await step('road',`app.state.reset(${d});app.game.force=true;app.invalidate()`,60)
           for(const p of ['pause','settings','garage','photo','trial','race','road','title','help','credits'])await step('menu '+p,`app.menu.show('${p}')`,200)
           await nap(600)
-        }else if(!ready)errors.push('never ready')
+        }else if(!ready){
+          // (half of a list is worse than an old one: once more when the others are through, then the old list stays)
+          if(!job[3]){job[3]=true;todo.push(job);throw Error('never ready, once more at the end')}
+          throw Error('never ready')
+        }
         const uses=await Promise.race([page.evaluate('window.__sviluppato.map(x=>x[0]+" "+new URL(x[1]).pathname.slice(1)+" "+x[2])').catch(()=>[]),nap(20e3).then(()=>[])])
         // (a road without far mountains, a change that somebody is just making: rather the old list than half of one)
         if(n<120||uses.length<50)throw Error(n+' files, '+uses.length+' pictures'+(errors.length?' · '+[...new Set(errors)].slice(0,4).join(' | '):''))
@@ -91,7 +95,7 @@ export async function ask(roads=all,say=console.log){
           fs.writeFileSync(shaders,JSON.stringify(all))
         }else errors.push('no list of shader programs')
         say(road.padEnd(10),{lite:'weak  ',rich:'Mac   '}[mode]??'strong',n,'files, later',Object.entries(seen).filter(([,v])=>v[0]!=='start').map(([k,v])=>k.split('/').pop()+' ('+v[0]+')').join(' ')||'none','·',new Set(uses).size,'pictures'+(errors.length?' · errors: '+errors[0]:''))
-      }catch(e){bad.push(road+' '+mode);say(road.padEnd(10),{lite:'weak  ',rich:'Mac   '}[mode]??'strong','NOT ASKED, the old list stays:',String(e).split('\n')[0].slice(0,300))}
+      }catch(e){if(!todo.includes(job))bad.push(road+' '+mode);say(road.padEnd(10),{lite:'weak  ',rich:'Mac   '}[mode]??'strong','NOT ASKED, the old list stays:',String(e).split('\n')[0].slice(0,300))}
       page.close({runBeforeUnload:false}).catch(()=>{})
     }}))
   }finally{await Promise.race([browser.close(),nap(5000)]).catch(()=>{});await server.close()}

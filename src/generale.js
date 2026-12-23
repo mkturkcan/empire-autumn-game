@@ -25,7 +25,8 @@ function films(g){
     a(lite?null:p.near,g.precipitation?.own&&g.precipitation.mesh) // (the light game lets the near drops fall on the finished picture, scroscio.js)
     a(p.schizzi?.maps?.[0],p.schizzi?.placer)
   }
-  const l=g.lumi;if(l)a(l.target??HALF,l.mesh,l.copia,l.auto)
+  a(g.mirrorTex,g.materials?.['hill mirror'])
+  const l=g.lumi;if(l)a(l.target??HALF,l.mesh,l.copia,l.auto,...l.standing?.children??[])
   if(e?.near?.cap){
     a(e.near.cap,e.hillMat,e.roadMat);a(e.near.mask,e.houseMat,e.waterMat,e.brookMat,e.paveMat)
     for(const s of [e.near,e.far]){a(s.bake,s.habitat);a(s.lit,s.light)}
@@ -82,14 +83,24 @@ function rango(g,interior){
   if(sky!==2&&sky!==5)mark(1,p?.mesh,p?.copyMesh,p?.schizzi?.mesh,p?.schizzi?.placer,Object.values(p?.plume??{}),g.optics?.wetFilm,g.precipitation?.own?g.precipitation.mesh:null)
   if(sky!==4)mark(2,(g.precipitation?.snow?.layers??[]).map(l=>l.mesh))
   mark(2,interior?null:g.cockpit?.root,interior?null:g.cockpit?.sunMap?.scene,g.impactPrograms??[],g.crashes?.root,g.crashes?.stay,g.timing?.root,g.rival?.car,/livery/.test(g.livery?.material.name)?g.livery:null)
+  // (a crash comes sooner than any of those: the crumpled sheet of the player's own car, poi.js)
+  const veste=!!g.car?.material?.defines?.LIVREA||g.car?.params?.vestito?.value>0
+  mark(1,(g.impactPrograms??[]).filter(o=>!!o.material.defines?.LIVREA===veste||g.car?.vele&&!o.material.defines?.LIVREA))
   return m=>later.get(m)??0
 }
+// The calipers of the player's car wear its paint, and their numbers lie in a way of their own (calipers.js): with a livery and without, he may change cars.
+// If it has none, the next one he takes may have some: then these three corners stand for them.
+const pinze=g=>{const list=[],one=(K,k,part)=>new T.BufferAttribute(new K(3*k),k,part);g.car?.traverse?.(o=>{if(/calipers/.test(o.name)&&o.geometry?.index)list.push(o.geometry)})
+  if(!list.length)list.push(new T.BufferGeometry().setAttribute('position',one(Float32Array,3)).setAttribute('normal',one(Int16Array,4,true)).setAttribute('finish',one(Uint8Array,2)).setIndex([0,1,2]))
+  return list}
 // A paint that is linked after the loading screen (poi.js) wants the same: once for every other way the numbers of a car lie.
 export function modi(g,m,first){
   const seen=new Set([posa(g.r,first,m)]),list=[]
-  for(const d of g.trafficData??[])for(const b of [d?.body,d?.wheel])if(b?.attributes?.position&&b.index){const o=new T.Mesh(b,m),k=posa(g.r,o,m);if(!seen.has(k)){seen.add(k);list.push(o)}}
+  for(const b of [...(g.trafficData??[]).flatMap(d=>[d?.body,d?.wheel]),...pinze(g)])if(b?.attributes?.position&&b.index){const o=new T.Mesh(b,m),k=posa(g.r,o,m);if(!seen.has(k)){seen.add(k);list.push(o)}}
   return list
 }
+// The same once more, for the picture that has one sample (prova, guardia.js).
+export const liscia=x=>Object.assign(Object.create(x),{liscio:true})
 // items: what is linked and will be tried. roots: all that may come into view. Returns the list for prova: every item with its film, then the other ways;
 // what is wanted first comes first.
 export function generale(g,items,roots,interior=false){
@@ -124,6 +135,9 @@ export function generale(g,items,roots,interior=false){
   if(paint&&r.properties.get(paint).currentProgram)for(const d of g.trafficData??[])for(const b of [d?.body,d?.wheel])if(b?.attributes?.position&&b.index)list.push(new T.Mesh(b,paint))
   const other=g.livery?.material // (and the paint with a livery, or without: once for every way the numbers lie)
   if(other&&r.properties.get(other).currentProgram)for(const d of g.trafficData??[])for(const b of [d?.body,d?.wheel])if(b?.attributes?.position&&b.index)add(new T.Mesh(b),other)
+  for(const m of [paint,other])if(m&&r.properties.get(m).currentProgram)for(const b of pinze(g))add(new T.Mesh(b),m)
+  const glass=g.reflector?.vele?.[0]() // (glass and lamps of a strong Mac, veli.js)
+  if(glass&&r.properties.get(glass).currentProgram)for(const d of g.trafficData??[])if(d?.body?.attributes?.position&&d.body.index)add(new T.Mesh(d.body),glass)
   const near=new T.Layers();near.set(0)
   const inside=o=>{for(let p=o;p;p=p.parent)if(p===g.scene)return true;return false}
   for(const root of roots)root?.traverse?.(o=>{
@@ -140,5 +154,12 @@ export function generale(g,items,roots,interior=false){
   })
   const have=new Set(list.map(x=>text(x.material)));for(const o of spare)if(!have.has(text(o.material)))add(o,o.material,filmOf(o.material))
   const soon=rango(g,interior);for(const x of list)x.rango=soon(x.material)
-  return list.sort((a,b)=>a.rango-b.rango)
+  // With several samples for each outline (contorni.js) all that goes into the scene is finished twice. First with them, for the drive. Then without them: at once for
+  // what a mirror may show, later for a picture at rest (the title, a menu, poi.js); until all of those have been tried the scene keeps its samples at rest too (g.liscio).
+  if(g.contorni?.n>0){
+    const glass=[g.mirrorCamera,g.cubeCam].filter(Boolean),plain=list.filter(x=>x.film===undefined).map(x=>Object.assign(liscia(x),{rango:glass.some(c=>x.layers.test(c.layers))?x.rango:Math.max(1,x.rango),voluto:x.rango}))
+    g.liscio=!plain.length;list.push(...plain)
+  }
+  // (without samples first: Metal's layer keeps 96 of the finished ones, and what the first picture on the road needs shall be the last that was made)
+  return list.sort((a,b)=>a.rango-b.rango||!!b.liscio-!!a.liscio)
 }

@@ -23,22 +23,8 @@ import {lookUp} from './lastra.js'
 // Closer than 3 m there are only a few big ones, far out of focus before a lens that looks at the
 // car: broad soft breaths along the wind (a sharp one would be a scratch right across the picture). Two boxes about the eye, 16 and 32 m wide, repeat without end;
 // each has the drops for its distance, the small ones close by. No buffers: a drop is its number.
-// Light that a drop at p throws on toward the eye, for one that covers the pixel.
-export const dropLight=/*glsl*/`
-  uniform float canopy,lampsOn,brakePower;
-  uniform vec3 playerPos,playerDir,sun,keyLight,bounce;
-  uniform vec4 cars[6],lampOutput[7],wetLampAt[8];
-  uniform vec3 axes[6],wetLampTone[8];
-  uniform int wetLampCount;
-  float sq(float x){return x*x;}
-  uvec4 pcg4d(uvec4 v){
-    v=v*1664525u+1013904223u;
-    v.x+=v.y*v.w;v.y+=v.z*v.x;v.z+=v.x*v.y;v.w+=v.y*v.z;
-    v^=v>>16u;
-    v.x+=v.y*v.w;v.y+=v.z*v.x;v.z+=v.x*v.y;v.w+=v.y*v.z;
-    return v;
-  }
-  vec4 dice(int a,int b,int c){return vec4(pcg4d(uvec4(uint(a),uint(b),uint(c),77u)))*(1./4294967296.);}
+// The lamps of a car in water that flies (contact-trails.js asks too).
+export const lampade=/*glsl*/`
   // Head lamps on a drop: the beam before a car with its cut-off; far more of it
   // comes through a drop that hangs between the lamp and the eye.
   float beam(vec3 q,vec3 axis,vec3 toEye){
@@ -55,6 +41,24 @@ export const dropLight=/*glsl*/`
     float r2=dot(q,q);
     return max(0.,-dot(q,axis))*inversesqrt(r2+1e-4)/(.22+r2);
   }
+`
+// Light that a drop at p throws on toward the eye, for one that covers the pixel.
+export const dropLight=/*glsl*/`
+  uniform float canopy,lampsOn,brakePower;
+  uniform vec3 playerPos,playerDir,sun,keyLight,bounce;
+  uniform vec4 cars[6],lampOutput[7],wetLampAt[8];
+  uniform vec3 axes[6],wetLampTone[8];
+  uniform int wetLampCount;
+  float sq(float x){return x*x;}
+  uvec4 pcg4d(uvec4 v){
+    v=v*1664525u+1013904223u;
+    v.x+=v.y*v.w;v.y+=v.z*v.x;v.z+=v.x*v.y;v.w+=v.y*v.z;
+    v^=v>>16u;
+    v.x+=v.y*v.w;v.y+=v.z*v.x;v.z+=v.x*v.y;v.w+=v.y*v.z;
+    return v;
+  }
+  vec4 dice(int a,int b,int c){return vec4(pcg4d(uvec4(uint(a),uint(b),uint(c),77u)))*(1./4294967296.);}
+  ${lampade}
   vec3 dropLight(vec3 p,vec3 toEye){
     // Against a sun that looks in under the cloud every drop glows. Clear water: it takes little
     // of the colour of that sun (what it takes shows at its edge, see the fragments).

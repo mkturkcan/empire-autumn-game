@@ -25,7 +25,7 @@ const unisci=(v,g)=>v.sort((a,b)=>a[0]-b[0]).reduce((o,[a,b])=>{const z=o[o.leng
 // the lip of an apron in the gutter: half a centimetre over the road as that lies there
 const CUNETTA=-.00117*((PAVE+.02)/SPAN)**2+.006,giu=(p,m)=>[p[0],p[1]-m,p[2]]
 export function* cordoli(Q){ // (in pieces: primo.js)
-  const S=sty(L.GRANITE,[.285,.28,.268],{paint:1,k:.6}),calce=sty(L.CONCRETE,[.075,.07,.062],{paint:1}),lastra=sty(L.CONCRETE,[.9,.95,1.03],{k:.8}),mattoni=sty(C.COTTO,[.215,.075,.046]),drive=Q.k.paved,vie=new Map()
+  const S=sty(L.GRANITE,[.285,.28,.268],{paint:1,k:.6}),calce=sty(L.CONCRETE,[.075,.07,.062],{paint:1}),lastra=sty(L.CONCRETE,[.262,.255,.236],{paint:1}),mattoni=sty(C.COTTO,[.215,.075,.046]),drive=Q.k.paved,vie=new Map()
   for(const s of real.stubs||[])for(let i=1;i<s.pts.length;i++){ // mapped side streets, their centre lines every metre and a half
     const a=s.pts[i-1],b=s.pts[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/1.5));for(let k=0;k<n;k++){const x=a[0]+(b[0]-a[0])*k/n,z=a[2]+(b[2]-a[2])*k/n,key=Math.floor(x/CELLA)*65536+Math.floor(z/CELLA);if(!vie.has(key))vie.set(key,[]);vie.get(key).push(x,z,s.w/2+1)}}
   const via=(x,z)=>{const i=Math.floor(x/CELLA),j=Math.floor(z/CELLA);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const l=vie.get((i+a)*65536+j+b);if(l)for(let q=0;q<l.length;q+=3)if((x-l[q])**2+(z-l[q+1])**2<l[q+2]**2)return true}return false}

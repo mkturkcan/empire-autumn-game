@@ -31,8 +31,10 @@ export class Lastra{
       void main(){
         vec2 p=floor(gl_FragCoord.xy);
         float paint=step(${N}.,p.y);
+        // (the last step goes from 9 to 18 and not to 60: between a corner that white and its neighbours lay the colours of a red lamp, and the middle of
+        // every glint of the sun was a flat grey disc of 246 in a ring of 255)
         vec3 s=vec3(mod(p.x,${N}.),p.y-paint*${N}.,floor(p.x/${N}.))/${N-1}.;s*=s;
-        vec3 c=max(film(filmColour(min(.6*s/max(1.-s,vec3(1e-4)),vec3(60.))),paint),vec3(0.));
+        vec3 c=max(film(filmColour(min(.6*s/max(1.-s,vec3(1e-4)),vec3(18.))),paint),vec3(0.));
 ${p3?'        c=largo(min(c,vec3(1.)));\n':''}        gl_FragColor=vec4(mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)),1.);
       }`}))
     this.pass.frustumCulled=false

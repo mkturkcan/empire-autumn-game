@@ -10,6 +10,7 @@ import {roadPoint,RAIL,CHUNK} from '../src/route.js'
 import {paint} from '../src/motor.js'
 import {ballistic} from '../src/debris.js'
 import {verge} from '../src/crash-road.js'
+import {sameArray} from './uguale.mjs'
 
 const material=new MeshBasicMaterial()
 const materials=Object.fromEntries(['hill','road','hard','stream','sign'].map(k=>[k,material]))
@@ -69,7 +70,7 @@ test('A damaged guardrail joins exactly on both sides of a streaming boundary, l
     assert(Math.abs(a.enamel.getX(u)-p[0])<.003)
   }
   for(const record of records){
-    assert.deepEqual(record.original.position,record.baseline)
+    sameArray(record.original.position,record.baseline)
     assert.deepEqual(record.original.normal,record.face)
     assert.notDeepEqual(record.position.array,record.baseline)
     assert(record.normal.array.every(Number.isFinite))
@@ -81,10 +82,10 @@ test('A damaged guardrail joins exactly on both sides of a streaming boundary, l
   const recent=corridor(80,materials)
   chunks.set(1,recent)
   wear.apply(history,chunks,1)
-  assert.deepEqual(recent.getObjectByName('hard').geometry.attributes.position.array,saved)
+  sameArray(recent.getObjectByName('hard').geometry.attributes.position.array,saved)
   wear.apply(new RailHistory(),chunks,1)
-  assert.deepEqual(a.position.array,a.baseline)
-  assert.deepEqual(a.normal.array,a.face)
+  sameArray(a.position.array,a.baseline)
+  sameArray(a.normal.array,a.face)
   assert(a.enamel.array.every(q=>q===0))
 })
 test('Physical hits update the collision envelope and chip bounce point until a new drive',()=>{

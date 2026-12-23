@@ -23,17 +23,19 @@ export const luceGLSL=/*glsl*/`
 // sun still glows, and lying flat it is as bright as the field. White all over,
 // no shape in the colour: what the sun does not reach takes the blue of the
 // sky, from above and in over the road. roll: slope of the clods.
-vec3 neveLit(vec3 p,vec3 n,float sh,float above,float grit,vec2 roll){
+// cielo: the light of the shade there, ambientLight(n,p). Who has it already hands it on: Apple's compiler writes every question for it out with 13,000 letters.
+vec3 neveDa(vec3 cielo,vec3 n,float sh,float above,float grit,vec2 roll){
   float nl=dot(n,sun),up=max(sun.y,0.),lit=sh*smoothstep(-.1,.35,nl);
   // Sun that reaches a face turned away from it came through the snow, which
   // swallows the red first: there it is blue, never the gold of the low sun.
   vec3 through=mix(vec3(.8,.96,1.24),vec3(1.),smoothstep(-.02,clamp(up*.9,.06,.33),nl));
   vec3 c=mix(mix(vec3(.45,.59,.9),vec3(.7,.77,.88),rainCloud),vec3(.755,.857,1.),smoothstep(0.,.85,mix(.5,1.,lit)))*mix(vec3(1.),vec3(.68),grit);
-  c*=ambientLight(n,p)*above+keyLight*(max(0.,(nl+.28)/1.28)*1.133*(up+.13)/(up+.28)*through+.05*above)*sh;
+  c*=cielo*above+keyLight*(max(0.,(nl+.28)/1.28)*1.133*(up+.13)/(up+.28)*through+.05*above)*sh;
   c*=mix(clamp(1.-.5*roll.y-.14*dot(roll,roll),.68,1.24),1.,lit);
   c*=mix(vec3(1.),vec3(.88,.95,1.1),(.6-.6*sh*smoothstep(-.6,.4,nl))*(1.-rainCloud));
   return mix(c,dot(c,vec3(.3,.59,.11))*vec3(.92,.98,1.08),.45*(1.-lit));
 }
+vec3 neveLit(vec3 p,vec3 n,float sh,float above,float grit,vec2 roll){return neveDa(ambientLight(n,p),n,sh,above,grit,roll);}
 // Snow of any kind in the light of its place, above: 0..1 open to the sky.
 vec3 neveLuce(vec3 p,vec3 n,float sh,float above){return neveLit(p,n,sh,above,0.,vec2(0.));}
 `
@@ -87,6 +89,17 @@ vec2 neveRoll(vec4 z,vec3 p,float sh,float heap){
 float neveLean(float o,float foot){return ${f(-.36*FACE)}*smoothstep(foot-.12,foot+.5,o);}
 `+luceGLSL
 // ---------------------------------------------------------------------------
+// What the wind has laid down where snow lies thick: thin layers one over the other, long along its way, each with a torn rim half a finger high, and soft
+// waves under them. p: metres in the world, verso: toward the sun, px: a pixel in metres. Gives the slope along the world's x and z.
+export const faldeGLSL=/*glsl*/`
+vec2 falde(vec2 p,vec2 verso,float px){
+  const mat2 via=mat2(.887,-.462,.462,.887);const vec2 passo=vec2(1.3,.47);
+  vec2 l=via*p;float s=max(.012,1.2*px);
+  vec2 a=texture2D(fields,l*passo+.15).ga,b=texture2D(fields,(l+via*verso*s)*passo+.15).ga;
+  return (textureLod(fields,l*vec2(.42,.17)+.6,2.).rb-.5)*.55-verso*clamp(dot(smoothstep(vec2(.45),vec2(.55),b)-smoothstep(vec2(.45),vec2(.55),a),vec2(.007,.004))/s,-.5,.5);
+}
+`
+// ---------------------------------------------------------------------------
 // How much snow lies on a thing: one rule for rock, stone, bark, rails and signs.
 // The storm came with the wind that still blows (windGust): out of the west-north-west.
 // p: the place, n: the normal of the thing without its grain, fine: how much that grain tilts it up (+) or down (-) there,
@@ -130,6 +143,14 @@ float coltre(vec2 q,vec3 n,float hollow,float wood,float spruce,float stem){
 // ---------------------------------------------------------------------------
 // The slush on a ploughed and salted road, centimetres (below 0: none, and how far from it). c: metres across and along the
 // road, grana: the scan of crumbs on asphalt, solco: metres from the middle of the nearer wheel track.
+export const imboccoGLSL=/*glsl*/`
+// Where a side road comes in the wheels go every way: churned slush, brown, the wet asphalt between its rests. By its place in the world, so that both
+// roads have one and the same there; the band along the edge of the one ended at the other like cut with a knife. x: centimetres, y: dirt
+vec2 imbocco(vec2 p,float grana){
+  vec4 a=texture2D(fields,mat2(.8,-.6,.6,.8)*p*.13+.37),b=texture2D(fields,mat2(.28,.96,-.96,.28)*p*.47+.71);
+  return vec2(.2+9.*(a.g-.5)+6.*(b.r-.5)+8.*(clamp(grana,.05,.45)-.19),.7*(.35+1.1*smoothstep(.3,.7,b.g)));
+}
+`
 export const strataGLSL=/*glsl*/`
 // (every noise lies turned a little: along the road no shape comes back)
 const mat2 torto=mat2(.89,.456,-.456,.89);
@@ -147,7 +168,7 @@ float fanghiglia(vec2 c,vec3 grana,out float solco){
 // How steeply it rises toward the sun (verso: that way, across and along the road). px: a pixel in metres, salto: the crumbs' part.
 // 1 where the bank stands, 0 across the mouth of a side road
 uniform vec4 bocche[8];
-float argine(vec2 p){float k=1.;for(int i=0;i<8;i++)k=min(k,smoothstep(bocche[i].z,bocche[i].z+3.,distance(p,bocche[i].xy)));return k;}
+`+imboccoGLSL+/*glsl*/`float argine(vec2 p){float k=1.;for(int i=0;i<8;i++)k=min(k,smoothstep(bocche[i].z,bocche[i].z+3.,distance(p,bocche[i].xy)));return k;}
 float fangoPende(vec2 c,vec2 verso,float px,float solco,float salto){
   float k=max(.025,1.5*px),s=.05*salto+.04*(texture2D(fields,zolla(c+verso*k)).b-texture2D(fields,zolla(c)).b)/k;
   // the ridge that the tyres have squeezed out falls off to both sides
@@ -213,4 +234,5 @@ export function apri(x,z){
 }
 export const crestGLSL=f(CREST),footGLSL=f(FOOT),spanGLSL=f(SPAN)
 // What the bank is lifted by, a foot high at most: nothing at the edge of the pavement.
-export const bankLift=/*glsl*/`.36*vBank*exp(-e*e/.3)*smoothstep(${f(PAVE-.05)},${f(PAVE+.25)},abs(uv.x))`
+// (Its back is long and flat. As steep as its face it was one narrow strip of the mesh, seen from the road nearly edge on: a bright line, straight as a wire.)
+export const bankLift=/*glsl*/`.36*vBank*exp(-e*e/(e<0.?.3:1.1))*smoothstep(${f(PAVE-.05)},${f(PAVE+.25)},abs(uv.x))`

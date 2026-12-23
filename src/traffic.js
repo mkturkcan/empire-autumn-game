@@ -1,7 +1,7 @@
-import {models,trafficVariant,localTint,plateSeed} from './fleet.js'
+import {models,trafficVariant,raro,localTint,plateSeed} from './fleet.js'
 import {presa} from './gomme.js'
 import {resetRace,stepRace} from './race.js'
-import {paint} from './motor.js'
+import {lineup,paint,rimessa} from './motor.js'
 import {setup,damp} from './chassis.js'
 import {barrierContact,vehicleContact} from './contact.js'
 import {SPAN,LENGTH,curve,heading,random,clamp,ranges,towns} from './route.js'
@@ -13,8 +13,9 @@ const MIN_LANE=1.866*SPAN
 
 // New York two-lane highways: 55 mph limit, drivers between 48 and 60 mph.
 // Heavy pickups and vans run a little slower, troopers a little faster.
-function createCar(rng,d,dir){
-  const variant=trafficVariant(rng(),d,dir)
+// Now and then somebody whom one meets seldom (fleet.js): a school bus, an old fastback, with snow on the road the plow.
+function createCar(rng,d,dir,s){
+  const roll=rng(),rare=s&&!s.pair&&!s.traffic.some(insolito)?raro(d,dir,s.snow||0):null,variant=rimessa.includes(rare)?rare:trafficVariant(roll,d,dir)
   const entry=models[variant],id=entry.physics
   const speed=(21.4+rng()*5.4)*(entry.pace??1)
   return {
@@ -35,10 +36,10 @@ function stream(s,start){
   for(const [dir,first] of [[1,68],[-1,306]]){
     let d=start+first
     while(d<min(LENGTH+34,start+ahead)){
-      list.push(createCar(rng,d,dir))
+      list.push(createCar(rng,d,dir,s))
       d+=spacing(rng,dir)
     }
-    if(start>426)list.push(createCar(rng,start-(dir===1?312:251),dir))
+    if(start>426)list.push(createCar(rng,start-(dir===1?312:251),dir,s))
   }
   s.nextNorth=spacing(rng,1)
   s.nextSouth=spacing(rng,-1)
@@ -56,6 +57,8 @@ export function resetTraffic(s,start){
   s.passing=null
 }
 
+// One of the seldom bodies at a time is enough: they are the finest in the traffic, and a rare sight stays one.
+const insolito=t=>t.variant>6&&t.variant<lineup.length&&!models[t.variant].traffic
 // Maintain moving streams outside the camera and minimap. Spacing follows
 // the last active car so queues stay clear beyond the draw distance.
 function maintain(s){
@@ -73,18 +76,18 @@ function maintain(s){
   }
   if(s.d+ahead<LENGTH+34){
     if(north<ahead-s.nextNorth){
-      list.push(createCar(rng,s.d+ahead,1))
+      list.push(createCar(rng,s.d+ahead,1,s))
       s.nextNorth=spacing(rng,1)
     }
     if(south<ahead-s.nextSouth){
-      list.push(createCar(rng,s.d+ahead,-1))
+      list.push(createCar(rng,s.d+ahead,-1,s))
       s.nextSouth=spacing(rng,-1)
     }
   }
   // Trailing cars never materialize on the starting grid or feed an
   // indefinitely growing queue if the player parks in the driving lane.
   if(tail> -137&&s.d>behind&&s.vel>2&&s.d<LENGTH-70){
-    list.push(createCar(rng,s.d-behind+29,1))
+    list.push(createCar(rng,s.d-behind+29,1,s))
   }
 }
 
@@ -96,6 +99,9 @@ function speedForRoute(d,start,step,end,grip,ceiling,slow=9.94){ // (slow: twice
   }
   return target
 }
+// What a body is longer than others, ahead of its middle or behind it. (Only bus and plow: all others keep the distances they had.)
+export const oltre=models.map(m=>['bus','plow','fire'].includes(m.file)?max(0,max(setup[m.physics].nose,setup[m.physics].tail)-2.45):0)
+const lungo=t=>oltre[t.variant??t.id]??0
 function follow(gap,speed,leaderSpeed){
   const safe=7.6+max(0,speed)*.72
   const stop=sqrt(max(0,(gap-5.62)*13.2+max(0,leaderSpeed)**2))
@@ -117,8 +123,9 @@ function plan(s){
     let lane=2.033+.103*sin(t.phase+t.d*.0231)
     for(const lead of list){
       if(lead===t||!lead.active)continue
-      const gap=(lead.d-t.d)*direction
+      let gap=(lead.d-t.d)*direction
       if(gap<=0||gap>82)continue
+      gap-=lungo(lead)+lungo(t)
       const dx=abs(t.l-lead.l)-abs(sin(lead.yaw))*1.56
       if(lead.sign===direction&&dx<2.32){
         target=min(target,follow(gap,t.speed,lead.speed))
@@ -132,7 +139,7 @@ function plan(s){
     if(dp>0&&dp<83&&dx<2.69){
       lane=2.717
       if(direction===1||s.wrecked||s.vel<1.6){
-        target=min(target,follow(dp,t.speed,s.vel*direction))
+        target=min(target,follow(dp-lungo(t)-(oltre[s.carId]||0),t.speed,s.vel*direction))
       }else if(dp<55){
         target=min(target,max(0,(dp-6.2)*.586))
       }
@@ -140,6 +147,13 @@ function plan(s){
       // Stay predictable, but leave more room to a faster touring driver.
       lane=max(lane,2.392)
     }
+    // Blue light behind them: who drives ahead goes to the edge and lets it by, who comes the other way makes room too.
+    if(s.sirena&&(direction===1?dp<6&&dp>-125:dp>0&&dp<105)){
+      lane=2.88
+      target=min(target,direction===1?dp>-62?6.4:13:12.5)
+    }
+    // The stop arm of the school bus is out: everybody waits, in both directions.
+    if(s.fermata&&dp>-2&&dp<96)target=min(target,follow(max(0,dp-(direction===1?9:7)),t.speed,0))
     if(s.passing&&s.autopilot&&direction===1&&t.d<=s.passing.d&&t.d>s.d-12){
       // A yielding driver takes the outside of the lane and eases off.
       target=min(target,max(15.42,t.speed-1.11))
@@ -184,7 +198,7 @@ function cruisePlan(s){
   let limit=8.36*s.car.grip*(1-.35*(s.snow||0)*(1-(s.lamps||0))) // (on a ploughed road the tyres hold a third less: Storm King's bends in snow)
   if(s.fisica){ // (four real tyres: what they hold in this weather decides, chassis.js, telaio.js)
     const hold=presa(s)*(.87-.1*(s.snow||0))
-    limit=min(limit,hold);target=speedForRoute(s.d,1,7,s.snow?250:143,limit,target,min(9.94,1.05*hold))
+    limit=min(limit,hold);target=speedForRoute(s.d,1,3,s.snow?250:160,limit,target,min(9.94,1.05*hold)) // (every 3 m: the corner of NY-86 at 578 m is no longer than that)
   }else target=speedForRoute(s.d,1,7,143,limit,target)
   let blocked=null
   for(const car of s.nearby){
@@ -201,7 +215,7 @@ function cruisePlan(s){
     s.passing=passCandidate(s,blocked,limit)
   }
   if(blocked&&(!s.passing||s.l>-.74)){
-    const gap=blocked.d-s.d
+    const gap=blocked.d-s.d-lungo(blocked)-(oltre[s.carId]||0)
     const margin=s.passing?(blocked.wrecked?7.2:11.2):17.2
     target=min(target,max(0,blocked.speed+(gap-margin)*.536))
     target=min(target,sqrt(max(0,(gap-8)*12+blocked.speed**2)))
@@ -300,7 +314,7 @@ export function updateTraffic(s,dt){
     const gap=t.d-s.d
     if(abs(gap)>462)continue
     for(const other of near){
-      if(abs(t.d-other.d)<5.5)vehicleContact(other,t,false)
+      if(abs(t.d-other.d)<5.5+lungo(t)+lungo(other))vehicleContact(other,t,false)
     }
     if(!t.railPaint&&abs(t.l)>2.38)t.railPaint=paint(t.tint).toArray()
     barrierContact(t,false,s.rails)

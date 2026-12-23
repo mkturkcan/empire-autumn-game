@@ -23,7 +23,7 @@
 #overlay{z-index:3;isolation:isolate;overflow:hidden;font:400 var(--t2)/1.4 var(--type-text);color:var(--white);background:none}
 #overlay *{text-wrap-style:pretty} /* not text-wrap: that one switches white-space:nowrap off again */
 #overlay:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
- background:linear-gradient(90deg,#06120ee6 0,#06120ec2 26%,#06120e5c 46%,transparent 64%),linear-gradient(0deg,#06120ec7,transparent 24%)}
+ background:linear-gradient(90deg,#06120ee6,#06120ec2 40.63%,#06120e5c 71.88%,transparent) 0 0/64% 100% no-repeat,linear-gradient(0deg,#06120ec7,transparent) 0 calc(100% + 1px)/100% calc(24% + 1px) no-repeat} /* (each only as large as it is seen: with more than four stops, the implicit last one counted, Chrome needs a drawing program of its own) */
 #overlay:after{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;background-color:rgb(4 10 8 / var(--curtain,0))}
 #overlay h1,#overlay h2,.show{font-family:var(--type-show);font-weight:400;text-transform:uppercase;letter-spacing:.004em}
 #overlay h1{font-size:var(--t5);line-height:.98;margin:0;text-wrap-style:balance}
@@ -76,6 +76,10 @@
 .row.go:after{background:var(--white)}
 .row.go>.end{font:560 var(--t2)/1.2 var(--type-text);text-transform:none;color:#1c1405c9}
 .row.go>svg{opacity:1}
+/* One gold row at a time: while another one is chosen, the main one steps back to an edge of gold. */
+.page:has(.row.selected:not(.go)) .row.go:not(.selected,:focus-visible){color:var(--gold)}
+.page:has(.row.selected:not(.go)) .row.go:not(.selected,:focus-visible):before{background:linear-gradient(90deg,#ffb52e3d,#ffb52e14);box-shadow:inset 3px 0 var(--gold)}
+.page:has(.row.selected:not(.go)) .row.go:not(.selected,:focus-visible)>.end{color:var(--dim)}
 .row.quiet:before{background:linear-gradient(90deg,#dcefe417,transparent);box-shadow:none}
 .rows{display:grid;gap:max(3px,calc(.26*var(--u)))}
 
@@ -129,6 +133,7 @@
 .hints{display:flex;align-items:center;gap:1.5em;font-size:var(--t2);font-weight:500;white-space:nowrap;justify-self:end;align-self:end;color:#e6eee8}
 .hints button{display:inline-flex;align-items:center;gap:.55em;min-height:36px}
 .hints button:hover{color:var(--gold)}
+kbd .sign{width:1.02em;height:1.02em;margin-top:-.12em;fill:none;stroke:currentColor;stroke-width:2.7;stroke-linecap:round;stroke-linejoin:round}
 kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;justify-content:center;min-width:1.9em;height:1.72em;padding:.12em .45em 0;border:1px solid #ffffff80;border-radius:.3em;color:#fff;letter-spacing:.01em}
 .foot{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s4)}
 .foot>.help{font-size:var(--t2);color:var(--dim);line-height:1.4;max-width:52em;min-height:1.4em}
@@ -165,8 +170,8 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .profile .lit .land{fill:#ffb52e4a}.profile .lit .crest{stroke:var(--gold);stroke-width:3}
 .profile .tick{stroke:#ffffff40;stroke-width:1}
 .profileEnds{display:flex;justify-content:space-between;font-size:var(--t1);color:var(--dim);font-variant-numeric:tabular-nums;margin-top:.2em}
-.medalTargets{display:flex;gap:var(--s3);font-size:var(--t2);font-variant-numeric:tabular-nums}
-.medalTargets>div{display:flex;align-items:center;gap:.2em}.medalTargets span{color:var(--dim);margin-right:.4em}.medalTargets b{font-weight:600}
+.medalTargets{display:flex;flex-wrap:wrap;gap:.3em var(--s3);font-size:var(--t2);font-variant-numeric:tabular-nums}
+.medalTargets>div{display:flex;align-items:center;gap:.2em}.medalTargets span{color:var(--dim);margin-right:.4em}.medalTargets b{font-weight:600}.medalTargets h2{flex-basis:100%}
 .brief{display:grid;gap:var(--s2);min-height:6.4em;align-content:start}
 .brief .lead{margin:0;font-size:var(--t2)}
 /* races of a road */
@@ -229,12 +234,8 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .ends{margin:0;font-size:var(--t3);line-height:1.3}.ends .shield{margin-right:.55em}
 .tilePic svg{transition:transform var(--swift) var(--out)}
 /* A featured drive has two rows more in its pause: all of them stay on the page. */
-.pausePage .rows:has(>:nth-child(13)) .row:not(.go){min-height:max(34px,calc(2.36*var(--u)))}
-/* Who drives at the moment, and the key that changes it (ospite.js). */
-.cue{position:absolute;z-index:2;left:50%;bottom:3.4vh;display:flex;align-items:center;gap:.7em;padding:.55em 1.3em .5em;transform:translate(-50%,0);font:600 max(17px,calc(1.75*var(--u,min(1vw,1.7778vh))))/1.1 var(--type-text,Bahnschrift,sans-serif);color:#f7f5ee;white-space:nowrap;pointer-events:none;isolation:isolate}
-.cue:before{content:"";position:absolute;inset:0;z-index:-1;background:#06120ec4;box-shadow:inset .22em 0 #ffb52e;transform:skewX(-9deg)}
-@media (pointer:coarse),(max-aspect-ratio:1/1){.cue{bottom:31vh}}
-.cue span+kbd{margin-left:.5em}.cue span+kbd:last-of-type{margin-left:.5em}.cue kbd{font:inherit;font-weight:700;color:#0a1510;background:#ffb52e;border-radius:.18em;padding:.12em .5em .06em}
+.pausePage .rows:has(>:nth-child(13)) .row:not(.go){min-height:max(33px,calc(2.3*var(--u)))}
+.pausePage .row.apart{margin-top:max(5px,calc(.62*var(--u)))}
 /* six roads as slanted strips */
 #overlay.roads:before{background:#06120e}
 .lanesPage{padding-inline:0;align-content:space-between;grid-template-rows:auto auto}.lanesPage>.topBar,.lanesPage>.foot{padding-inline:var(--side);position:relative;z-index:9;text-shadow:0 1px 12px #06120eb0}
@@ -252,7 +253,7 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .lane:first-child .pic{left:-30vh}.lane:first-child .pic img{left:30vh}
 .lane .pic img{position:absolute;top:0;left:0;max-width:none;width:var(--pw,178vh);height:var(--ph,100vh);transform:skewX(var(--lean)) var(--shut,translate3d(-20vh,0,0));transform-origin:0 0;transition:transform var(--long) var(--out)}
 .lane.selected .pic img{transform:skewX(var(--lean)) var(--wide,translate3d(-20vh,0,0))}
-.lane .pic:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#06120ef2 0,#06120e94 20%,transparent 46%,transparent 80%,#06120e8f);box-shadow:inset 3px 0 #06120e,inset 5px 0 #dcefe466}
+.lane .pic:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#06120ef2,#06120e94 43.48%,transparent) 0 calc(100% + 1px)/100% calc(46% + 1px) no-repeat,linear-gradient(180deg,#06120e8f,transparent) 0 0/100% 20% no-repeat;box-shadow:inset 3px 0 #06120e,inset 5px 0 #dcefe466}
 .lane.selected .pic:after{box-shadow:inset 5px 0 var(--gold)}.lane:first-child .pic:after{box-shadow:none}
 .lane .pic:before{content:"";position:absolute;inset:auto 0 0;height:var(--band);z-index:1;background:linear-gradient(180deg,#0b1f18,#06120e 80%);box-shadow:inset 0 3px var(--gold);transform:translate3d(0,103%,0);transition:transform var(--calm) var(--out)}
 .lane.selected .pic:before{transform:none}
@@ -299,11 +300,30 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 :is(.soundLevel,.slide) input::-webkit-slider-thumb{appearance:none;background:var(--white);width:11px;height:22px;transform:skewX(-9deg);box-shadow:0 1px 5px #0007}
 :is(.soundLevel,.slide) input::-moz-range-thumb{background:var(--white);border:0;border-radius:0;width:11px;height:22px}
 :is(.soundLevel,.slide) output{min-width:3.6em;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
-/* controls */
-.keyTable{width:100%;border-collapse:collapse;font-size:var(--t2)}
-.keyTable :is(th,td){padding:0;height:max(27px,calc(2.02*var(--u)));border-bottom:1px solid var(--line);text-align:left;font-weight:400;white-space:nowrap}
-.keyTable thead th{color:var(--gold);font-weight:600;font-size:.9em}.keyTable tbody th{color:#eef4ef}
-.keyTable kbd{margin-right:.35em;font-size:.86em}
+/* the page Controls: two drawings (tastiera.js) 920 units wide, as large as the page and the height of the window let them be */
+.controlsPage.drawn>.stack{overflow:auto;scrollbar-width:none;padding-bottom:2px}
+.tasti{width:min(100%,calc(150vh - 38*var(--u)));min-width:min(100%,460px)}
+.tasti h2{margin:0 0 var(--s1)}
+.tasti svg{display:block;width:100%;height:auto;overflow:visible}
+.tasti svg text{font:560 20px/1 var(--type-text);fill:var(--white);text-anchor:middle}
+.tasti .n1 text[text-anchor=start]{text-anchor:start}.tasti .n1 text[text-anchor=end]{text-anchor:end}
+.tasti .n{fill:none;stroke:#ffffff17;stroke-width:1.5}
+.tasti .k rect{fill:#dcefe414;stroke:#ffffff5c;stroke-width:1.5}
+.tasti .k .l{font-size:25px}.tasti .k .w{font-size:19px;font-weight:500;fill:#d3ded7}
+.tasti .k.go rect{fill:var(--gold);stroke:none}.tasti .k.go :is(.l,.w){fill:var(--ink)}
+.tasti .k:hover rect,.tasti .k.lit rect{fill:var(--white);stroke:none}.tasti .k:is(:hover,.lit) :is(.l,.w){fill:var(--ink)}
+.tasti .k.lit{transform:translateY(2px)}
+.tasti .tell{margin:var(--s2) 0 var(--s1);min-height:2.8em;color:var(--dim)}.tasti .tell b{color:var(--gold);font-weight:600;margin-right:.7em}
+.tasti .body path{fill:#dcefe40f;stroke:#ffffff70;stroke-width:2}
+.tasti .tr{fill:#1b3027;stroke:#ffffff70;stroke-width:2;stroke-linejoin:round}
+.tasti .m{fill:none;stroke:var(--gold);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.tasti .b .m{stroke:var(--white);stroke-width:3}.tasti .b.lit .m{stroke:var(--ink)}
+.tasti .b circle{fill:#0b1f18;stroke:#ffffff9c;stroke-width:1.8}.tasti .b text{font-size:17px}
+.tasti .s .r{fill:#0b1f18;stroke:#ffffff70;stroke-width:2}.tasti .s .t{fill:#33483f;stroke:#ffffff9c;stroke-width:1.8}
+.tasti .d{fill:#0b1f18;stroke:#ffffff70;stroke-width:2;stroke-linejoin:round}.tasti .g{fill:none;stroke:#ffffff4d;stroke-width:2}
+.tasti .e{fill:none;stroke:#ffffff5c;stroke-width:1.5}
+.tasti .n1 .c{fill:var(--gold);font-weight:600}
+.tasti .tr.lit,.tasti .b.lit circle,.tasti .s.lit .t{fill:var(--gold)}.tasti .b.lit text{fill:var(--ink)}.tasti .n1.lit text{fill:var(--gold)}
+@media (orientation:portrait){.controlsPage.drawn>.stack{width:100%}}
 .touchGuide>div{display:flex;padding:.9em .2em;border-top:1px solid var(--line);gap:1em}.touchGuide svg{width:1.6em;height:1.6em;color:var(--gold)}.touchGuide b{font-weight:600}.touchGuide p{margin:.3em 0 0;line-height:1.4;color:var(--dim)}
 /* private drive (duo.js) */
 #overlay .lobbyBody{gap:max(3px,calc(.26*var(--u)));padding:0;margin:0;width:auto;overflow:visible}.lobbyBody>.driveNote:not(:last-child){margin-bottom:.7em}
@@ -323,9 +343,17 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .parts{display:flex;flex-wrap:wrap;margin-left:-1.5em;clip-path:inset(0 0 0 1.4em)}.parts>span{white-space:nowrap}.parts>span:before{content:'·';display:inline-block;width:1.5em;text-align:center}
 #overlay.finish .finishPage h1 .ace{margin-left:-.11em}
 #overlay.finish .finishPage h1 small{font-size:.32em;color:var(--dim)}
-.resultTime{display:flex;align-items:baseline;gap:.8em;font-size:var(--t3)}
+.resultTime{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1em .8em;font-size:var(--t3)}
 .resultTime b{font:400 2.5em/1 var(--type-show);font-variant-numeric:tabular-nums}.resultTime small{font-size:1em;color:var(--dim)}
-.medalLabel{display:inline-flex;align-items:center;gap:.2em;font-weight:600}.medalLabel .medal{width:1.6em;height:1.6em}
+/* How the race went, in one line; and as a line, beside the place: his place from the lights to the flag. */
+.resultTime{position:relative}.placeLine{position:absolute;right:.5em;bottom:.7em;width:max(92px,calc(13.4*var(--u)));height:max(40px,calc(7*var(--u)));font-size:var(--t1)}
+.placeLine svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.placeLine path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.placeLine .top{stroke:#dcefe44d;stroke-width:1px}.placeLine .way{stroke:var(--gold);stroke-width:2.5px}
+.placeLine i,.placeLine small,.placeLine b{position:absolute;translate:-50% -50%}.placeLine i{left:100%;width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px #06120e}
+.placeLine small{left:0;translate:calc(-100% - .6em) -50%;font-size:1em;color:var(--dim)}.placeLine b{font:700 1.5em/1 var(--type-text);color:var(--bad);text-shadow:0 0 3px #06120e,0 0 3px #06120e}
+#overlay.enter .placeLine{animation:placeIn .95s .25s var(--out) both}@keyframes placeIn{from{clip-path:inset(-14px 100% -14px -4em)}to{clip-path:inset(-14px -14px -14px -4em)}}
+.story{margin:.1em 0 0;padding-left:.8em;border-left:3px solid var(--gold);font-size:var(--t3);line-height:1.3;font-weight:560;text-wrap:balance}
+.medalLabel{display:inline-flex;align-items:center;gap:.2em;font-weight:600;white-space:nowrap}.medalLabel .medal{width:1.6em;height:1.6em}
 .fresh{font-style:normal;color:var(--gold)}
 .finishPage .viewer{justify-content:flex-end}.finishPage .viewer.mapped{justify-content:flex-start}
 .lapChart{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:var(--t2)}
@@ -346,9 +374,12 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .earn .opens,.levelBar span:last-child{transition:opacity .3s}.earn.rising :is(.opens,.levelBar span:last-child){opacity:0}.levelBar .risen{color:var(--gold);animation:risen .6s var(--out)}@keyframes risen{from{transform:scale(1.35);opacity:.2}}@keyframes gain{from{transform:scaleX(var(--was))}}
 /* route map of the pause menu, scenic starts, licences, garage of the test road */
 #routeMap{display:block;width:100%;height:auto}
-.licences{font-size:var(--t2);line-height:1.5;color:var(--dim);overflow:auto;min-height:0;padding-right:1em}.licences a{color:var(--gold)}.licences h3{font:400 var(--t4)/1.1 var(--type-show);text-transform:uppercase;color:var(--white);margin:1.2em 0 .3em}.licences p{margin:.4em 0}.licences pre{white-space:pre-wrap;font:400 11px/1.45 ui-monospace,Consolas,monospace;color:var(--dim)}.licences summary{cursor:pointer;color:var(--white);padding:.4em 0}
+.licences .makers{font:600 var(--t4)/1.2 var(--type-text);color:var(--white);margin:.2em 0 0}.licences{font-size:var(--t2);line-height:1.5;color:var(--dim);overflow:auto;min-height:0;padding-right:1em}.licences a{color:var(--gold)}.licences h3{font:400 var(--t4)/1.1 var(--type-show);text-transform:uppercase;color:var(--white);margin:1.2em 0 .3em}.licences p{margin:.4em 0}.licences pre{white-space:pre-wrap;font:400 11px/1.45 ui-monospace,Consolas,monospace;color:var(--dim)}.licences summary{cursor:pointer;color:var(--white);padding:.4em 0}
 .creditsPage>.stack{overflow:hidden}
-.quietLink{font-size:var(--t2);color:var(--dim);min-height:36px}.quietLink:hover{color:var(--gold)}
+.quietLink{font-size:var(--t2);color:var(--dim);min-height:36px}.quietLink:hover{color:var(--gold)}.foot>.links{display:flex;gap:max(18px,calc(1.8*var(--u)))}
+.madeBy{margin:0;font-size:var(--t2);line-height:1.3;color:var(--dim);white-space:nowrap}@media (max-width:760px){.madeBy{display:none}}
+/* (where the tiles above it begin) */
+@media (min-width:1000px) and (min-aspect-ratio:5/4){.page.title .madeBy{position:absolute;left:calc(53.4vw - 2*var(--side) + .4em)}}
 .garagePage .carGrid{grid-template-columns:1fr 1fr}
 .garage,.workshop{cursor:grab}:is(.garage,.workshop) .stack{cursor:default}.dragging{cursor:grabbing}
 /* photo */
@@ -381,7 +412,6 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
  .stack{gap:var(--s2)}.viewer{gap:var(--s1)}
  .gridList li{padding:.3em .8em .22em}
  .finishPage .stack .dataRows>div:nth-child(n+4){display:none}
- .keyTable :is(th,td){height:21px}.keyTable kbd{padding-block:0}.controlsPage .detail span{display:none}
 }
 /* a phone held sideways */
 @media (max-height:480px) and (orientation:landscape){
@@ -405,7 +435,7 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
  .sidePage>.stack{overflow:auto}
  .viewer{width:100%;margin-top:var(--s4)}.relief{height:62vw}
  .topBar .driver .xp{display:none}
- .hints{gap:1em}.foot>.help:empty{display:none}.foot{gap:var(--s2);flex-wrap:wrap}
+ .hints{gap:0 1em;flex-wrap:wrap}.foot>.help:empty{display:none}.foot{gap:var(--s2);flex-wrap:wrap}
  .gridList ol{grid-template-columns:1fr 1fr}
  #overlay.title:before{background:linear-gradient(0deg,#06120ef5 0,#06120ed0 46%,#06120e33 72%,#06120e59)}
  #overlay .strip{display:grid;grid-template-columns:1fr 1fr;overflow:visible;gap:5px}
@@ -420,7 +450,7 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
  .lane .pic{transform:skewY(-3deg);transform-origin:0 0}.lane:first-child .pic,.lane:first-child .pic img{left:0}
  .lane .pic:before{display:none}
  .lane .pic:after{background:linear-gradient(90deg,#06120ecc,#06120e40 60%,transparent);box-shadow:inset 0 3px #06120e,inset 0 5px #dcefe466}
- .lane.selected .pic:after{background:linear-gradient(0deg,#06120ef5 8%,#06120ec2 46%,transparent 78%);box-shadow:inset 0 5px var(--gold)}
+ .lane.selected .pic:after{background:linear-gradient(0deg,#06120ef5 10.26%,#06120ec2 58.97%,transparent) 0 calc(100% + 1px)/100% calc(78% + 1px) no-repeat;box-shadow:inset 0 5px var(--gold)}
  .lane .pic img{transform:skewY(3deg) var(--shut,none)}.lane.selected .pic img{transform:skewY(3deg) var(--wide,none)}
  .laneName{left:var(--side);bottom:auto;top:calc(var(--thin)*.5 - .8em);transform:none}
  .laneCard,.lane:not(:first-child) .laneCard{left:0;top:auto;bottom:calc(8vw + 10px);height:auto;width:100%;padding:0 var(--side);grid-template-columns:1fr;gap:6px}
@@ -433,7 +463,6 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
  .garagePage>.stack{margin-top:34vh}
  .reel{flex-wrap:wrap;bottom:56px;right:var(--side)}
  .photo .tip{flex-wrap:wrap;gap:2px 10px;max-width:58vw}.photo .hints button{padding:.4em .8em}
- .controlsPage .keyTable :is(th,td){white-space:normal}
 }
 @media (pointer:coarse){.row{min-height:46px}.hints button{min-height:44px}.swatch{width:44px}#overlay kbd{display:none}.hints button{padding:0 .9em;position:relative;isolation:isolate}.hints button:before{content:"";position:absolute;inset:4px 0;z-index:-1;transform:skewX(-9deg);background:#dcefe41f}.hints{gap:.5em}}
 
@@ -446,7 +475,7 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .bladeTag{position:absolute;bottom:calc(5.4*var(--u) + 14px);display:flex;align-items:flex-end;gap:.7em;font-size:max(13px,calc(1.3*var(--u)));font-weight:600;line-height:1.15;white-space:nowrap;isolation:isolate}
 .bladeTag:not(:empty):before{content:"";position:absolute;inset:-1em -1.6em -.75em -1.1em;z-index:-1;background:#06120ee6;transform:skewX(calc(-1*var(--lean)))}
 .bladeTag b{font:400 3.6em/.8 var(--type-show);color:var(--gold)}
-.bladeTag small{display:block;font-weight:460;color:var(--dim)}
+.bladeTag small{display:block;font-weight:460;color:var(--dim)}.bladeTag em{display:block;font-style:normal;font-weight:560;color:#ffd27a}
 .bladeTag:not(:empty):after{content:"";position:absolute;left:-1.1em;right:-1.6em;bottom:-.75em;height:4px;background:var(--paint,var(--gold));transform:skewX(calc(-1*var(--lean)))}
 .cutTitle{position:absolute;left:var(--side);bottom:calc(4*var(--u) + 12px);display:grid;gap:.3em;text-shadow:0 2px 22px #06120ecc}
 .cutTitle b{font:400 max(40px,calc(8*var(--u)))/.86 var(--type-show);text-transform:uppercase;letter-spacing:-.006em}
@@ -454,3 +483,15 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .cutTitle.results{left:0;right:0;bottom:auto;top:34%;text-align:center;justify-items:center}.cutTitle.results b{font-size:max(74px,calc(17*var(--u)))}
 .cutTitle.results small{font:400 max(20px,calc(3*var(--u)))/1 var(--type-show);padding:.3em .8em .14em;position:relative;isolation:isolate;font-variant-numeric:tabular-nums}.cutTitle.results small:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:#06120ee0;box-shadow:inset 0 -.12em var(--gold)}
 .staged #hud{opacity:0}
+/* Photo finish (taglio.js foto): who is who at the line, and what lies between them. */
+#arrivo{position:fixed;inset:0;z-index:5;overflow:hidden;pointer-events:none;contain:strict;font-family:var(--type-text);color:var(--white)}
+#arrivo>*{position:absolute;left:0;top:0;display:flex;align-items:baseline;isolation:isolate;white-space:nowrap;font-weight:600;line-height:1.1}
+#arrivo>:before{content:"";position:absolute;inset:0;z-index:-1;background:#06120ee6;transform:skewX(calc(-1*var(--lean)))}
+#arrivo .who{gap:.5em;margin:calc(-5.2*var(--u)) 0 0 0;padding:.34em .9em .24em .8em;font-size:max(13px,calc(1.35*var(--u)))}
+#arrivo .who b{font:400 1.5em/1 var(--type-show);color:var(--dim)}#arrivo .you b{color:var(--gold)}
+#arrivo .who:after{content:"";position:absolute;left:0;top:100%;width:2px;height:calc(2.6*var(--u));background:linear-gradient(#ffffffd9,#fff0)}#arrivo .you:after{background:linear-gradient(var(--gold),#ffb52e00)}
+#arrivo .gap{left:50%;top:auto;bottom:calc(6.4*var(--u));translate:-50% 0;gap:.9em;padding:.5em 1.5em .34em;font-size:max(14px,calc(1.6*var(--u)))}
+#arrivo .gap:before{box-shadow:inset .24em 0 var(--gold)}#arrivo .gap b{font:400 2.7em/1 var(--type-show);font-variant-numeric:tabular-nums}#arrivo .good b{color:var(--good)}
+#arrivo .gap small,#arrivo .gap span{font-size:1em;color:var(--dim)}
+/* The car comes back (taglio.js rimette): speed and map stay where they are, above the pieces. */
+.rimette #hud{z-index:7}.rimette .bladeTag{bottom:auto;top:40%;font-size:max(14px,calc(1.6*var(--u)))}.rimette .blade .rim{background:linear-gradient(0deg,var(--gold),#ffe2a0)}

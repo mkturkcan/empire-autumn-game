@@ -131,8 +131,8 @@ export class Fascio extends T.Mesh{
   onBeforeRender(r,scene,camera){
     const c=camera.matrixWorld.elements,x=c[12],y=c[13],z=c[14],{ball,lod,m,order,away,eye,_multiDrawStarts:S,_multiDrawCounts:C}=this,N=order.length
     const P=box.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),T.WebGLCoordinateSystem,camera.reversedDepth).planes
-    // Near ones first: a hill then hides what lies behind it before that is shaded. (Good for the next 60 m.)
-    if(abs(x-eye.x)+abs(y-eye.y)+abs(z-eye.z)>60){
+    // Near ones first: a hill then hides what lies behind it before that is shaded. (Good for the next 60 m. fixed: the order of the pieces is meant so, monti.js.)
+    if(!this.fixed&&abs(x-eye.x)+abs(y-eye.y)+abs(z-eye.z)>60){
       eye.x=x;eye.y=y;eye.z=z
       for(let i=0;i<N;i++)away[i]=hypot(ball[4*i]-x,ball[4*i+1]-y,ball[4*i+2]-z)-ball[4*i+3]
       order.sort((a,b)=>away[a]-away[b])

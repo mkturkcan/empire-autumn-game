@@ -2,7 +2,7 @@ import {PrivateLink,arrival,normalizeCode,roomText,validTicket} from './private-
 import {RoadPair,readFrame} from './road-pair.js'
 import {scanCode} from './invite-qr.js'
 import {sections,stageAt,STAGE,LENGTH,clamp} from './route.js'
-import {lineup} from './motor.js'
+import {lineup,inFila} from './motor.js'
 import {icon} from './icons.js'
 import {pacco} from './deposito.js'
 
@@ -272,7 +272,7 @@ export class Duo{
       this.busy=true
       if($('driveCode'))this.code=normalizeCode($('driveCode').value)
       this.refresh(true)
-      try{await a.select((a.state.carId+step+lineup.length)%lineup.length)}catch{this.notice='Car unavailable. Try again.'}
+      try{await a.select(inFila[(inFila.indexOf(a.state.carId)+step+inFila.length)%inFila.length])}catch{this.notice='Car unavailable. Try again.'}
       finally{this.busy=false}
     }
     if(name==='remember'){

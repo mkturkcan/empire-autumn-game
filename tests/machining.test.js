@@ -33,24 +33,19 @@ for(const data of masters){
   })
   const car=new Motor(data,{},common,0)
   const {x:lip,y:radius,z:width}=car.params.wheelFinish.value
-  test(label+' carries the nominal tyre size between the raised lettering and the mould split',()=>{
-    const centre=.5*(lip+radius-.009)
-    const walls=parts.filter(p=>p.m===6).map(p=>p.x)
-    const section=Math.max(...walls)-Math.min(...walls)
-    near(section,id===2?.255:.295,.004)
-    near(100*(radius-lip)/section,id===2?45:30,1.5)
-    let legend=0,grade=0,split=0
-    for(const {x,y,z,m,r} of parts){
-      if(m!==3||r<lip||r>=radius-.019)continue
-      const u=Math.abs(Math.atan2(-z,Math.abs(y)))*centre
-      assert.ok(x>width&&Math.abs(r-centre)<.0105)
-      // The service marking, arrows and fluting occupy the unused arcs.
-      assert.ok(u<.056||u>.385)
-      if(u>.385)split++
-      else if(y>=0)legend++
-      else grade++
-    }
-    assert.ok(legend>160&&grade>140&&split===48)
+  test(label+' carries maker and nominal size as raised letters between the rim guard and the shoulder',()=>{
+    const walls=parts.filter(p=>p.m===6).map(p=>p.x),ink=wheel.attributes.faro
+    const section=Math.max(...walls)-Math.min(...walls),nominal=id===2?.255:.295
+    assert.ok(section>nominal-.004&&section<nominal+.011,'section '+section)
+    near(100*(radius-lip)/nominal,id===2?47:32,3.2)
+    let maker=0,size=0,cuts=0
+    parts.forEach(({x,y,z,m,r},i)=>{
+      if(m===6&&ink.getX(i)<-.9)cuts++
+      if(m!==6||Math.abs(ink.getY(i)+.5)>.02)return
+      assert.ok(x>.85*width&&r>lip+.018&&r<radius-.010,'letter at '+x+' '+r)
+      if(Math.abs(y)>Math.abs(z))maker++;else size++
+    })
+    assert.ok(maker>500&&size>400&&cuts>1000,maker+' '+size+' '+cuts)
     const valve=parts.filter(q=>q.m===3&&q.x>.1&&Math.abs(q.r-lip+.018)<.006)
     assert.equal(valve.length,25)
     const angle=Math.atan2(-valve.reduce((sum,q)=>sum+q.z,0),valve.reduce((sum,q)=>sum+q.y,0))

@@ -171,7 +171,7 @@ export function attachFlex(car){
   const {data,material,rims}=car
   // Generated bodies use their donor wheel master at the warped radius.
   const casing=casings[data.model??data.id]??(data.model>=3?scaledCasing(data.model):null)
-  if(data.lite||material.defines?.LITE!=null||!casing)return // (the light game draws the player's car with the simple paint too: motor.js)
+  if(data.lite||data.wheelRear||material.defines?.LITE!=null||!casing)return // (nor the pairs of a truck, wider than this reckons with) (the light game draws the player's car with the simple paint too: motor.js)
   if(car.updateFlex)return car.updateFlex
   const source=wheelShader(material.vertexShader)
   if(!source)return

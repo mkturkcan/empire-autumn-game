@@ -7,18 +7,26 @@
 // the asphalt again. World axes in metres and seconds, y up; body axes x right,
 // y up, z to the rear, from the centre of mass. Impulses are per kilogram.
 import {Quaternion,Vector3} from 'three'
+import {vetture} from './vetture.js'
 import {lineup} from './motor.js'
-import {setup} from './chassis.js'
-import {LENGTH,PAVE,clamp,curve,grade,bank,heading,real,roadPoint,smooth} from './route.js'
+import {setup,mezzo} from './chassis.js'
+import {LENGTH,PAVE,clamp,curve,grade,bank,heading,noise,real,roadPoint,smooth} from './route.js'
 import {REACH,argine,parete,stazione,terra} from './solidi.js'
 import {stoffa} from './zolla.js'
 
 const {abs,atan2,ceil,cos,hypot,max,min,sign,sin,sqrt,PI}=Math
 const G=9.81,V=()=>new Vector3()
-// Roof heights of the six bodies, metres (tools/garage.mjs, crash-bodies.js).
-const roofs=[1.31,1.25,1.27,1.42,1.93,1.74]
+// Roof heights of the bodies, metres (tools/garage.mjs, crash-bodies.js).
+const roofs=[1.31,1.25,1.27,1.42,1.93,1.74,1.5,1.41,1.39,1.3,1.86,2.7,3.06,1.82,2.48,1.13,1.19,1.44,1.79,1.65,1.69,1.95,1.65,1.45,1.39]
+// Front and rear edge of the roof, where it is not that of a car: long bodies, cabs far ahead, and the Linnet, which has only the bar of its screen and two hoops.
+const tetti={4:[-.12,.75],9:[-.12,.75],11:[-1.3,-.3],12:[-3,5],13:[-.42,.5],14:[-.86,.1],15:[-.1,.62],16:[.02,.62],18:[-.25,.55],21:[-.62,.95],22:[-.2,1.5]}
 // Grip and rolling loss on what lies beside the road.
 const fondo={road:[1.02,.012,0],gravel:[.66,.07,.55],grass:[.6,.055,.3],leaves:[.5,.08,.5],earth:[.62,.09,.6],rock:[.8,.03,.1]}
+// How uneven it is under a tyre, metres: long bumps, half a car's length, that rock the body, and short ones that come through as a rumble. The ground is drawn
+// smooth, grass and stones hide the difference. (A field track has some 15 mm on the average, a gravel shoulder 5: typical values, not measured here. Together
+// they shake the body with 0.1 to 0.25 g at 40 to 60 mph.)
+const buche={gravel:[.005,.008],grass:[.024,.012],leaves:[.018,.009],earth:[.026,.013],rock:[.03,.02]}
+const ruvida=(what,x,z)=>{const b=buche[what];return b?b[0]*noise(x*.55,z*.55)+b[1]*noise(x*1.7+31,z*1.7-17):0}
 const wrap=a=>a-2*PI*Math.round(a/(2*PI))
 const t0=V(),t1=V(),t2=V(),fw=V(),rt=V(),up=V(),n0=V(),pt=V(),vc=V(),qd=new Quaternion(),st={d:0,l:0}
 
@@ -30,7 +38,8 @@ const corpi=setup.map((cfg,i)=>{
   add(w*.8,.6,-n+.02,'nose');add(w*.84,.62,b-.02,'tail')
   add(w*.76,H*.6,-n+.45,'bonnet');add(w*.78,H*.71,b-.22,'boot')
   add(w*.98,H*.56,0,'door')
-  add(w*.6,H*.985,-.12,'roof');add(w*.6,H*.985,i===4?.75:1.02,'roof')
+  const [r0,r1]=tetti[i]??[-.12,1.02];add(w*.6,H*.985,r0,'roof');add(w*.6,H*.985,r1,'roof')
+  if(i===11||i===14)add(w*.9,H*.72,b-.3,'boot') // (the body of a plow truck or a pumper behind its cab)
   return o
 })
 // Outline at bumper height, counter-clockwise seen from above in (x,z).
@@ -63,7 +72,7 @@ export class Ruzzola{
     this.o=V()                                             // origin of the model, for the renderer
     this.i=V()                                             // inverse inertia per kg, body axes
     this.list=Array.from({length:22},contatto);this.n=0
-    this.wheels=Array.from({length:4},()=>({x:0,z:0,y:0,load:0,c:0,on:false,alto:0,what:'road',mx:1e9,mz:1e9}))
+    this.wheels=Array.from({length:4},()=>({x:0,z:0,y:0,load:0,c:0,on:false,alto:0,what:'road',mx:1e9,mz:1e9,b:0,beat:0}))
     this.grounded=0;this.up=0;this.roll=0;this.pitch=0;this.calm=0;this.time=0;this.air=0;this.turns=0;this.spun=0;this.stuck=0;this.far=0
     this.prese=new Map() // what the crumpled body leans into: solid -> depth it may keep
     this.ground=new Map()
@@ -90,11 +99,23 @@ export class Ruzzola{
     this.v.copy(fw).multiplyScalar(s.vel).addScaledVector(rt,s.sideVel)
     this.w.set(s.pitchRate||0,-s.rot,s.rollRate||0);this.w.x*=1;t0.copy(rt).multiplyScalar(this.w.x).addScaledVector(up,this.w.y).addScaledVector(fw,-this.w.z);this.w.copy(t0)
     this.wild=this.wedged=0;this.calm=this.time=this.air=this.turns=this.spun=this.stuck=this.far=0;this.up=0;this.prese.clear();this.first=true
-    for(const w of this.wheels){w.mx=1e9;w.what='road';w.c=0}
+    for(const w of this.wheels){w.mx=1e9;w.what='road';w.c=w.b=w.beat=0}
     s.volo=this;s.fly=this.fly
     return m
   }
   lascia(){const s=this.s;s.volo=null;s.fly=null;if(s.ride)for(const w of s.ride.wheels)w.travel=0}
+  // How it stands on the road: lean, dive and height against the road's plane (body axes fw, rt, up as scrivi() leaves them).
+  assetto(){
+    const s=this.s,a=heading(s.d),g=grade(s.d),b=bank(s.d),x=-b*cos(a)-g*sin(a),z=g*cos(a)-b*sin(a),n=1/hypot(x,1,z)
+    return {pitch:Math.asin(clamp((fw.x*x+fw.y+fw.z*z)*n,-1,1)),roll:Math.asin(clamp((rt.x*x+rt.y+rt.z*z)*n,-1,1)),heave:this.o.y-terra(s.d,s.l,this.o.x,this.o.z)}
+  }
+  // Back on the road it keeps the lean it has, and the springs of the road car take it from there (set level at once, the picture jumped by a hand's breadth).
+  posa({pitch,roll,heave}){
+    const s=this.s,{w}=this
+    s.pitch=clamp(pitch,-.1,.1);s.roll=clamp(roll,-.1,.1);s.heave=clamp(heave,-.08,.08)
+    s.pitchRate=clamp(w.x*rt.x+w.y*rt.y+w.z*rt.z,-1.2,1.2);s.rollRate=clamp(-(w.x*fw.x+w.y*fw.y+w.z*fw.z),-1.5,1.5);s.heaveRate=0
+    this.lascia()
+  }
   // One physics step of h seconds, split so that nothing moves further than a hand.
   passo(h,input){
     const s=this.s,n=max(ceil(h*230),ceil(this.v.length()*h/.13),ceil(this.w.length()*h/.045));this.time+=h
@@ -148,7 +169,7 @@ export class Ruzzola{
     const s=this.s,cfg=this.cfg,ride=s.ride,alive=!s.wrecked,sp=this.v.dot(fw),speed=abs(sp)
     const gas=alive?clamp(+input?.throttle||0,0,1):0,stop=alive?clamp(+input?.brake||0,0,1):.8,turn=alive?clamp(+input?.turn||0,-1,1):0,hand=alive?clamp(+input?.hand||0,0,1):0
     s.throttle+=(gas-s.throttle)*min(1,19*h);s.brake+=(stop-s.brake)*min(1,22*h);s.hand+=(hand-s.hand)*min(1,12*h)
-    const lock=cfg.lock/(1+max(0,speed-4)*.075);s.angle+=(turn-s.angle)*min(1,8*h);s.steer+=((alive?s.angle*lock:s.steer*.9)-s.steer)*min(1,10*h)
+    const V=vetture[s.carId],lock=cfg.lock*(V.quiet??1)/(1+max(0,speed-4)*.075),own=min(1,V.mu[0]/.8);s.angle+=(turn-s.angle)*min(1,8*h);s.steer+=((alive?s.angle*lock:s.steer*.9)-s.steer)*min(1,10*h)
     const back=alive&&stop>.4&&sp<.6&&gas<.1;this.back=back
     let on=0,steer=0,low=1e9
     const wet=s.wetness||0,snow=s.snow||0,share0=cfg.front
@@ -156,21 +177,22 @@ export class Ruzzola{
       const W=this.wheels[i],R=ride?.wheels[i],x=R?.x??(i%2?.85:-.85),z=R?.z??(i<2?-1.25:1.35),front=i<2
       // the point where the tyre would touch at its normal ride height
       t0.set(x,-this.hc,z).applyQuaternion(this.q);pt.copy(this.p).add(t0)
-      const g=this.under(pt.x,pt.z),gap=g-pt.y;low=min(low,-gap)
+      const b=ruvida(W.what,pt.x,pt.z),g=this.under(pt.x,pt.z)+b,gap=g-pt.y;low=min(low,-gap)
+      W.beat+=(clamp((b-W.b)/h,-1.5,1.5)-W.beat)*min(1,70*h);W.b=b // (how fast a bump lifts the wheel: the damper hands that on to the body, the tyre swallows the quickest of it)
       const N0=G*(front?share0:1-share0)*.5,x0=.082/cfg.spring
       W.on=false;W.alto=-gap;W.y=clamp(gap,-.085,.066)
       if(gap<-x0||up.y<.24){W.load=0;continue}
       if(abs(pt.x-W.mx)+abs(pt.z-W.mz)>.9){W.mx=pt.x;W.mz=pt.z;W.what=abs(this.l)+1.1<PAVE?'road':this.sotto(pt.x,pt.z,gap)}
       this.normal(pt.x,pt.z,g,n0)
       this.at(t0,vc)
-      const vn=vc.dot(n0),k=N0/x0,c=2*sqrt(k*N0/G)*(vn<0?.42:.62)
+      const vn=vc.dot(n0)-W.beat,k=N0/x0,c=2*sqrt(k*N0/G)*(vn<0?.42:.62)
       let F=N0*(1+min(gap,.07)/x0)-c*vn
       if(gap>.066)F+=N0*(gap-.066)*95-max(0,-vn)*0-min(0,vn)*N0*.32 // the bump stop
       F=clamp(F,0,G*7);W.load=F
       if(F<=0)continue
       this.push(t0,n0,F*h);on++;W.on=true
       // the tyre
-      const [mu,roll,loose]=fondo[W.what]??fondo.grass,grip=mu*(W.what==='road'?1-.18*wet:1-.16*wet)*(1-.25*snow)*(1-.35*(R?.pressure!=null?1-R.pressure:0))
+      const [mu,roll,loose]=fondo[W.what]??fondo.grass,grip=mu*own*(W.what==='road'?1-.18*wet:1-.16*wet)*(1-.25*snow)*(1-.35*(R?.pressure!=null?1-R.pressure:0))
       const sa=front?s.steer:0,cs=cos(sa),sn=sin(sa)
       t1.copy(fw).multiplyScalar(cs).addScaledVector(rt,sn);t1.addScaledVector(n0,-t1.dot(n0)).normalize()
       t2.crossVectors(t1,n0) // to the right of the wheel
@@ -179,8 +201,9 @@ export class Ruzzola{
       const drive=back?-3.2*stop*smooth(8,5,-vl):gas*min(7.6,lineup[s.carId].power*520/lineup[s.carId].weight/max(4,speed))*(1-.45*(s.engineDamage||0))
       const slow=(back?0:stop*11)+(hand&&!front?9*hand:0)+roll*G*(1+speed*(W.what==='road'?.02:.055))+(alive&&gas<.05?.35:0)
       let jx=drive*m*h-clamp(vl*m*.8,-slow*m*h,slow*m*h),jy=-vs*m*(front?.34:.38)*(hand&&!front?1-.7*hand:1)
-      const lim=grip*F*h,use=hypot(jx,jy);if(use>lim){jx*=lim/use;jy*=lim/use}
-      W.slip=use>lim?min(1,(use/lim-1)*.6+abs(vs)*.08):0;W.fling=loose
+      const lim=grip*F*h,use=hypot(jx,jy),lengthwise=abs(jx)>lim;if(use>lim){jx*=lim/use;jy*=lim/use}
+      // (what one hears: the angle at which the tyre is dragged, or that it is locked or spins; on grass hardly anything. By the forces alone every turn of the wheel screamed.)
+      W.slip=use>lim?min(1,smooth(.07,.26,abs(vs)/max(4,abs(vl)))+(lengthwise?.55:0))*(W.what==='road'?1:.3):0;W.fling=loose
       n0.set(fx*jx+rx*jy,fy*jx+ry*jy,fz*jx+rz*jy);const j=n0.length();if(j>1e-9)this.push(t0,n0.multiplyScalar(1/j),j)
       if(front)steer+=grip*.5
     }
@@ -411,9 +434,11 @@ export class Ruzzola{
     let slip=0,ruvido=0
     if(s.ride)for(let i=0;i<4;i++){const W=this.wheels[i];s.ride.wheels[i].travel=W.y;s.ride.wheels[i].load=W.load/G;if(W.on){slip=max(slip,W.slip);ruvido=max(ruvido,W.fling)}}
     const speed=abs(u);s.slip+=(slip*smooth(1,5,speed+abs(r))-s.slip)*min(1,14*h);s.slipRatio=s.slip;s.slide+=(clamp(-atan2(r,max(3,speed)),-1,1)-s.slide)*min(1,9*h)
-    s.shake=ruvido*.011*smooth(3,22,speed)*(sin(s.time*61)+.7*sin(s.time*97.3))*(this.grounded>1?1:.15)
+    if(s.ride){s.ride.shoulder=min(1,ruvido*1.7);s.ride.vibration=clamp(ruvido*.016*smooth(2,20,speed)*sin(s.time*61),-.008,.008)} // (for the pad and the sound)
+    s.shake=ruvido*.018*smooth(3,22,speed)*(sin(s.time*61)+.7*sin(s.time*97.3))*(this.grounded>1?1:.15)
     s.frontWheel=(s.frontWheel+(this.grounded?u:s.vel)/this.cfg.radius*h)%(2*PI);s.rearWheel=(s.rearWheel+(u+(s.throttle>.5&&this.grounded<2?9:0))/this.cfg.radius*(1-s.hand)*h)%(2*PI);s.wheel=s.rearWheel
     s.brakeLight=s.wrecked?1:this.back?0:s.brake;s.reverseLight=this.back?1:0
+    s.reverseHold=this.back?.4:0 // (or the gauge says R for as long as the car is on the grass, once it was backed onto it)
     if(!s.wrecked){const c=s.setRatio(false);s.rpm+=(clamp(max(950,c,this.grounded<2?s.throttle*s.maxRPM*.9:0),900,s.maxRPM)-s.rpm)*min(1,12*h);s.driveLoad+=(s.throttle-s.driveLoad)*min(1,9*h)}else s.rpm+=(700-s.rpm)*min(1,2*h)
     // a turn over the side or the nose
     const spin=(w.x*fw.x+w.y*fw.y+w.z*fw.z)*h;this.spun+=spin;if(up.y>.6&&this.grounded>2){if(abs(this.spun)>4.2)this.turns+=Math.round(abs(this.spun)/(2*PI));this.spun=0}
@@ -423,10 +448,16 @@ export class Ruzzola{
   // Does the road take it back, or is it over?
   esito(h){
     const s=this.s,W=this.wheels,speed=hypot(this.v.x,this.v.y,this.v.z),a=abs(s.l),wob=hypot(this.w.x,this.w.z)
-    const flat=this.grounded===4&&up.y>.93&&wob<.55&&W.every(w=>abs(w.y)<.06)
+    const flat=this.grounded===4&&up.y>.93&&wob<.55&&W.every(w=>abs(w.y)<.06/min(1,this.cfg.spring+.1))
     this.calm=flat?this.calm+h:0
-    const room=lineup[s.carId].edge*abs(cos(s.yaw))+2.3*abs(sin(s.yaw))
-    if(this.calm>.09&&a+room<PAVE+.62&&abs(s.yaw)<.8&&!(s.wrecked&&speed>.4)&&!s.solidi?.spinta?.presso(this.p.x,this.p.z)){this.lascia();s.event?.('tumble',{turns:this.turns,air:this.air,time:this.time});return}
+    const room=lineup[s.carId].edge*abs(cos(s.yaw))+(mezzo[s.carId]-.05)*abs(sin(s.yaw))
+    if(this.calm>.09&&a+room<PAVE+.62&&abs(s.yaw)<.8&&!(s.wrecked&&speed>.4)&&!s.solidi?.spinta?.presso(this.p.x,this.p.z)){this.posa(this.assetto());s.event?.('tumble',{turns:this.turns,air:this.air,time:this.time});return}
+    // With all four wheels over the asphalt the road car takes it as soon as it stands halfway straight. (This body knows no help and no anti-roll bar: whoever had
+    // touched the grass and then steered with keys drove on two wheels, and the pickup fell over on the open road at 60 mph.)
+    if(a+room<PAVE-.02&&!s.wrecked&&this.grounded>1&&up.y>.95&&wob<1.7&&abs(s.yaw)<.8&&this.time>.12){
+      const q=this.assetto();this.firm=abs(q.pitch)<.075&&abs(q.roll)<.095&&abs(q.heave)<.075?(this.firm||0)+h:0
+      if(this.firm>.02&&!s.solidi?.spinta?.presso(this.p.x,this.p.z)){this.firm=0;this.posa(q);s.event?.('tumble',{turns:this.turns,air:this.air,time:this.time});return}
+    }else this.firm=0
     // on its roof or its side and at rest, hanging somewhere, or too far out
     const over=up.y<.62&&speed<1.1&&this.w.length()<.8;this.stuck=over||speed<.5&&this.grounded<3?this.stuck+h:0
     // nose against a trunk and no way on

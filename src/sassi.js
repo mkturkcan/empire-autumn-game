@@ -16,6 +16,7 @@
 // stand-in, so it starts where the stone does.
 import * as T from 'three'
 import * as WorkerModule from './sassi-worker.js?worker&inline'
+import {luceGLSL,faldeGLSL} from './neve.js'
 import {common} from './light.js'
 import {soilGLSL} from './soil-view.js'
 import {alpineSurface} from './alpine.js'
@@ -24,10 +25,10 @@ import {pietraGLSL,PIETRA} from './litica.js'
 import {real,routeName} from './route.js'
 import {nearBuilding} from './scatter.js'
 import {lite,rich,leggero} from './leggero.js'
-import {sassiRicca} from './ricca.js'
+import {sassiRicca,gronda} from './ricca.js'
 import {trapasso} from './cambio.js'
-import {forma,catalogo,KINDS,G} from './sassi-forme.js'
-import {bins,conci,piede} from './conci.js'
+import {forma,catalogo,KINDS,G,seatOf} from './sassi-forme.js'
+import {bins,conci,piede,coltre,HEIGHT} from './conci.js'
 import {posa,assesta,POSED} from './sassi-posa.js'
 import {suolo} from './suolo.js'
 
@@ -46,7 +47,8 @@ const WALL=catalogo(routeName,lite).of.concio[0]
 const v3=a=>`vec3(${a.map(x=>x.toFixed(4)).join()})`
 
 // --- the quarry: shapes are broken once per page, beside the main thread ------
-let quarry=null
+let quarry=null,attese=0
+export const inCava=()=>attese // (whoever still waits for his stones: warmup.js)
 function shapes(){
   return quarry??=(async()=>{
     const {list,of}=catalogo(routeName,lite),L=list.length,V=(G+1)*(G+1)
@@ -67,7 +69,7 @@ function shapes(){
     }))
     const skin=new T.DataArrayTexture(map,N,N,L)
     skin.format=T.RGBAFormat;skin.type=T.UnsignedByteType;skin.colorSpace=T.NoColorSpace
-    skin.minFilter=T.LinearMipmapLinearFilter;skin.magFilter=T.LinearFilter;skin.generateMipmaps=true;skin.anisotropy=lite?1:4
+    skin.minFilter=T.LinearMipmapLinearFilter;skin.magFilter=T.LinearFilter;skin.generateMipmaps=true;skin.anisotropy=lite?rich?8:1:4
     skin.name='Sassi • skin';skin.needsUpdate=true
     const body=new T.DataArrayTexture(form,G+1,G+1,L)
     body.format=T.RGBAFormat;body.type=T.FloatType;body.minFilter=body.magFilter=T.NearestFilter;body.generateMipmaps=false
@@ -86,6 +88,23 @@ function level(l){
     const k=1<<l,ix=[],W=G+1
     // the diagonals run along the fold of the square, the widest line of the stone
     for(let j=0;j<G;j+=k)for(let i=0;i<G;i+=k){const a=j*W+i,b=a+k,c=a+k*W,d=c+k;if((i<G/2)===(j<G/2))ix.push(a,c,b,b,c,d);else ix.push(a,d,b,a,c,d)}
+    return new T.BufferAttribute(new Uint16Array(ix),1)
+  })()
+}
+// A stone in a wall without its back, an eighth of the mesh. (Half of it lies in the mortar, but its flanks belong to the joint: without them the joints gaped.)
+function fronte(l){
+  level(l);return cells[8+l]??=(()=>{
+    const k=1<<l,ix=[],W=G+1,z=(i,j)=>{const x=abs(2*i/G-1),y=2*j/G-1;return x+abs(y)>1?(1-x)*(y<0?-1:1):y}
+    for(let j=0;j<G;j+=k)for(let i=0;i<G;i+=k){if(max(z(i,j),z(i+k,j),z(i,j+k),z(i+k,j+k))<=-.5)continue;const a=j*W+i,b=a+k,c=a+k*W,d=c+k;if((i<G/2)===(j<G/2))ix.push(a,c,b,b,c,d);else ix.push(a,d,b,a,c,d)}
+    return new T.BufferAttribute(new Uint16Array(ix),1)
+  })()
+}
+// A coping stone from far off: its top, its face and its back, each round its middle (the points in the units of the square: corners at a quarter, see posto).
+function cassa(){
+  level(4);return cells[7]??=(()=>{
+    const at=(x,y)=>(G/2+y*G/2)*(G+1)+G/2+x*G/2,ix=[],top=[[.25,.25],[0,.5],[-.25,.25],[-.5,0],[-.25,-.25],[0,-.5],[.25,-.25],[.5,0]]
+    for(let i=0;i<8;i++)ix.push(at(0,0),at(...top[(i+1)%8]),at(...top[i]))
+    for(const z of [1,-1])for(const x of [1,-1]){const f=[[0,.5],[.25,.25],[.5,.5],[.75,.75],[.5,1]];for(let i=0;i<4;i++){const a=at(x*f[i][0],z*f[i][1]),b=at(x*f[i+1][0],z*f[i+1][1]);x*z>0?ix.push(at(0,z),b,a):ix.push(at(0,z),a,b)}}
     return new T.BufferAttribute(new Uint16Array(ix),1)
   })()
 }
@@ -109,7 +128,7 @@ const vertex=/*glsl*/`
 attribute vec4 seat; // slope of the ground x,z; reach; brightness
 uniform highp sampler2DArray sassiForm;
 uniform mediump sampler2DArray sassiSkin;
-uniform vec3 sassiEye,sassiBand; // where distances count from; from, to, 1 goes out over them, -1 comes in
+uniform vec3 sassiEye,sassiBand;uniform float sassiVia; // where distances count from; from, to, 1 goes out over them, -1 comes in
 uniform float sassiEnd,sassiRiver;
 #ifdef VERTICI
 uniform float damp;
@@ -130,7 +149,7 @@ flat varying vec4 vI; // shape, size, a number of its own, brightness
 flat varying vec2 vW; // in a wall: half the length of a coping stone, or how far in front the face stands (mortar: minus)
 varying vec3 vN;varying float vLivello;
 #endif
-mat3 M;vec3 q0,sc,relief;float S,shape,own;vec2 fall;
+mat3 M;vec3 q0,sc,relief;float S,shape,own,lontana=1.;vec2 fall; // lontana: how far a coping stone wears its own lid of snow: near by one cover lies over them all (conci.js, coltre)
 uniform sampler2D soilMap;uniform vec4 soilFrame;uniform float soilBase;
 // Near the car the ground is known as it is drawn (soil-view.js): height, how far that counts.
 vec2 drawn(vec2 p){
@@ -151,6 +170,20 @@ float sassiFloor(vec2 p,float gnd){
   #endif
   return y;
 }
+${rich?`// A stone in a wall shows its face, the rest is in the mortar. The coarse meshes know eight points round the stone, at half its depth: here they stand
+// round the face, four of them in its corners. A coping stone is a box: every third point of an edge goes into its middle, the three round a corner into the corner.
+ivec2 posto(ivec2 g){
+  if(shape<${WALL-.5})return g;
+  vec2 e=vec2(g)/${(G/2).toFixed(1)}-1.,s=vec2(e.x<0.?-1.:1.,e.y<0.?-1.:1.);vec3 d=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);if(d.y<0.)d.xz=(1.-abs(d.zx))*s;
+  if(seat.x>0.){d=min(abs(d)*4.,vec3(1.))*sign(d);d.y*=.7;}else{d.y*=.9;d.z+=.5*(abs(d.x)+abs(d.y));}
+  d/=abs(d.x)+abs(d.y)+abs(d.z);if(abs(d.z)>1e-5)s.y=d.z<0.?-1.:1.;if(d.y<0.)d.xz=(1.-abs(d.zx))*s;
+  return ivec2(d.xz*${(G/2).toFixed(1)}+${(G/2+.5).toFixed(1)});
+}
+// No joint of rubble is straight: the wall is drawn a finger this way and that, all stones of a place together, so they still fit.
+vec3 storto(vec3 w){
+  vec3 x=normalize(vec3(M[2].z,1e-5,-M[2].x));
+  return x*(.017*sin(dot(w,vec3(6.1,12.7,7.3)))+.008*sin(dot(w,vec3(-17.,9.,13.))))+vec3(0.,.012*sin(dot(w,vec3(9.7,5.1,-8.3)))+.007*sin(dot(w,vec3(15.,-7.,19.))),0.);
+}`:'#define posto(g) (g)'}
 vec3 set(vec4 A,vec2 uv,out vec4 wedge,out float over){
   vec3 p=M*A.xyz,no=textureLod(sassiSkin,vec3(uv,shape),${lite?'2.5':`shape>${WALL-.5}?3.5:4.8`}).xyz*2.-1.,w=normalize(M*(no/sc)+vec3(0.,1e-4,0.));
   relief=no;
@@ -158,7 +191,7 @@ vec3 set(vec4 A,vec2 uv,out vec4 wedge,out float over){
   // meets the ground, and is never drawn down from it)
   float gnd=instanceMatrix[2].w-q0.y,h=p.y-sassiFloor(p.xz,gnd);
   // Snow lies a hand thick on what looks up, and hangs over a little.
-  float lies=snowCover*smoothstep(.38,.84,w.y)*smoothstep(-.02,.1*S+.02,h),deep=lies*min(.16,.28*S);
+  float lies=snowCover*smoothstep(.38,.84,w.y)*smoothstep(-.02,.1*S+.02,h)*lontana,deep=lies*min(.16,.28*S);
   p+=w*vec3(.4,1.,.4)*deep;h+=deep;
   wedge=vec4(0.,0.,0.,lies);
   float l=length(p.xz);vec2 o=p.xz/max(l,1e-4);
@@ -182,9 +215,10 @@ void main(){
   M=mat3(instanceMatrix);q0=instanceMatrix[3].xyz;
   shape=instanceMatrix[0].w-64.;S=instanceMatrix[1].w;own=instanceMatrix[3].w;
   bool wall=shape>${WALL-.5};fall=wall?vec2(0.):seat.xy;
-  float range=length(sassiEye.xz-q0.xz),gone=smoothstep(.84*seat.z,seat.z,range);
+  float range=length(sassiEye.xz-q0.xz),gone=smoothstep(sassiVia*seat.z,seat.z,range);
   float level=sassiBand.z==0.?1.:smoothstep(sassiBand.x,sassiBand.y,range);if(sassiBand.z>0.)level=1.-level;
   if(gone>.999||level<=0.){gl_Position=vec4(3.,3.,3.,1.);return;}
+  if(wall&&seat.x>0.)lontana=smoothstep(46.,62.,range);
   sc=vec3(dot(M[0],M[0]),dot(M[1],M[1]),dot(M[2],M[2]));
   #ifdef LONTANO
   // Far off a wall stone is a cut block: its face, the worn edges, the sides, no corner
@@ -203,26 +237,28 @@ void main(){
   ivec2 g=ivec2(position.xy+.5),o=(g/sassiStep)&1,d=o*sassiStep;
   if(o.x+o.y==2&&(g.x<${G/2})==(g.y<${G/2}))d.y=-d.y;
   int layer=int(shape+.5);
-  vec4 A=texelFetch(sassiForm,ivec3(g,layer),0);
+  ivec2 ga=posto(g);vec4 A=texelFetch(sassiForm,ivec3(ga,layer),0);
   #define SKIN(A,g) ((vec2(g)*${((N-1)/G).toFixed(1)}+vec2(mod(floor(A.w*.5+.01),5.),floor(A.w*.1+.001))-1.5)/${N.toFixed(1)})
-  vec2 uv=SKIN(A,g);
+  vec2 uv=SKIN(A,ga);
   vec4 wedge;float over;vec3 p=set(A,uv,wedge,over),L=A.xyz;
   #if ${lite&&!rich?0:1}
   float go=smoothstep(.66*sassiEnd*S,.97*sassiEnd*S,range);
   if(go>0.&&o.x+o.y>0){
-    vec4 B=texelFetch(sassiForm,ivec3(g-d,layer),0),C=texelFetch(sassiForm,ivec3(g+d,layer),0),wb,wc;float hb,hc;
-    vec2 ub=SKIN(B,(g-d)),uc=SKIN(C,(g+d));
+    ivec2 gb=posto(g-d),gc=posto(g+d);vec4 B=texelFetch(sassiForm,ivec3(gb,layer),0),C=texelFetch(sassiForm,ivec3(gc,layer),0),wb,wc;float hb,hc;
+    vec2 ub=SKIN(B,gb),uc=SKIN(C,gc);
     vec3 b=set(B,ub,wb,hb),c=set(C,uc,wc,hc);
     p=mix(p,.5*(b+c),go);uv=mix(uv,.5*(ub+uc),go);L=mix(L,.5*(B.xyz+C.xyz),go);wedge=mix(wedge,.5*(wb+wc),go);over=mix(over,.5*(hb+hc),go);
   }
   relief=textureLod(sassiSkin,vec3(uv,shape),2.5).xyz*2.-1.;
   #endif
+  vec3 luogo_=L*sqrt(sc);if(wall&&snowCover>.01)luogo_=(p*M)*inversesqrt(sc); // (where it is now, in the stone's own metres: what the snow lifts drew the scan out into threads)
   // out of reach it is smaller than two pixels: it sinks away in its place
   p*=1.-gone;p.y-=gone*.4*S;
+  ${rich?'if(wall&&seat.x==0.)p+=storto(q0+p);':''}
   vec3 at=q0+p;
   #ifndef OMBRA
   vN=normalize(M*((relief+vec3(0.,1e-3,0.))/sc));vLivello=level;
-  P=at;vL=L*sqrt(sc);vUv=vec3(uv,over);vO=wedge;vNew=mod(floor(A.w+.5),2.);
+  P=at;vL=luogo_;vUv=vec3(uv,over);vO=wedge;vNew=mod(floor(A.w+.5),2.);
   vA=M[0];vB=M[1];vC=M[2];vI=vec4(shape,S,own,abs(seat.w));vW=wall?seat.xy:vec2(seat.w<0.?-1.:0.,0.);if(seat.w<0.)vUv.z+=.12*S+.02;
   #ifdef VERTICI
   // a stone of a few pixels: its light once for every corner, the picture only writes it
@@ -319,7 +355,9 @@ void main(){
     nr=normalize(M*((nl+b*.8*fine)*ks));
   }
   #endif
-  vec4 cl=texture2D(fields,P.xz*.37+P.y*vec2(.21,-.13)+id),fi=texture2D(fields,P.xz*1.7+P.y*vec2(1.1,-.9)+id*3.);
+  vec2 u1=P.xz*.37+P.y*vec2(.21,-.13),u2=P.xz*1.7+P.y*vec2(1.1,-.9);
+  if(shape>${WALL-.5}){vec3 a=abs(n*M)*ks;vec2 u=a.y>max(a.x,a.z)?vL.xz:a.x>a.z?vL.zy:vL.xy;u1=u*.41;u2=u*1.9;} // (a stone in a wall by its own metres: by the world's they ran down the face of some stretches in threads)
+  vec4 cl=texture2D(fields,u1+id),fi=texture2D(fields,u2+id*3.);
   float cavity=sat(.5+(cav-.5)*1.5+(hi-.5)*.6);
   // In a wall: how deep in the joint between two stones (raked out a finger or two).
   bool wall=shape>${WALL-.5};float joint=0.;
@@ -420,9 +458,10 @@ void main(){
   // under a coping stone or a ledge the rock stays half dry. (As dark and as bright as the
   // cliffs beside it, strapiombo.js.)
   float rain=damp*(1.-snow),open=smoothstep(-.75,.4,ns.y+.35*(cl.r-.5)),film=rain*smoothstep(.22,.8,ns.y)*(1.-.75*moss)*(1.-.7*lit)*smoothstep(.2,.55,cl.g+.45*(1.-cavity));
-  float wet=sat(rain*(.75-.35*moss)*mix(.45,1.,open)+(.35*foot+.8*ring_)*(1.-snow));
-  col*=mix(vec3(1.),vec3(.47,.465,.455),rain*(1.-.4*moss)*mix(.45,1.,open));
-  float sh=shade*mix(.5,1.,smoothstep(.06,.4,cavity))*(1.-.5*joint);
+  ${gronda(WALL,HEIGHT)}
+  float wet=sat(rain*(.75-.35*moss)*mix(.45,1.,open)+(.35*foot+.8*ring_)*(1.-snow)+colato);
+  col*=mix(vec3(1.),vec3(.47,.465,.455),max(rain*(1.-.4*moss)*mix(.45,1.,open),.9*colato));
+  float sh=shade*mix(.5,1.,smoothstep(.06,.4,cavity))*(1.-.5*joint)*(1.-.7*sotto_);ao*=1.-.55*sotto_;
   float diff=sat(dot(nr,sun))*smoothstep(-.216,.056,dot(n,sun)),r=mix(rough,.24,wet*.8);
   float spec=pow(sat(dot(nr,safeNorm(sun+V))),mix(60.,8.,r));
   col*=ambientLight(nr,P)*ao+keyLight*(diff+.05*ao)*sh;
@@ -440,15 +479,26 @@ attribute vec4 bank; // height over the ground, how far out, normal x,z
 uniform float snowCover;
 varying vec3 P;varying vec4 vB;
 void main(){
-  P=position;vB=bank;P.y+=snowCover*.1*(1.-bank.y*bank.y);
+  P=position;vB=bank;
+  if(bank.y>1.5){float via=smoothstep(46.,62.,distance(P.xz,cameraPosition.xz));P.y-=max(0.,bank.x)*(1.-snowCover*(1.-via))+.05*step(.99,via);} // (far off every stone wears its own)
+  else P.y+=snowCover*.1*(1.-bank.y*bank.y);
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(P-cameraPosition),1.);
 }`
-const bankFragment=soilGLSL+alpineSurface+/*glsl*/`
+const bankFragment=soilGLSL+alpineSurface+luceGLSL+faldeGLSL+/*glsl*/`
 uniform highp sampler2DArray groundMap;
 uniform float groundReady,groundGain[10],damp;
 varying vec3 P;varying vec4 vB;
 void main(){
   vec3 V=cameraPosition-P;float dist=length(V);V/=dist;
+  if(vB.y>1.5){
+    // The snow on the coping: the edge crumbles, the wind has laid thin layers on top, crumbs and small hollows on its flank.
+    vec3 n=normalize(vec3(vB.z,vB.y-2.,vB.w));vec2 q=P.xz-1.2*n.xz*vB.x; // (the flank laid out flat: by its height above the sea the grain ran down it in threads)
+    vec4 g=texture2D(fields,q*1.9),f=texture2D(fields,q*6.7+.3);
+    float su=smoothstep(.72,.95,n.y),near_=1.-smoothstep(12.,45.,dist),orlo=1.-smoothstep(-.012,.045,vB.x);
+    vec2 rel=((g.rb-.5)*mix(.3,.24,su)+(f.rb-.5)*mix(.03,.15,su)*near_+(textureLod(fields,P.xz*vec2(.42,.17)+.6,2.).rb-.5)*.3*su)*(1.-smoothstep(30.,62.,dist));
+    vec3 col=neveLuce(P,normalize(n+vec3(rel.x,(1.-su)*.16*(g.g-.5),rel.y)),surfaceLight(P+n*.05,n),mix(1.,.6,orlo))*(.93+.14*f.r*near_);
+    gl_FragColor=vec4(aerial(col,P),1.);return;
+  }
   vec4 cl=texture2D(fields,P.xz*.31),fi=texture2D(fields,P.xz*2.3),a=vec4(.1,.06,.03,.5),b=vec4(.1,.08,.06,.5);
   if(groundReady>.5){a=texture(groundMap,vec3(P.xz*.5,0.));a.rgb=mix(vec3(dot(a.rgb,vec3(.3,.59,.11))),a.rgb,.7)*vec3(.9,.84,.76)*groundGain[0];b=texture(groundMap,vec3(P.xz*.62+.3,2.));b.rgb*=groundGain[2];}
   float leafy=smoothstep(.36,.62,cl.g+.22*(forest-.5)+.2*(fi.g-.5)),up=mix(b.a,a.a,leafy);
@@ -458,8 +508,13 @@ void main(){
   float ao=mix(.42,1.,smoothstep(0.,.55,vB.y))*(.55+.45*up);
   vec3 alb=mix(b.rgb,a.rgb,leafy)*mix(.62,1.,smoothstep(.1,.6,vB.y))*(1.-.4*damp);
   float sh=surfaceLight(P+n*.03,n),snow=snowCover*smoothstep(.1,.5,.7*n.y+.6*(cl.a-.3)+.3*fi.r);
-  vec3 col=mix(alb,firn(.45+.3*fi.r,sh),snow);
-  col*=ambientLight(nr,P)*mix(ao,max(ao,.8),snow)+keyLight*sat(dot(nr,sun))*sh*mix(ao,1.,.5);
+  vec3 col=alb*(ambientLight(nr,P)*ao+keyLight*sat(dot(nr,sun))*sh*mix(ao,1.,.5));
+  if(snow>.01){
+    // The snow of the road, blown against the stones (neve.js): thin layers of the wind, its light. (It had the old firn of the summits, smooth and
+    // golden in the sun: a strip of sand between the road's snow and the wall.)
+    vec2 verso=sun.xz*inversesqrt(max(dot(sun.xz,sun.xz),1e-6)),rel=(falde(P.xz,verso,.7*length(abs(dFdx(P.xz))+abs(dFdy(P.xz))))+(cl.rb-.5)*.3)*(1.-smoothstep(20.,60.,dist));
+    col=mix(col,neveLit(P,normalize(n+vec3(rel.x,0.,rel.y)),sh,mix(ao,1.,.55),0.,vec2(dot(rel,vec2(-verso.y,verso.x)),-dot(rel,verso)))*(.93+.14*fi.r),snow);
+  }
   gl_FragColor=vec4(aerial(col,P),1.);
 }`
 
@@ -510,16 +565,17 @@ export class Sassi{
     this.ready=false;this.meshes=[];this.lods=[];this.edge=120;this.shared=shared
     if(typeof document==='undefined'||typeof fetch!=='function')return
     groundUniforms(shared)
-    shapes().then(q=>{this.quarry=q;this.build(q);if(!this.everywhere&&(!lite||rich)&&bins().length){this.muro=new Muro(shared,q);this.root.add(this.muro.root)}this.ready=true;this.onReady?.()}).catch(e=>console.warn('sassi',String(e)))
+    attese++;shapes().then(q=>{this.quarry=q;this.build(q);if(!this.everywhere&&(!lite||rich)&&bins().length){this.muro=new Muro(shared,q);this.root.add(this.muro.root)}this.ready=true;this.onReady?.()}).catch(e=>console.warn('sassi',String(e))).then(()=>{attese--})
   }
   build({skin,body},caps=CAPS.map(c=>this.everywhere?c*.35:c),far=-1){
     for(let i=0;i<caps.length;i++){
-      const l=min(i,LEVELS-1),cap=max(1,floor(caps[i])),place=new T.InstancedBufferAttribute(new Float32Array(cap*16),16),seat=new T.InstancedBufferAttribute(new Float32Array(cap*4),4)
+      // (a list of the parapets: [mesh, so many stones, which part of it])
+      const [l,cap,parte]=caps[i].length?caps[i]:[min(i,LEVELS-1),max(1,floor(caps[i]))],place=new T.InstancedBufferAttribute(new Float32Array(cap*16),16),seat=new T.InstancedBufferAttribute(new Float32Array(cap*4),4)
       place.setUsage(T.DynamicDrawUsage);seat.setUsage(T.DynamicDrawUsage)
-      const shape=i=>{if(i===far)return blocchi(seat);const g=new T.BufferGeometry();g.setAttribute('position',(level(i),rows));g.setAttribute('seat',seat);g.setIndex(level(i));g.boundingSphere=new T.Sphere(new T.Vector3(),1e6);return g}
+      const shape=i=>{if(i===far)return blocchi(seat);const g=new T.BufferGeometry();g.setAttribute('position',(level(i),rows));g.setAttribute('seat',seat);g.setIndex(parte===2?cassa():parte?fronte(i):level(i));g.boundingSphere=new T.Sphere(new T.Vector3(),1e6);return g}
       const last=i===far,full=last?shape(far):shape(l),rough=last?full:shape(min(LEVELS-1,l+1))
-      const uniforms={...this.shared,sassiForm:{value:body},sassiSkin:{value:skin},sassiStep:{value:1<<l},sassiBed:{value:1},sassiRiver:{value:this.everywhere?1:0},sassiEnd:{value:l<LEVELS-1?1:1e6},sassiEye:this.everywhere?this.shared.eyePos??this.shared.playerPos:this.eye??this.shared.playerPos,sassiBand:{value:new T.Vector3()},trapasso}
-      const mat=new T.ShaderMaterial(lite?{name:'Sassi • light',uniforms,vertexShader:l>2&&due?corners+'#define VERTICI 1\n#define LUOGO luogo\nvec3 luogo;\n'+vertex:leggero+vertex,fragmentShader:l>2&&due?'varying vec3 vCol;void main(){gl_FragColor=vec4(vCol,1.);}':rich?common+sassiRicca(WALL):common+'#define LUOGO P\n'+poco}:{name:'Sassi',uniforms,vertexShader:leggero+(last?'#define LONTANO 1\n':'')+vertex,fragmentShader:common+(last?'#define LONTANO 1\n':'')+fragment})
+      const uniforms={...this.shared,sassiForm:{value:body},sassiSkin:{value:skin},sassiStep:{value:1<<l},sassiBed:{value:1},sassiRiver:{value:this.everywhere?1:0},sassiEnd:{value:l<LEVELS-1?1:1e6},sassiVia:{value:parte===undefined?.84:.95},sassiEye:this.everywhere?this.shared.eyePos??this.shared.playerPos:this.eye??this.shared.playerPos,sassiBand:{value:new T.Vector3()},trapasso}
+      const mat=new T.ShaderMaterial(lite?{name:'Sassi • light',uniforms,vertexShader:l>2&&due?corners+'#define VERTICI 1\n#define LUOGO luogo\nvec3 luogo;\n'+vertex:leggero+vertex,fragmentShader:l>2&&due?'varying vec3 vCol;void main(){gl_FragColor=vec4(vCol,1.);}':rich?common+sassiRicca(WALL,HEIGHT):common+'#define LUOGO P\n'+poco}:{name:'Sassi',uniforms,vertexShader:leggero+(last?'#define LONTANO 1\n':'')+vertex,fragmentShader:common+(last?'#define LONTANO 1\n':'')+fragment})
       const cast=new T.ShaderMaterial({name:'Sassi • shadow',uniforms,vertexShader:leggero+'#define OMBRA 1\n'+vertex,fragmentShader:'void main(){}',colorWrite:false,side:T.DoubleSide})
       // (the shadow passes draw everything with the wood's material: not these)
       cast.allowOverride=false
@@ -582,6 +638,18 @@ export class Sassi{
     b[q]=e[o+17];b[q+1]=e[o+18];b[q+2]=reach;b[q+3]=bright<0?bright+4*many:bright-4*many
     return true
   }
+  // What has broken off a stone lies round it: splinters from the size of a nut to that of a fist, half sunk in, more of them on the lower side.
+  briciole(e,o){
+    const all=this.scaglie??=new WeakMap();let of=all.get(e);if(!of)all.set(e,of=new Map());let c=of.get(o);if(c&&c.x===e[o+12]&&c.z===e[o+14])return c
+    const s=e[o+7],fx=e[o+17],fz=e[o+18],ny=1/hypot(1,fx,fz),n=min(11,3+floor(9*s)),J=k=>{const v=Math.sin(e[o+15]*917.3+e[o+12]*3.1+k*78.233)*43758.5453;return v-floor(v)}
+    c=new Float32Array(20*n)
+    for(let i=0,p=0;i<n;i++,p+=20){
+      const a=6.2832*J(i),r=s*(.9+.75*J(i+40)**2)+.02,x=Math.cos(a)*r+.5*fx*s*J(i+60),z=Math.sin(a)*r+.5*fz*s*J(i+60),t=.011+.05*J(i+80)**2.4*min(1,2.2*s)
+      c[p]=t;c[p+1]=c[p+2]=0;c[p+3]=seatOf(J(i+100)<.62?3:J(i+100)<.85?1:4,fx*ny);c[p+7]=fz*ny;c[p+11]=e[o+11]-fx*x-fz*z;c[p+12]=e[o+12]+x;c[p+13]=c[p+11];c[p+14]=e[o+14]+z
+      posa(c,p,0,this.quarry);c[p+16]=.8+.45*J(i+120)
+    }
+    c.x=e[o+12];c.z=e[o+14];of.set(o,c);return c
+  }
   end(){
     // Weak machines have few places (CAPS): the largest on the screen take the best ones,
     // the smallest go without.
@@ -597,6 +665,13 @@ export class Sassi{
         b[q]=e[o+17];b[q+1]=e[o+18];b[q+2]=reach;b[q+3]=bright
       }
       if(this.everywhere)wet=WET-left
+      else if(rich){
+        const d=this.lods[LEVELS-1],a=d.place.array,b=d.seat.array
+        for(const [key,e,o,,bright] of this.wish){
+          const s=e[o+7],range=key*s;if(s<.13||s>2.4||range>19||bright<0)continue
+          const c=this.briciole(e,o);for(let i=0;i<c.length&&d.n<d.cap;i+=20){const p=16*d.n,q=4*d.n++;for(let k=0;k<16;k++)a[p+k]=c[i+k];b[q]=c[i+17];b[q+1]=c[i+18];b[q+2]=17;b[q+3]=c[i+16]}
+        }
+      }
     }
     for(const d of this.lods)upload(d)
   }
@@ -616,7 +691,7 @@ export class Sassi{
 // The parapets, stone by stone (conci.js). They stand in a line along the road, ten
 // to a metre: bins of 8 m, made when they come into reach. The near ones are sorted
 // into their meshes every 2.5 m, the long rest, all of the coarsest mesh, every 16 m.
-const NEARBY=64,VISTA=84
+const NEARBY=64,VISTA=130
 // How far a squared stone reaches on each side, not at its last corner but on the
 // average of its lower spots: laid by that measure the stones of a wall touch here and
 // there, as they do, and only their rounded corners leave the mortar bare. [low, high] along x, y, z; face: of the front half.
@@ -639,7 +714,7 @@ class Muro{
     this.root=new T.Group();this.root.name='Sassi • parapets';this.shared=shared
     this.meshes=[];this.lods=[];this.bins=new Map();this.at=null;this.far=null
     this.eye=shared.eyePos??shared.playerPos
-    Sassi.prototype.build.call(this,quarry,...rich?[[1,1,70,420,1700]]:[[40,420,900,2600,1,7600],5])
+    Sassi.prototype.build.call(this,quarry,...rich?[[[2,130,1],[3,900,1],[4,3800,1],[2,40],[3,120],[4,330,2]]]:[[40,420,900,2600,1,7600],5])
     const {of,body}=quarry,form=body.image.data,V=(G+1)**2,box=k=>squared(form.subarray(4*V*k,4*V*(k+1)),k<of.coperta[0])
     // a shape for a cell so many times as wide as high: one of the four that fit it best
     const pick=kind=>{const [first,n]=of[kind],l=Array.from({length:n},(_,i)=>{const b=box(first+i);return [first+i,b,(b[0][1]-b[0][0])/(b[1][1]-b[1][0])]}),near=[1,1.4,2,2.8,4].map(a=>l.slice().sort((p,q)=>abs(Math.log(p[2]/a))-abs(Math.log(q[2]/a))).slice(0,min(n,4)))
@@ -652,6 +727,24 @@ class Muro{
     g.setAttribute('position',this.pos);g.setAttribute('bank',this.bank);g.setIndex(this.tri);g.boundingSphere=new T.Sphere(new T.Vector3(),1e6);g.setDrawRange(0,0)
     const m=this.dirt=new T.Mesh(g,new T.ShaderMaterial({name:'Sassi • earth',uniforms:shared,vertexShader:leggero+bankVertex,fragmentShader:common+bankFragment}))
     m.frustumCulled=false;m.matrixAutoUpdate=m.matrixWorldAutoUpdate=false;m.layers.set(3);m.visible=false;m.name='Sassi • earth at the wall';this.root.add(m)
+  }
+  // The snow on the coping stones (conci.js), one mesh like the earth, made when the first of it falls: fine rows near by, a quarter of them from 44 m.
+  neve(){
+    const on=this.sotto?.length&&this.shared.snowCover?.value>.01;if(!on){if(this.cover)this.cover.geometry.setDrawRange(0,0);return}
+    if(!this.cover){
+      const g=new T.BufferGeometry(),n=36000,a=(l,k)=>new T.BufferAttribute(l,k).setUsage(T.DynamicDrawUsage)
+      g.setAttribute('position',a(new Float32Array(3*n),3));g.setAttribute('bank',a(new Float32Array(4*n),4));g.setIndex(a(new Uint16Array(150000),1));g.boundingSphere=new T.Sphere(new T.Vector3(),1e6)
+      const m=this.cover=new T.Mesh(g,this.dirt.material);m.frustumCulled=false;m.matrixAutoUpdate=m.matrixWorldAutoUpdate=false;m.layers.set(3);m.name='Sassi • snow on the wall';this.root.add(m)
+    }
+    const g=this.cover.geometry,{position:p,bank:h}=g.attributes,x=g.index,e=this.eye.value;let v=0,t=0
+    for(const [b,far] of this.sotto.map(b=>[b,hypot(b.x-e.x,b.z-e.z)]).sort((a,b)=>a[1]-b[1])){
+      const c=b.snow===undefined?b.snow=coltre(b.k):b.snow;if(!c)continue
+      const n=c.v.length/7,l=c.ix[far<(rich?24:38)?0:far<(rich?46:60)?1:2];if(v+n>p.count||t+l.length>x.count)break
+      for(let i=0,o=0;i<n;i++,o+=7){for(let k=0;k<3;k++)p.array[3*(v+i)+k]=c.v[o+k];for(let k=0;k<4;k++)h.array[4*(v+i)+k]=c.v[o+3+k]}
+      for(let i=0;i<l.length;i++)x.array[t+i]=l[i]+v
+      v+=n;t+=l.length
+    }
+    g.setDrawRange(0,t);if(t)for(const [a,n] of [[p,3*v],[h,4*v],[x,t]]){a.clearUpdateRanges();a.addUpdateRange(0,n);a.needsUpdate=true}
   }
   bed(){
     let v=0,t=0
@@ -674,23 +767,24 @@ class Muro{
   // The light game on a strong Mac: real stones as far as one can tell them from the wall printed behind them (muretti.js); on the last metres they draw back into it.
   vicino(p){
     if(this.at&&hypot(p.x-this.at.x,p.z-this.at.z)<2.5)return
-    this.at=(this.at??new T.Vector3()).copy(p);this.close=[];this.all??=bins();this.lods.forEach((d,l)=>{d.n=0;d.end.value=l<3?38:l<4?120:1e6})
+    this.at=(this.at??new T.Vector3()).copy(p);this.close=[];this.sotto=[];this.all??=bins();this.lods.forEach((d,l)=>{d.n=0;d.end.value=[38,120,1e6,38,1e6,1e6][l]}) // (a coping stone does not slide onto the fifth mesh: that one lacks the corners of its top, and the wall had teeth)
     for(const [k,x,z] of this.all){
       if(hypot(x-p.x,z-p.z)>VISTA+8)continue
       const b=this.bin(k);if(!b)continue
-      if(hypot(x-p.x,z-p.z)<66)this.close.push(b)
+      if(hypot(x-p.x,z-p.z)<66){this.close.push(b);this.sotto.push(b)}
       for(let o=0;o<b.length;o+=20){
-        if(b[o+19]>2)continue
-        const away=hypot(b[o+12]-p.x,b[o+14]-p.z);if(away>VISTA)continue
+        // (3: the splinters in the gaps, as far as they are more than a few pixels. The rest: each stone ends at a place of its own, over the last quarter of the way.)
+        const kind=b[o+19],away=hypot(b[o+12]-p.x,b[o+14]-p.z),far=kind===3?18:VISTA*(1-.24*(b[o+15]*7.31%1));if(kind>3||away>far)continue
         // (38 and 120 half widths, and the 2.5 m that the lists are old at the most: by then the corners have slid onto the coarser mesh)
-        let l=away-3.2<38*b[o+7]?2:away-3.2<120*b[o+7]?3:4;while(l<4&&this.lods[l].n>=this.lods[l].cap)l++
-        this.push(this.lods[l],b,o,VISTA)
+        let l=(kind===1?3:0)+(away-3.2<38*b[o+7]?0:away-3.2<120*b[o+7]?1:2);while(l%3<2&&this.lods[l].n>=this.lods[l].cap)l++
+        this.push(this.lods[l],b,o,far)
       }
     }
     for(const d of this.lods)upload(d)
-    this.bed()
+    this.bed();this.neve()
   }
   update(){
+    const w=this.shared.snowCover?.value>.01;if(w!==this.bianco){this.bianco=w;this.at=this.far=null}
     if(rich)return this.vicino(this.eye.value)
     const p=this.eye.value,reach=max(210,470*quality),near_=28+(NEARBY-28)*quality
     const moved=this.far?hypot(p.x-this.far.x,p.z-this.far.z):1e9
@@ -698,15 +792,16 @@ class Muro{
     if(moved>=16||this.q!==quality){
       // which bins are there at all: the whole road, by their middles (made once each)
       this.q=quality;this.far=(this.far??new T.Vector3()).copy(p)
-      const d=this.lods[5];d.n=0;this.close=[]
+      const d=this.lods[5];d.n=0;this.close=[];this.sotto=[]
       this.all??=bins()
       for(const [k,x,z] of this.all){
         const r=hypot(x-p.x,z-p.z);if(r>reach+24)continue
         const b=this.bin(k);if(!b)continue
         if(r<near_+22)this.close.push(b)
+        if(r<84)this.sotto.push(b)
         if(r>near_*.72-22)for(let o=0;o<b.length;o+=20)if(b[o+19]<3)this.push(d,b,o,reach)
       }
-      upload(d);this.bed()
+      upload(d);this.bed();this.neve()
     }
     this.at=(this.at??new T.Vector3()).copy(p)
     for(let l=0;l<LEVELS-1;l++){const d=this.lods[l];d.n=0;d.end.value=l<LEVELS-2?NEAREST*.72*quality*(1<<l):1e6;d.band.set(near_*.72,near_,1)}
@@ -723,7 +818,7 @@ class Muro{
   }
   select(pass){
     if(pass===0||!this.at)this.update()
-    this.dirt.visible=pass===0&&this.earth.drawRange.count>0
+    this.dirt.visible=pass===0&&this.earth.drawRange.count>0;if(this.cover)this.cover.visible=pass===0&&this.cover.geometry.drawRange.count>0
     for(let l=0;l<this.lods.length;l++){
       const {m,s,full,rough,n}=this.lods[l]
       m.count=s.count=n;m.geometry=pass===1?rough:full

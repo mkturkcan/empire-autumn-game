@@ -20,6 +20,21 @@ export function sunBreak(d){
   return smooth(0,130,f)*(1-smooth(480,640,f))
 }
 
+// New snow on a car that stands in it: nothing to see in the first minute, a thin veil after three, after ten as much as on one that has been parked since
+// yesterday (in lone flurries hardly anything). Driving off, the wind has it down in eight seconds. su: share of these ten minutes, kept per car;
+// coltre: what is seen of it, the number `rest` of the paint.
+const manti=new WeakMap()
+export const nevica=(su,dt,speed,fall)=>Math.min(1,Math.max(0,su+dt*(Math.abs(speed)<2.2?Math.min(1,fall/.34)/600:-.12)))
+export const coltre=su=>smooth(.1,1,su)
+// The cars of the traffic and the race: whoever is parked has stood there all night, whoever drives has swept his car and keeps it as it is when he comes to a stop,
+// before us or in a wall.
+export function manto(t,ora,fall){
+  let m=manti.get(t);if(!m)manti.set(t,m={su:0,ora})
+  m.su=t.parked?1:nevica(m.su,Math.min(1,Math.max(0,ora-m.ora)),t.speed??0,fall);m.ora=ora
+  return coltre(m.su)
+}
+export const coperta=t=>t.parked?1:coltre(manti.get(t)?.su??0)
+
 export function climate(out,mode,d){
   let rain=0,cover=0,damp=1,snow=0,fall=0,gap=0
   if(mode===0){

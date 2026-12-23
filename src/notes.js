@@ -2,6 +2,7 @@
 // centreline). Rally grades by tightest radius: 1 is the slowest corner,
 // 6 nearly flat; hairpins turn through more than 140°. Built once per road.
 import {curve,LENGTH,clamp} from './route.js'
+import {presa} from './gomme.js'
 
 const {abs,max,min,PI}=Math
 // Upper radius (m) of each grade: hairpin/1, 2, 3, 4, 5, 6.
@@ -56,6 +57,7 @@ export function tooFast(s,c,was=false){
   // (in the second half of a bend it is time for the throttle again)
   if(!c||v<9||s.d>c.start+.4*(c.end-c.start))return false
   const snow=(s.snow||0)>.4,wet=s.wetness||0
-  const grip=snow?4.7:8.6-1.2*wet,brakes=snow?3:5.8-.8*wet
+  const real=s.fisica?presa(s):0 // (four real tyres: what this car holds in this weather, gomme.js)
+  const grip=real?.72*real:snow?4.7:8.6-1.2*wet,brakes=real?.48*real:snow?3:5.8-.8*wet
   return v*v>c.radius*grip*(was?1:c.distance>0?1.14:1.3)+2*brakes*max(0,c.distance-5-v*.4)
 }

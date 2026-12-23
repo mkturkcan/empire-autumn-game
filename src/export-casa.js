@@ -105,7 +105,7 @@ export const CLASSI={
 }
 
 // ------------------------------------------------------------- looks
-const PLAIN={[C.TRIM]:['vernice',1],[C.DARK]:['ferro',1],[C.LAMP]:['vernice',0],[C.ROOFING]:['opaco',.95],[C.PUMPKIN]:['vernice',.85],[C.CORE]:['opaco',.4],[C.SCREEN]:['opaco',.6],[C.SHUTTER]:['vernice',.85]}
+const PLAIN={[C.TRIM]:['vernice',1],[C.DARK]:['ferro',1],[C.LAMP]:['vernice',0],[C.ROOFING]:['opaco',.95],[C.PUMPKIN]:['vernice',.85],[C.CORE]:['opaco',.4],[C.PALO]:['opaco',.9],[C.SCREEN]:['opaco',.6],[C.SHUTTER]:['vernice',.85]}
 const FINISH={vernice:{roughness:.55},ferro:{roughness:.45,metallic:.3},opaco:{roughness:.9}}
 // tiles drawn here: name, metres across and up, roughness, has its own normal
 const TILES={[C.LATTICE]:['graticcio',.44,.44,.6],[C.LOGS]:['catasta',1.28,1.28,.9],[C.LOGWALL]:['tronchi',2.16,1.08,.7,1],[C.FISH]:['scaglie',1.2,1.28,.6],[C.SOLAR]:['solare',.996,.996,.12],[C.STRAW]:['paglia',.8,.8,.9],[C.LEAF]:['siepe',1.2,1.2,.85],[C.COTTO]:['lastricato',.82,.832,.85],[C.MUM]:['crisantemo',.3226,.3226,.82]}
@@ -368,13 +368,13 @@ export class Stile{
       const p=(-a[0]*(e[1]-a[1])+a[1]*(e[0]-a[0]))/D,q=(-a[1]*(b[0]-a[0])+a[0]*(b[1]-a[1]))/D
       const at=j=>c.P[v*3+j]+(c.P[c.I[t+1]*3+j]-c.P[v*3+j])*p+(c.P[c.I[t+2]*3+j]-c.P[v*3+j])*q
       const r=hash(round(at(0)*2+.13),round(at(2)*2+.13)+round(at(1)*2+.13)*7),m=r<.45?0:r<.75?1:2
-      const i=s*kinds*moods+style*moods+m,X=i%cols,Y=floor(i/cols),W=max(.1,c.info[v*4+1]*.1),H=max(.1,c.info[v*4+2]*.1)
+      const i=s*kinds*moods+style*moods+m,X=i%cols,Y=floor(i/cols),W=max(.1,c.info[v*4+1]*.02),H=max(.1,c.info[v*4+2]*.02)
       out.key='casa_windows_'+real.id
       out.st=n=>[(X+.006+.988*sat(c.wuv[n*2]/W))/cols,1-(Y+1-.004-.992*sat(c.wuv[n*2+1]/H))/rows];void w;void h
       return out
     }
     if(code===C.DOOR&&this.tones){
-      const style=min(4,c.info[v*4+3]%8),[i]=near3(this.tones,tint),W=max(.1,c.info[v*4+1]*.1),H=max(.1,c.info[v*4+2]*.1),N=this.tones.length
+      const style=min(4,c.info[v*4+3]%8),[i]=near3(this.tones,tint),W=max(.1,c.info[v*4+1]*.02),H=max(.1,c.info[v*4+2]*.02),N=this.tones.length
       out.key='casa_doors_'+real.id;out.st=n=>[(i+.008+.984*sat(c.wuv[n*2]/W))/N,1-(style+1-.004-.992*sat(c.wuv[n*2+1]/H))/DOOR.kinds]
       return out
     }

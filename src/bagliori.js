@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {seats} from './lamp-field.js'
+import {seats,fianchi} from './lamp-field.js'
 
 // Rain about the cars (made and driven by pioggia.js, real roads only): the
 // glow of their lamps in the wet air, and the drops that burst on the
@@ -13,9 +13,9 @@ const quad=()=>{
 }
 
 const glowVertex=/*glsl*/`
-  uniform vec4 cars[6],lampOutput[7],lampSeats[7];
+  uniform vec4 cars[6],lampOutput[7],lampSeats[7],lampSides[7];
   uniform vec3 axes[6],playerPos,playerDir,roadUp;
-  uniform float lampsOn,brakePower,rain,rainCloud,damp,under;
+  uniform float lampsOn,brakePower,rain,rainCloud,damp,under,dusk;
   attribute vec3 slot; // car (0 the player's), end, side
   varying vec3 tone;
   varying vec2 at;
@@ -29,20 +29,23 @@ const glowVertex=/*glsl*/`
     vec3 su=distance(body.xyz,playerPos)<40.?roadUp:vec3(0.,1.,0.);
     axis=normalize(axis-su*dot(axis,su));
     bool nose=slot.y>0.;
-    vec4 seat=lampSeats[i];
-    vec3 lamp=body.xyz+axis*(nose?seat.x:-seat.z)+su*(nose?seat.y:seat.w)+cross(axis,su)*.66*slot.z;
+    vec4 seat=lampSeats[i],side=lampSides[i];
+    vec3 lamp=body.xyz+axis*(nose?seat.x:-seat.z)+su*(nose?seat.y:seat.w)+cross(axis,su)*(nose?side.x:side.y)*slot.z;
     vec3 ray=cameraPosition-lamp;
     float far=length(ray);ray/=far;
     vec4 bulbs=lampOutput[i];
     float bulb=nose?(slot.z<0.?bulbs.x:bulbs.y):(slot.z<0.?bulbs.z:bulbs.w);
+    // Close by a lit lamp has a narrow hem and no more: as wide as the front of the car its glow took the black out of the grille and the red out of the paint.
+    // Only from afar, where the lamp itself is a point, the wet air round it shows. By day there is next to nothing of it to see.
+    float via=i==0?0.:smoothstep(14.,70.,far),reach=mix(nose?side.z:side.w,nose?1.8:1.15,via);
     float power=bulb*(nose?1.4*lampsOn:.3*lampsOn+.55*body.w);
     // Lamps throw one way: from the side there is little to scatter.
     power*=smoothstep(.1,.85,dot(ray,nose?axis:-axis))*(.9*rain+.12*damp)*(1.-under);
-    power*=exp(-far*.006*rainCloud)*(1.-smoothstep(180.,260.,far))*(i==0?.08:1.);
+    power*=exp(-far*.006*rainCloud)*(1.-smoothstep(180.,260.,far))*mix(.24,1.,via)*mix(.06,.35,dusk);
     tone=(nose?vec3(1.6,1.49,1.28):vec3(1.,.07,.03))*power;
     vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
     // A little toward the eye, clear of the lamp's own panel.
-    vec3 p=lamp+ray*min(.35,far*.2)+(right*position.x+up*position.y)*(nose?1.8:1.15);
+    vec3 p=lamp+ray*min(.35,far*.2)+(right*position.x+up*position.y)*reach;
     at=position.xy;ground=dot(p-body.xyz,su);
     gl_Position=power>.002?projectionMatrix*viewMatrix*vec4(p,1.):vec4(2.,2.,2.,1.);
   }
@@ -65,7 +68,7 @@ export class LampGlow{
     for(let i=0;i<7;i++)for(const e of [-1,1])for(const s of [-1,1])slots.push(i,e,s)
     g.setAttribute('slot',new T.InstancedBufferAttribute(new Float32Array(slots),3))
     g.instanceCount=slots.length/3
-    this.u=u;u.lampSeats={value:seats}
+    this.u=u;u.lampSeats={value:seats};u.lampSides={value:fianchi}
     const m=new T.ShaderMaterial({vertexShader:glowVertex,fragmentShader:glowFragment,uniforms:u,side:T.DoubleSide,transparent:true,depthWrite:false,
       blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
     m.forceSinglePass=true

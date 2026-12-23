@@ -1,5 +1,7 @@
 // Pure typed-array math shared by the module worker and the synchronous
 // fallback. Keep this isolated from the renderer, DOM and route cache.
+import {piegata} from './pieghe.js'
+import {irrigidisci} from './stecche.js'
 const {abs,min,max,sqrt,sin,cos,hypot,floor,ceil,round,sign,pow}=Math
 const TAU=Math.PI*2
 const PAGE_BITS=10
@@ -10,6 +12,7 @@ function smooth(a,b,x){
   const u=clamp((x-a)/(b-a),0,1)
   return u*u*(3-2*u)
 }
+export const FUGA=1.2 // (m, trattieni)
 // Ease into the stop behind a rail or scuttle. A hard clamp flattens
 // precisely the folds that should still be legible on a crushed corner.
 // Evaluate the last fraction of remaining room on every strike so a
@@ -149,11 +152,12 @@ export function contactFrame(hit){
 // The registration sits on two rigid supports. Its embossed characters are
 // much more finely tessellated than the enamel that carries them. Fit a
 // plane to the displaced country bands so the lettering stays on the plate.
+// (.9: a truck and the newer cars wear theirs higher. At .58 only the lower edge of it counted, or nothing, and its holder came through the enamel.)
 function plateFit({rest,ids}){
   const support=[],parts=[]
   let x=0,y=0,z=0
   for(let i=0,j=0;i<ids.length;i+=2,j+=3){
-    if(ids[i]!==12||rest[j+2]<1.8||abs(rest[j])>.31||rest[j+1]>.58)continue
+    if(ids[i]!==12||rest[j+2]<1.8||abs(rest[j])>.31||rest[j+1]>.9)continue
     support.push(j)
     x+=rest[j];y+=rest[j+1];z+=rest[j+2]
   }
@@ -194,6 +198,95 @@ function plateFit({rest,ids}){
   }
 }
 
+// What lies on the sheet goes with the sheet. The dark lines of the gaps and the letters are strips with corners of their own, several times as close as those
+// of the sheet below. Each corner dented for itself, they left it by up to 2.4 cm, and past the edge of a crushed panel a thin dark line hung in the air (Dec 22).
+// So every such corner keeps the triangle it lies on (weights, height above it, the rest of the way) and goes where that goes.
+// Hard hoses and ladders along the side of a lorry are stiff. The folds of the sheet behind them ran through them too, they hung there like garlands. Struck
+// at the end, such a thing slides forward as a whole, at most by a foot, and only its last half metre gives way.
+const duro=(m,y)=>m===6||m===20||m===40||m===39&&y>1.25,SCIVOLA=.28 // (rubber, wood, old rubber, and the brass at its ends)
+export function tubi({rest,ids,aste}){
+  const sides=[]
+  for(const s of [-1,1]){
+    const v=[];let z0=9,z1=-9
+    // (the full body says which corners they are, a light one by what they are made of)
+    const suo=aste?.length?i=>s*rest[3*i]>0:i=>duro(ids[2*i],rest[3*i+1])&&s*rest[3*i]>1.1
+    for(const [a,b] of aste?.length?aste:[[0,ids.length/2]])for(let i=a;i<b;i++)if(suo(i)){v.push(i);z0=min(z0,rest[3*i+2]);z1=max(z1,rest[3*i+2])}
+    if(v.length>60&&z1-z0>2)sides.push({v:Uint32Array.from(v),ends:[-1,1].map(e=>({e,z:e<0?z0:z1,at:v.filter(i=>abs(rest[3*i+2]-(e<0?z0:z1))<.08)}))})
+  }
+  if(!sides.length)return null
+  return (a,touched,indices,n)=>{
+    for(const {v,ends} of sides){
+      let hit=false;for(const i of v)if(touched[i]){hit=true;break}
+      if(!hit)continue
+      // how far the sheet has carried each of the two ends along the car
+      const [A,B]=ends.map(({at})=>at.reduce((x,i)=>x+a[3*i+2]-rest[3*i+2],0)/at.length),slide=clamp(max(0,A)+min(0,B),-SCIVOLA,SCIVOLA),ka=smooth(.01,.06,A),kb=smooth(.01,.06,-B) // (an end that was only carried along was not struck)
+      for(const i of v){
+        const j=3*i,qa=rest[j+2]-ends[0].z,qb=ends[1].z-rest[j+2],wa=ka*(1-smooth(.12,.55,qa)),wb=kb*(1-smooth(.12,.55,qb)),w=max(wa,wb),x=a[j]-rest[j],y=a[j+1]-rest[j+1],z=a[j+2]-rest[j+2]
+        const side=max(w,smooth(.18,.32,abs(x))) // (a blow from the side does bend it where it lands)
+        a[j]=rest[j]+x*side;a[j+1]=rest[j+1]+y*side;a[j+2]=rest[j+2]+slide+(z-slide)*w
+        if(!touched[i]){touched[i]=1;indices[n++]=i}
+      }
+    }
+    return n
+  }
+}
+const STESO=.01,CELLA=.05
+export function legami({rest,ids,idx}){
+  const cella=(x,y,z)=>((floor(x/CELLA)+64)*512+floor(y/CELLA)+64)*1024+floor(z/CELLA)+512,celle=new Map(),strisce=[]
+  for(let v=0;v<ids.length/2;v++){
+    const m=ids[2*v];if(m!==3&&m!==15)continue
+    const k=cella(rest[3*v],rest[3*v+1],rest[3*v+2]);strisce.push(v);if(!celle.has(k))celle.set(k,[])
+  }
+  if(!strisce.length)return null
+  for(let i=0;i<idx.length;i+=3){
+    const a=3*idx[i],b=3*idx[i+1],c=3*idx[i+2];if(ids[a/3*2]!==0||ids[b/3*2]!==0||ids[c/3*2]!==0||a===b)continue
+    const x0=floor((min(rest[a],rest[b],rest[c])-STESO)/CELLA),x1=floor((max(rest[a],rest[b],rest[c])+STESO)/CELLA),y0=floor((min(rest[a+1],rest[b+1],rest[c+1])-STESO)/CELLA)
+    const y1=floor((max(rest[a+1],rest[b+1],rest[c+1])+STESO)/CELLA),z0=floor((min(rest[a+2],rest[b+2],rest[c+2])-STESO)/CELLA),z1=floor((max(rest[a+2],rest[b+2],rest[c+2])+STESO)/CELLA)
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)celle.get(((x+64)*512+y+64)*1024+z+512)?.push(i)
+  }
+  const chi=[],dove=[],w=[0,0,0],best=[0,0,0]
+  for(const v of strisce){
+    const px=rest[3*v],py=rest[3*v+1],pz=rest[3*v+2];let near=STESO*STESO,at=-1
+    for(const i of celle.get(cella(px,py,pz))){
+      const d=vicino(rest,3*idx[i],3*idx[i+1],3*idx[i+2],px,py,pz,w);if(d<near){near=d;at=i;best[0]=w[0];best[1]=w[1];best[2]=w[2]}
+    }
+    if(at<0)continue
+    const a=3*idx[at],b=3*idx[at+1],c=3*idx[at+2]
+    if(!faccia(rest,a,b,c))continue
+    const dx=px-best[0]*rest[a]-best[1]*rest[b]-best[2]*rest[c],dy=py-best[0]*rest[a+1]-best[1]*rest[b+1]-best[2]*rest[c+1],dz=pz-best[0]*rest[a+2]-best[1]*rest[b+2]-best[2]*rest[c+2],h=dx*N[0]+dy*N[1]+dz*N[2]
+    chi.push(3*v,a,b,c);dove.push(best[0],best[1],best[2],h,dx-h*N[0],dy-h*N[1],dz-h*N[2])
+  }
+  if(!chi.length)return null
+  const A=new Uint32Array(chi),B=new Float32Array(dove)
+  return (p,touched,indices,changed)=>{
+    for(let i=0,j=0;i<A.length;i+=4,j+=7){
+      const v=A[i],a=A[i+1],b=A[i+2],c=A[i+3],seen=touched[v/3];if(!seen&&!touched[a/3]&&!touched[b/3]&&!touched[c/3]||!faccia(p,a,b,c))continue
+      for(let k=0;k<3;k++)p[v+k]=B[j]*p[a+k]+B[j+1]*p[b+k]+B[j+2]*p[c+k]+B[j+3]*N[k]+B[j+4+k]
+      if(!seen){touched[v/3]=1;indices[changed++]=v/3}
+    }
+    return changed
+  }
+}
+const N=[0,0,0]
+function faccia(p,a,b,c){
+  const ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2],vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,l=hypot(x,y,z)
+  if(!(l>1e-12))return false
+  N[0]=x/l;N[1]=y/l;N[2]=z/l;return true
+}
+// The nearest point of a triangle: its weights in w, the square of the distance comes back.
+function vicino(r,a,b,c,px,py,pz,w){
+  const ux=r[b]-r[a],uy=r[b+1]-r[a+1],uz=r[b+2]-r[a+2],vx=r[c]-r[a],vy=r[c+1]-r[a+1],vz=r[c+2]-r[a+2],ax=px-r[a],ay=py-r[a+1],az=pz-r[a+2]
+  const d1=ux*ax+uy*ay+uz*az,d2=vx*ax+vy*ay+vz*az,uu=ux*ux+uy*uy+uz*uz,vv=vx*vx+vy*vy+vz*vz,uv=ux*vx+uy*vy+uz*vz,det=uu*vv-uv*uv
+  let s=-1,t=-1;if(det>1e-16){s=(d1*vv-d2*uv)/det;t=(d2*uu-d1*uv)/det}
+  if(s<0||t<0||s+t>1){ // (outside: the nearest point of the three edges)
+    const e=uu>0?clamp(d1/uu,0,1):0,f=vv>0?clamp(d2/vv,0,1):0,ww=uu+vv-2*uv,g=ww>0?clamp((d2-d1+uu-uv)/ww,0,1):0
+    const q=(s,t)=>(ax-s*ux-t*vx)**2+(ay-s*uy-t*vy)**2+(az-s*uz-t*vz)**2,A=q(e,0),B=q(0,f),C=q(1-g,g)
+    if(A<=B&&A<=C){s=e;t=0}else if(B<=C){s=0;t=f}else{s=1-g;t=g}
+  }
+  w[0]=1-s-t;w[1]=s;w[2]=t
+  return (ax-s*ux-t*vx)**2+(ay-s*uy-t*vy)**2+(az-s*uz-t*vz)**2
+}
+
 // The plate supports and original area normals are immutable for a given
 // STR1 shell. Repairs and traffic instances reuse them, never mutable strain.
 const referenceData=new WeakMap()
@@ -205,7 +298,8 @@ export function prepareDentSource(source){
   // Use the same typed mask when computing all facets and a local dent.
   // This keeps the first strike on the same numeric code path as loading.
   faceAreas(idx,rest,reference,new Uint8Array(rest.length/3).fill(1))
-  const prepared={idx,ids,reference,fit:plateFit(source)}
+  const passi=[plateFit(source),legami(source),tubi(source),irrigidisci(source)].filter(Boolean)
+  const prepared={idx,ids,reference,fit:passi.length?(a,touched,indices,n,stato)=>{for(const f of passi)n=f(a,touched,indices,n,stato);return n}:null}
   referenceData.set(rest,prepared)
   return prepared
 }
@@ -249,6 +343,8 @@ export class DentSolver {
     const q={D:min(L*.56,old?hypot(old.D,f.D):f.D),centro:f.centro??f.px,largo:f.largo??9,alto:f.alto??9,obl:f.obl||0,px:f.px,seed:old?.seed??2.756*f.px+1.9*this.events+(s>0?2.1:.6)}
     if(old){const t=old.D/(old.D+f.D);q.centro+=(old.centro-q.centro)*t*.6;q.largo=max(q.largo,old.largo*.8);q.alto=max(q.alto,old.alto*.9);q.obl*=1-t}
     ;(this.capi??={})[s]=q
+    // What the paint needs to draw the same folds with sharp edges (pieghe.js).
+    ;(this.segni??=[null,null])[s<0?0:1]=[q.D,q.centro,q.largo,q.alto,q.obl,q.px,q.seed,L,deck,s<0?M.z0:M.z1]
     const touched=this.changed,indices=this.changedIndices,out=[0,0,0,0,0],was=[0,0,0,0,0];touched.fill(0)
     let affected=0
     const S=q.seed,wheels=f.ruote??[]
@@ -259,10 +355,13 @@ export class DentSolver {
       let x=a[j]+out[0],y=a[j+1]+out[1],z=a[j+2]+out[2]
       if(old){piegata(old,s,L,deck,ox,oy,e,was);x-=was[0];y-=was[1];z-=was[2]}
       for(const [wx,wz,r] of wheels){
-        const side=abs(abs(x)-abs(wx));if(side>.17||x*wx<0||abs(z-wz)>r+.1)continue
+        const side=abs(abs(x)-abs(wx));if(side>.34||x*wx<0||abs(z-wz)>r+.1)continue
         const dy=y-r,dz=z-wz,d=hypot(dy,dz),R=r+.022;if(d>=R||d<.05)continue
-        if(hypot(oy-r,oz-nearest(front,rear,oz))<r)continue
-        const t=(R-d)/d*(1-smooth(.13,.17,side));y+=dy*t;z+=dz*t
+        const was=oz-nearest(front,rear,oz);if(hypot(oy-r,was)<r)continue
+        const w=1-smooth(.15,.34,side)
+        // What stood before the tyre piles up against it at its own height. (Led round it like the lip of the arch, the skin of the bumper was drawn out
+        // over half the wheel: a fan of long points.) Only the lip goes round.
+        if(was*s>r*.72){z+=(wz+s*sqrt(max(0,R*R-dy*dy))-z)*w}else{const t=(R-d)/d*w;y+=dy*t;z+=dz*t}
       }
       a[j]=x;a[j+1]=max(.06,y);a[j+2]=z
       touched[i]=1;indices[affected++]=i
@@ -272,9 +371,30 @@ export class DentSolver {
       if(crack>b[k+1])b[k+1]=crack
     }
     if(!affected)return false
-    this.affected=this.fit?this.fit(a,touched,indices,affected):affected
+    this.tendi(s)
+    this.affected=this.fit?this.fit(a,touched,indices,affected,this.stato(f)):affected
     this.events++;this.updateNormals(0)
     return true
+  }
+  // What the stiff parts of this one car remember (stecche.js), and the blow itself.
+  stato(f){(this.memoria??={}).colpo=f;this.memoria.crease=this.crease;return this.memoria}
+  // Steel folds, but it hardly stretches: two corners that are joined never end up more than a tenth further apart than they were. Without this limit one
+  // corner went with the bumper and the next stayed at the wheel, and between them hung a long red point.
+  tendi(s){
+    const {capo,lati}=tessuto(this.source,this.misure),E=lati[s<0?0:1],a=this.position,{rest}=this.source,touched=this.changed
+    for(let giro=0;giro<10;giro++){
+      let mossi=0
+      for(let k=0;k<E.length;k+=2){
+        const i=3*E[k],j=3*E[k+1],x=a[j]-a[i],y=a[j+1]-a[i+1],z=a[j+2]-a[i+2],u=rest[j]-rest[i],v=rest[j+1]-rest[i+1],w=rest[j+2]-rest[i+2]
+        const d2=x*x+y*y+z*z,most=1.1*sqrt(u*u+v*v+w*w)+.002;if(d2<=most*most)continue
+        const mi=touched[E[k]],mj=touched[E[k+1]];if(!mi&&!mj)continue
+        const f=(1-most/sqrt(d2))*(mi&&mj?.5:1)
+        if(mi){a[i]+=x*f;a[i+1]+=y*f;a[i+2]+=z*f}if(mj){a[j]-=x*f;a[j+1]-=y*f;a[j+2]-=z*f}
+        mossi++
+      }
+      if(mossi<8)break
+    }
+    for(let i=0;i<capo.length;i++)if(touched[i]&&capo[i]!==i){const j=3*i,k=3*capo[i];if(touched[capo[i]]){a[j]=a[k];a[j+1]=a[k+1];a[j+2]=a[k+2]}}
   }
   strike(f){
     if(f.vero&&abs(f.nz)>.5&&f.D>.07)return this.accartoccia(f)
@@ -373,12 +493,22 @@ export class DentSolver {
       }
     }
     if(!affected)return false
-    this.affected=this.fit?this.fit(a,touched,indices,affected):affected
+    this.affected=this.fit?this.fit(a,touched,indices,affected,this.stato(f)):affected
     this.events++
     this.updateNormals(crushStrength)
     return true
   }
+  // No blow takes a corner more than some .9 m from its place. One that is further off all the same, or no number any more, would be drawn as a line right
+  // across the road: it goes back to its place. Asked of the corners that have just moved, and of nothing else.
+  trattieni(){
+    const a=this.position,{rest}=this.source
+    for(let at=0;at<this.affected;at++){
+      const j=3*this.changedIndices[at],x=a[j]-rest[j],y=a[j+1]-rest[j+1],z=a[j+2]-rest[j+2]
+      if(!(x*x+y*y+z*z<FUGA*FUGA)){a[j]=rest[j];a[j+1]=rest[j+1];a[j+2]=rest[j+2]}
+    }
+  }
   updateNormals(strength){
+    this.trattieni()
     // Rotate the authored normals by the change in each vertex's area normal.
     // Replacing them with face averages would erase Blender bevel weighting
     // and add a visible seam where virtually undamaged panels join the fold.
@@ -448,34 +578,32 @@ export class DentSolver {
 }
 
 const nearest=(front,rear,z)=>abs(z-front)<abs(z-rear)?front:rear
-// The shift of one point of an end that is pushed in, in out: x, y, z, how much the
-// sheet is squeezed there, and how near the crease of a fold it lies (0..1).
-const onda=t=>4*abs(t-floor(t+.5))-1                       // -1..1, straight flanks, sharp crests
-function piegata(q,s,L,deck,ox,oy,e,out){
-  const S=q.seed,t=max(0,e/L)
-  // what is beside or above the thing that hit is only dragged along
-  const u=max(0,abs(ox-q.centro)-q.largo)/.46,v=max(0,oy-q.alto)/.42
-  let p=(1-.66*smooth(0,1.25,u))*(1-.42*smooth(0,1.1,v))
-  if(q.obl)p*=max(.2,1-max(0,abs(ox-q.px)-.1)*q.obl/(q.D+.12))
-  p*=1+.1*sin(ox*3.7+S)+.06*sin(oy*5.9-ox*6.1+S*1.7)
-  const D=min(q.D*p,L*.6),k=1-D/L
-  const after=D+(L-D)*(.32*t+.68*pow(t,1.55)),c=clamp(1-k*(.32+1.054*pow(t,.55)),0,.9)
-  const fade=1-smooth(.68,.98,t),force=smooth(.05,.3,D),root=sqrt(c)*force*fade
-  // folds across the wings, slanting, some wide and some tight
-  const w=e*4.3+.42*sin(oy*4.6+S)+.27*sin(ox*2.9+S*1.3),wave=onda(w),amp=.35+.65*abs(sin(floor(w+.5)*12.9898+S))
-  const side=smooth(.52,.8,abs(ox)),top=smooth(deck-.27,deck-.07,oy)
-  // the bonnet: one tall fold, a flat one before it
-  const W=e*1.62-.36+.14*sin(ox*2.2+S)+.06*sin(ox*7.7+S*2.1),tent=max(0,1-abs(onda(W)-1)*.62),low=onda(e*6.1+.5*sin(ox*3.3+S*.7))
-  // and like crushed paper all over: flat facets between creases that cross
-  const k1=onda(ox*2.3+oy*3.1+e*2.9+S),k2=onda(oy*2.4-ox*3.1+e*4.1+S*1.7),k3=onda(ox*4.9-oy*5.3+e*3.7+S*2.3),carta=k1*k2+.42*k3,flat=1-smooth(.02,.5,t)
-  out[0]=sign(ox)*side*(1-.45*top)*root*(.05*wave*amp+.03*carta+.024)
-  out[1]=top*root*(.34*tent*(.75+.25*cos(ox*2.6+S))+.03*low*amp+.034*carta)-(1-top)*.075*force*(1-t)*(1-t)*(1+.5*sin(ox*2.4+S))+(1-top)*(1-side)*root*(.018*wave+.012*carta)
-  out[2]=-s*(after-e+flat*force*.034*(carta-.2))
-  const ridge=1-smooth(.02,.24,1-abs(wave)),crest=1-smooth(.015,.13,abs(tent-1)),crease=max(1-smooth(.0,.13,1-abs(k1)),1-smooth(.0,.13,1-abs(k2)))*(.5+.6*abs(k3))
-  out[3]=smooth(.1,.75,c)*force*fade
-  out[4]=max(max(ridge*max(side*(1-.6*top),.55*(1-top))*amp,crest*top),crease*max(1,flat*1.2))*max(root,flat*force*.8)
+// The sheet of a body as one weave: which corners lie on one spot, and the sides between the spots of its nose and of its tail.
+const tessuti=new WeakMap()
+function tessuto({rest,idx},{z0,z1}){
+  let t=tessuti.get(rest);if(t)return t
+  const n=rest.length/3,capo=new Uint32Array(n),mask=(1<<ceil(Math.log2(2*n)))-1,casa=new Int32Array(mask+1).fill(-1),K=new Int32Array(rest.length)
+  for(let i=0;i<rest.length;i++)K[i]=round(rest[i]*1e4)
+  for(let i=0;i<n;i++){
+    const j=3*i;let h=(Math.imul(K[j],73856093)^Math.imul(K[j+1],19349663)^Math.imul(K[j+2],83492791))&mask
+    for(;casa[h]>=0;h=(h+1)&mask){const q=3*casa[h];if(K[q]===K[j]&&K[q+1]===K[j+1]&&K[q+2]===K[j+2])break}
+    if(casa[h]<0)casa[h]=i;capo[i]=casa[h]
+  }
+  const lati=[],m=(1<<ceil(Math.log2(idx.length+2)))-1
+  for(const end of [0,1]){
+    const out=[],A=new Int32Array(m+1).fill(-1),B=new Int32Array(m+1)
+    for(let k=0;k<idx.length;k+=3){
+      if((end?z1-rest[3*idx[k]+2]:rest[3*idx[k]+2]-z0)>1.9)continue
+      for(let q=0;q<3;q++){
+        let a=capo[idx[k+q]],b=capo[idx[k+(q+1)%3]];if(a===b)continue;if(a>b){const c=a;a=b;b=c}
+        let h=(Math.imul(a,73856093)^Math.imul(b,19349663))&m;while(A[h]>=0&&(A[h]!==a||B[h]!==b))h=(h+1)&m
+        if(A[h]<0){A[h]=a;B[h]=b;out.push(a,b)}
+      }
+    }
+    lati.push(Uint32Array.from(out))
+  }
+  tessuti.set(rest,t={capo,lati});return t
 }
-
 function faceAreas(idx,a,n,touch){
   n.fill(0)
   for(let i=0;i<idx.length;i+=3){

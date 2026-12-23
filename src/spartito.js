@@ -24,6 +24,12 @@ export function spartisci(geo){
 // and 4 bear needles; 11 to 16 shrubs and herbs. (Their depth stays one draw with one
 // program: it costs the same, and the cut is short.)
 export const parti=parts=>parts&&((id,geo)=>{
+  if(parts.foglie===parts.aghi){ // (the light game of a strong Mac: two programs for everything; a mesh that has only one of the two halves is one draw)
+    if(!spartisci(geo))return null
+    const n=geo.groups[0].count
+    return n?n<Math.min(geo.index.count,geo.drawRange.count)?[parts.legno,parts.foglie]:parts.legno:parts.foglie
+  }
+  if(geo.userData.cespo)return spartisci(geo)?[parts.legno,parts.foglie]:null // (cespo.js: boughs of the middle crowns)
   if(id>10&&id<17)return parts.cespugli
   const slot=id<5?id:id-18
   return slot<0||slot>4||!spartisci(geo)?null:[parts.legno,slot>2?parts.aghi:parts.foglie]

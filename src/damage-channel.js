@@ -47,7 +47,7 @@ export function connectDamageWorker(port){
     const normal=model.normal.slice()
     const crease=model.crease.slice()
     const ranges=model.takeUploadRanges()
-    port.postMessage({id,ticket:frame.ticket,position,normal,crease,ranges},[position.buffer,normal.buffer,crease.buffer])
+    port.postMessage({id,ticket:frame.ticket,position,normal,crease,ranges,segni:model.segni},[position.buffer,normal.buffer,crease.buffer])
   }
   const pixels=wearPixels()
   port.postMessage({pixels},[pixels.buffer])

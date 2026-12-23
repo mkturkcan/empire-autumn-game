@@ -97,7 +97,7 @@ export function plants(src){
 
 // What the grass of prato.js keeps cut near the camera (alpha), and where
 // that map lies; empty until prato.js fills it in.
-export const mown={map:{value:null},frame:{value:new T.Vector4(1e9,1e9,1,1)},fall:{value:null},leaf:{value:null},hard:{value:null},herb:{value:null}} // (herb: green of the grass and how much of it has died back, mapB of prato.js)
+export const mown={map:{value:null},frame:{value:new T.Vector4(1e9,1e9,1,1)},fall:{value:null},leaf:{value:null},hard:{value:null},herb:{value:null},far:{value:null},wide:{value:new T.Vector4(1e9,1e9,1,1)}} // (herb: green of the grass and how much of it has died back, mapB of prato.js; far, wide: the same on its wide map)
 const floraVertex=()=>groundGLSL+/*glsl*/`
 attribute vec4 seed,shape;
 uniform float floraTile,floraNear,floraFar,floraKind,floraReach,snowCover,clock,floraSoft,floraPart;
@@ -504,7 +504,8 @@ function saplingPalette(){
   return t
 }
 
-export function scanFlora(shared,root){
+// few: is told of every mesh, its square, how far it is drawn and how far a piece reaches (lettiera.js sparsi: only those in sight are sent)
+export function scanFlora(shared,root,few=null){
   if(typeof fetch!=='function')return
   species.forEach(([id,kind,,density,scale,tint,amount,near,far],k)=>{
     // Real roads grow their grass in prato.js, which hid these: loaded and linked, never drawn.
@@ -534,6 +535,7 @@ export function scanFlora(shared,root){
         m.layers.set(7)
         m.renderOrder=3
         root.add(m)
+        few?.(m,tile,far,geo.userData.reach*scale[1]+.5)
       })
     }).catch(e=>console.warn('flora',id,String(e)))
   })

@@ -3,7 +3,8 @@
 // where it stopped. In the normal build there is no list in the page, `pacco` is null and nothing here does anything.
 //   pacco.packs  [[address, bytes, [[name, bytes, unpacked bytes or 0, 1 if its numbers are in another order], ...]], ...]
 //   pacco.start  {road: [numbers of the packs in the order in which the start needs them]}, pacco.light the same for weak machines
-//   pacco.sheets {name of a texture or set: {c,n,a,o,d: [planes, small side, fine side, address of the fine file, its bytes]}}
+//   pacco.sheets {name of a texture or set: {c,n,a,o,d: [planes, small side, fine side, address of the fine file, its bytes]}}, and where the strong Mac shows less
+//                than the fine side: [..., that side, address of a file of just this size, its bytes, planes in it (colour: 3, brightness and two hues)]; h: the same for the height alone
 //   pacco.urls   {name: address} of files that lie on their own (pictures of the menu, music)
 const text=globalThis.document?.getElementById?.('pacco')?.textContent
 export const pacco=text?JSON.parse(text):null
@@ -104,7 +105,7 @@ function fetchPack(k,starts=false){
   let job=pulls.get(k)
   if(!job){
     job={starts,at:0,waiting:[],again:null,room:null};pulls.set(k,job)
-    job.done=pull(k,job).then(room=>{job.room=room})
+    job.done=pull(k,job).then(room=>{job.room=room;habe(k)})
   }
   return job
 }
@@ -143,13 +144,16 @@ export const blob=async(path,type)=>new Blob([await bytes(path)],{type})
 const big=(s,want)=>s?Math.max(...[...want].filter(k=>s[k]).map(k=>s[k][2])):0
 // The small version of a texture set as the picture workers want it (sviluppo-bagni.js unfold); fine: the addresses of the big one.
 export async function foglio(name,want='cnaod'){
+  want=want.replace('h','a') // (the small version has the height with the other numbers)
   const s=pacco.sheets[name],out={p:{},full:big(s,want)}
   await Promise.all([...want].filter(k=>s[k]).map(async k=>{out.p[k]=s[k][0]||1;out[k]=await blob(name+'#'+k,'image/webp')}))
   return out
 }
-export function fine(name,want='cnaod'){
-  const s=pacco.sheets[name],out={p:{},full:big(s,want)};let bytes=0
-  for(const k of want)if(s?.[k]?.[3]){out.p[k]=s[k][0]||1;out[k]=new URL(s[k][3],document.baseURI).href;bytes+=s[k][4]}
+// most: the side that the page is going to show, or up to 1 a share of the full one (leggero.js, small). The smallest file that has it.
+export function fine(name,want='cnaod',most=8192){
+  const s=pacco.sheets[name],out={p:{},full:big(s,want)},side=most>1?most:most*out.full;let bytes=0
+  // (h: the height alone. Where there is no file for it, the one with the three numbers)
+  for(const l of want){const k=l==='h'&&!(side<=s?.h?.[5])?'a':l,r=s?.[k],mid=side<=r?.[5],at=mid?6:3;if(r?.[at]){out.p[k]=(mid?r[8]:r[0])||1;out[k]=new URL(r[at],document.baseURI).href;bytes+=r[at+1]}}
   return bytes?{sheet:out,bytes}:null
 }
 export const strada=()=>{const id=new URLSearchParams(location.search).get('route');return pacco?.start[id]?id:Object.keys(pacco.start)[0]}
@@ -172,8 +176,12 @@ export async function carica(road,weak){
 }
 // The game has everything it asked for: the packs may leave the memory. Whoever asks later gets them from the browser's cache.
 export function sfoltisci(){for(const [k,job] of pulls)if(job.room&&!job.waiting.length)pulls.delete(k)}
+// What the browser's cache has got from us in this tab. (The packs that all roads share, 30 MB, were read again for each of the five others, on every page, while
+// somebody drove.)
+const STORE='empire-autumn-packs',had=new Set(pacco?(()=>{try{return JSON.parse(sessionStorage.getItem(STORE))||[]}catch{return []}})():[])
+const habe=k=>{had.add(pacco.packs[k][0]);try{sessionStorage.setItem(STORE,JSON.stringify([...had]))}catch{}}
 // Another road before it is chosen: into the browser's cache, quietly.
 export async function prepara(road){
-  for(const k of (table??pacco.start)[road]??[])if(!pulls.has(k))try{const r=await fetch(pacco.packs[k][0],{priority:'low'});for(const it=r.body.getReader();!(await it.read()).done;);}catch{return false}
+  for(const k of (table??pacco.start)[road]??[])if(!pulls.has(k)&&!had.has(pacco.packs[k][0]))try{const r=await fetch(pacco.packs[k][0],{priority:'low'});for(const it=r.body.getReader();!(await it.read()).done;);habe(k)}catch{return false}
   return true
 }

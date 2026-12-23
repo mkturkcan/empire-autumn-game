@@ -6,9 +6,11 @@
 //           enters the crown, so a tree never shadows itself twice)
 // A leaf then reflects, and lets through light tinted by its own pigment: the
 // rim of a backlit crown glows, its core stays deep but warm.
+import {distanzaGLSL} from './distanza.js'
 import {fallHueGLSL} from './bosco.js'
+import {mix as flora} from './miscela.js'
 import {fogliaGLSL} from './vento.js'
-import {aghiGLSL,aghiFrag} from './aghi.js'
+import {aghiGLSL,aghiFrag,neveAghiGLSL} from './aghi.js'
 
 export const treeWindGLSL=/*glsl*/`
 uniform vec4 windGust;
@@ -83,8 +85,17 @@ vec3 pineForm(vec3 p){
 // The bole as chioma.js builds it and the tree shader bends it, one text for the
 // trunk (vegetation.js) and for its foot (radici.js). Heights in tree space,
 // metres at natural size; slot 0 oak 1 maple 2 birch 3 hemlock, pine 4 fir.
+// The number of a plant, 0 to 1: it picks species, thickness, bark, habit and colour, and comes from the place of the plant alone. In whole numbers (a place counts by quarters of a metre), so
+// that every program on every chip gets the same one. It was the sine of a number in the hundred thousands: there the last bit decided, each compiler rounds that in its own way, and a tree
+// could be an oak on its far card and a beech close by, stand on the foot of another kind, or be painted a hair beside its own depth. sorteggio() gives the same number on the processor.
+const SEME=0x7F4A7C15
+export const sorteggioGLSL=/*glsl*/`
+float sorteggio(vec2 p){uvec2 u=uvec2(ivec2(floor(p*4.)));uint h=(u.x*0x9E3779B1u^u.y*0x85EBCA77u)+${SEME>>>0}u;h=(h^h>>15)*0x2C1B3C6Du;h=(h^h>>12)*0x297A2D39u;return float((h^h>>15)>>16)/65536.;}
+`
+export function sorteggio(x,z,seme=SEME){let h=(Math.imul(Math.floor(Math.fround(x)*4),0x9E3779B1)^Math.imul(Math.floor(Math.fround(z)*4),0x85EBCA77))+seme|0;h=Math.imul(h^h>>>15,0x2C1B3C6D);h=Math.imul(h^h>>>12,0x297A2D39);return ((h^h>>>15)>>>16)/65536}
 export const fustoGLSL=/*glsl*/`
-float fustoGirth(float pick){return .42+.8*pow(fract(pick*91.7),2.2);}
+// Girth: mostly 15 to 40 cm poles, a few veterans. A beech stays slim: with its smooth skin a stem more than a metre thick was a pier of concrete.
+float fustoGirth(float slot,float pick){float g=pow(fract(pick*91.7),2.2);return slot<.5&&pick<=${(flora?.beech??.4).toFixed(2)}?.45+.3*g:.42+.7*g;}
 // the radius the thinning reckons with
 float fustoRt(float slot,float y){
   float r0=slot<.5?.36:slot<1.5?.3:slot<2.5?.17:.3,top=slot<.5?12.6:slot<1.5?13.8:slot<2.5?19.4:20.5;
@@ -94,7 +105,7 @@ float fustoRt(float slot,float y){
 float fustoR(float slot,float y,float az,float pick){
   float r=slot<.5?.36*(1.-.18*clamp(y/3.9,0.,1.)):slot<1.5?.3*(1.-.18*clamp(y/4.1,0.,1.)):slot<2.5?.17*(1.-.18*clamp(y/5.2,0.,1.)):slot<3.5?.3*pow(clamp(1.-(y+.6)/21.1,0.,1.),.9)+.011:.19*pow(clamp(1.-(y+.6)/15.52,0.,1.),.9)+.011;
   r*=1.+.05*sin(az*2.+y*.35+slot)+.035*sin(az*3.-y*.6+slot*2.3)+.02*sin(az*5.+y*1.7);
-  float g=fustoGirth(pick);
+  float g=fustoGirth(slot,pick);
   return mix(r*g,r-(1.-g)*min(r,fustoRt(slot,y)),smoothstep(.1,.6,y));
 }
 // how far the axis stands off the line of the pole at height y: sweep, one kink
@@ -103,7 +114,9 @@ vec2 fustoAsse(float slot,float y,float pick){
   float g1=fract(pick*91.7),g2=fract(pick*57.3+.21),g3=fract(pick*23.1+.63),yy=max(y,0.),top=slot<.5?12.6:slot<1.5?13.8:slot<2.5?19.4:20.5;
   vec2 sw=normalize(vec2(g2-.5,g3-.5)+.001);
   return sw*(.6*(g2-.25)*yy*yy/(top*top))+vec2(-sw.y,sw.x)*(.06*(g1-.5)*max(0.,yy-2.5-6.*g3))
-    +vec2(sin(yy*.62+g1*41.),sin(yy*.53+g2*37.))*.075*smoothstep(.6,3.5,yy)*(slot>3.5?.4:1.);
+    +vec2(sin(yy*.62+g1*41.),sin(yy*.53+g2*37.))*.075*smoothstep(.6,3.5,yy)*(slot>3.5?.4:1.)
+    // (one in three looked for the light on its way up: two or three bends that one sees)
+    +vec2(sin(yy*.98+g2*53.),sin(yy*.8+g3*47.))*(slot<2.5?.115:.03)*smoothstep(.5,1.,fract(pick*31.7))*smoothstep(.9,4.5,yy);
 }
 // metres of lean a stem has taken back at height y
 float raddrizza(float y){return max(0.,y-6.*(1.-exp(-y/6.)));}
@@ -218,7 +231,7 @@ vec3 leafHue(float h){
 // fallCode), sp the species: 0 red oak 1 beech 2 sugar maple 3 red maple
 // 4 birch 5 aspen. expo 0 core .. 1 shell, top 0..1 height in the crown.
 // tree its hash; crisp 1 while single leaves are wider than a pixel.
-vec3 leafPigment(float sp,float code,float seed,float ramp,float expo,float top,float zone,float tree,float crisp,out float turned){
+${distanzaGLSL}vec3 leafPigment(float sp,float code,float seed,float ramp,float expo,float top,float zone,float tree,float crisp,out float turned){
   float qc=code*17.7778,h=clamp(fract(qc)*1.0204,0.,1.),brown=floor(qc)/7.;
   // a sugar maple runs from a green core over orange to a red top; the red
   // maple turns whole; birch and aspen stay yellow; beech goes copper, oak
@@ -297,12 +310,13 @@ float raggio(float sv,float fade,float px){
 }
 #endif
 #ifdef RAMI2
-${aghiGLSL}
+${aghiGLSL}${neveAghiGLSL}
 #endif
 // Light on leaves. One face of a blade throws back rho, the other lets tau
 // through, deeper in colour; which one we see is the leaf's own angle to sun
 // and eye. rho + tau stays below one, so nothing glows by more than arrives.
 vec3 leafLight(vec3 rho,float a,vec3 nb,vec3 n,float inner,float tissue,float sh,vec3 V,float crisp){
+  rho*=1.-damp*rainCloud*(1.-snowCover)*(.4-.5*rho); // (wet: dark colours lose more than bright ones)
   float sv=sat(a+3.*a*(1.-a)*dot(nb,sun));
   sv=mix(sv,sv*sv*(3.-2.*sv),.7);
 #ifdef RAMI2
@@ -348,8 +362,8 @@ vec3 leafLight(vec3 rho,float a,vec3 nb,vec3 n,float inner,float tissue,float sh
   // white veil, more at a glancing angle; that is why a photographed crown is
   // never as pure in colour as its pigment.
   vec3 nf=dot(n,V)<0.?-n:n,h2=normalize(sun+V);float nv=max(.05,dot(nf,V)),nh=sat(dot(nf,h2)),wet=damp*rainCloud*(1.-snowCover);
-  float fr=.035+.5*pow(1.-nv,5.),k=mix(22.,60.,wet),shine=(k+8.)/25.*pow(nh,k)*(.075+.9*pow(1.-sat(dot(V,h2)),5.));
-  vec3 gloss=mix(bounce,mist,.4)*fr*(.35+.9*sat(.5+.5*nf.y))*sky*(.3+.7*inner)*(1.+1.6*wet)+keyLight*(shine*lit*sat(dot(nf,sun))*(1.+1.5*wet));
+  float fr=.035-.015*wet+.5*pow(1.-nv,5.),k=mix(22.,60.,wet),shine=(k+8.)/25.*pow(nh,k)*(.075+.9*pow(1.-sat(dot(V,h2)),5.));
+  vec3 gloss=mix(bounce,mist,.4)*fr*mix(.35+.9*sat(.5+.5*nf.y),2.75*smoothstep(.375,.875,2.*nv*nf.y-V.y),wet)*sky*(.3+.7*inner)+keyLight*(shine*lit*sat(dot(nf,sun))*(1.+1.5*wet));
   return amb*(1.+.75*many)+inside+key+gloss*tissue*(.35+.65*crisp);
 #else
   return amb*(1.+.9*many)+inside+key;
@@ -418,7 +432,7 @@ export const chiomaFrag=/*glsl*/`
     vec2 dove=coord;
 #ifndef FARWOOD
     if(far&&vTree.x<5.5){
-      float x=fract(coord.x*4.)-.5,y=fract(coord.y*8.),g=max(.7,(.42+.8*pow(fract(vTree.w*91.7),2.2))/.6)*(1.+.7*exp(-4.*max(0.,vFusto.z-.7))),e=.017,ax=abs(x); // (and wide at the foot)
+      float x=fract(coord.x*4.)-.5,y=fract(coord.y*8.),g=max(.7,(.42+(vTree.x>.5&&vTree.x<1.5?.33:.7)*pow(fract(vTree.w*91.7),2.2))/.6)*(1.+.7*exp(-4.*max(0.,vFusto.z-.7))),e=.017,ax=abs(x); // (and wide at the foot)
       float x1=ax<e*g?ax/g:ax-e*(g-1.)*(1.-smoothstep(e*g,.12,ax));
       dove.x+=sign(x)*(x1-ax)*.25*(1.-smoothstep(.3,.42,y));
     }
@@ -734,7 +748,7 @@ export const chiomaFrag=/*glsl*/`
       thin=.2;
       // A closed stand of conifers drinks the light between its spires; the
       // open plumes of a white pine keep more of it than hemlock and fir.
-      if(far)c*=mix(vec3(1.),sp>7.5?vec3(.79,.72,.5):sp<6.5?vec3(.92,.87,.66):vec3(1.,1.,.88),away);
+      if(far){c*=mix(vec3(1.),sp>7.5?vec3(.79,.72,.5):sp<6.5?vec3(.92,.87,.66):vec3(1.,1.,.88),away);c=mix(lontananzaAghi(c,reach),c,snowCover);}
 #ifdef RAMI2
       c=ventoArgento(c,sp); // a gust shows the white side of the needles (vento.js)
 #endif
@@ -753,6 +767,7 @@ export const chiomaFrag=/*glsl*/`
       // slope is darker and less colourful than a single leaf, its greens olive.
       // (by distance, so the planted trees and the far slopes meet unseen)
       if(far)c=mix(c,mix(dot(c,vec3(.3,.59,.11))*vec3(1.16,.98,.58),c,.72)*.9,away);
+      c=lontananza(c,reach)*(1.-.4*snowCover); // (scarlet goes to rust, distanza.js; a leaf with snow on it is wet: the same colour, darker)
       // an oak that keeps its leaves in the snow wears them dry, leather brown
       // (maple, birch and aspen glow on through the snow, a little dulled by the frost)
       if(snowCover>.01)c=mix(c,mix(vec3(.17,.08,.035),vec3(.28,.155,.075),fract(seed*29.3))*(.75+.5*seed),(sp<1.5?.85:.2)*snowCover);
@@ -799,7 +814,7 @@ export const chiomaFrag=/*glsl*/`
       float lies=naked?far?mix(shut,a,.4):mix(a,1.,.6):a,open=sat(lies+3.*lies*(1.-lies)*nb.y);
       float up=conif?.55+.45*nl.y:.35+.65*nl.y;
       float grain=textureLod(fields,P.xz*.31+P.y*vec2(.23,.17),0.).r;
-      float load=smoothstep(.36,.62,up*open*1.15+.35*(grain-.5)+.25*(fb.a-.5)+(conif?.16*seed:.1));
+      float load=smoothstep(.36,.62,up*open*1.15+.35*(grain-.5)+.25*(fb.a-.5)+(conif?.16*seed:far&&!naked?.75*snowCover-.8125:.1));
       if(conif&&!far){
         load=pad*smoothstep(.15,.45,.3+.75*open);
         if(load>.01){
@@ -817,17 +832,16 @@ export const chiomaFrag=/*glsl*/`
       }else if(!conif&&!far){
         // Leaves carry it in pads a hand wide, on the upper rim of every tuft and as caps on the shoulders of the crown;
         // their undersides and the inside keep their colour.
-        vec3 e1=dFdx(P),e2=dFdy(P),r1=cross(e2,faceN),r2=cross(faceN,e1);float q=dot(e1,r1),k=max(lod,2.4);
-        vec2 su=(r1.y*dFdx(coord)+r2.y*dFdy(coord))/(abs(q)>1e-12?q:1e-12)*max(.05,1.6*sqrt(abs(q)));su*=min(1.,.03/max(length(su),1e-6));
-        float rim=textureLod(foglie,coord-su,k).a-textureLod(foglie,coord+su,k).a,clot=textureLod(fields,P.xz*.93+P.y*vec2(.61,.47),0.).g;
-        load=smoothstep(.3,.56,.75*rim+.6*a*(.55+.6*nb.y)+1.1*(clot-.5)+.35*(fr_(P)-.5)+.12)*smoothstep(-.75,-.15,nb.y+.5*rim);
+        vec3 e1=dFdx(P),e2=dFdy(P),r1=cross(e2,faceN),r2=cross(faceN,e1);float q=dot(e1,r1),k=max(lod,3.5);
+        vec2 su=(r1.y*dFdx(coord)+r2.y*dFdy(coord))/(abs(q)>1e-12?q:1e-12)*max(.1,1.6*sqrt(abs(q)));su*=min(1.,.05/max(length(su),1e-6));
+        float rim=textureLod(foglie,coord-su,k).a-textureLod(foglie,coord+su,k).a,clot=textureLod(fields,P.xz*.3125+P.y*.0625,0.).g+textureLod(fields,vec2(P.x-P.z,P.y*1.5)*.25,0.).g-1.;
+        load=smoothstep(.3,.4,.375*rim+.35*a*(.6+.6*nb.y)+1.3*clot+.3*V.y+.75*snowCover-.6875)*smoothstep(-.6,-.1,nb.y+.5*rim);
       }
       if(!conif&&!naked){
         // The storm came from one side: there the crown is white, in its lee half of the tufts have kept their colour.
         float lee=dot(nb.xz,vec2(.887,.462)),ciuffo=textureLod(fields,P.xz*.47+P.y*vec2(.31,.43),0.).b;
         load*=1.-.94*smoothstep(-.3,.45,lee)*smoothstep(.45,.53,ciuffo+.05*lee);
-      }
-      load*=snowCover;
+      }else load*=snowCover; // (a leaf's cap grows with the snow, by its threshold: half a white over scarlet is pink)
       // (blue hollows between the side twigs: without them a pad is white paper.
       // A bare twig is white above and dark below: all white, a crown was a sheet)
       c=mix(c,mix(vec3(.755,.857,1.),vec3(.72,.755,.79),rainCloud)*(conif&&!far?mix(vec3(.6,.67,.8),vec3(1.),smoothstep(.2,.65,fb.a)):vec3(1.)),load*(conif?.92:naked?far?.78:.9:far?.8:.93));
@@ -858,7 +872,7 @@ export const chiomaFrag=/*glsl*/`
     // road does not: gold above, cool shade below.
     if(dusk>.01)col+=c*airToward*(.45*dusk*dusk*smoothstep(.2,.95,vTree.z)*(.4+.6*sat(.5+.5*dot(nb,normalize(vec3(sun.x,.3,sun.z)))))*(.35+.65*inner));
     // waxy glint of blades toward the sun, and the sky on wet ones
-    float soak=damp*rainCloud*(1.-snowCover),fres=pow(1.-abs(dot(nl,V)),4.);
+    float soak=damp*rainCloud*(1.-snowCover);
     vec3 nf=dot(nl,V)<0.?-nl:nl;
 #if defined(RAMI2)&&!defined(LEGGERO)
     // (the skin of the new leaves has its glint in leafLight)
@@ -868,7 +882,7 @@ export const chiomaFrag=/*glsl*/`
 #endif
     col+=keyLight*(pow(sat(dot(nf,normalize(sun+V))),40.)*(.06+.12*damp*step(.5,terrainLightRect.w))*tissue*sh*a*(1.-rainCloud));
     float Lc=dot(col,vec3(.3,.59,.11));
-    col=max(vec3(0.),mix(vec3(Lc),col,1.+.25*soak))*(1.-.12*soak)+mist*(.05*soak*fres*a);
+    col=max(vec3(0.),mix(vec3(Lc),col,1.+.25*soak))*(1.-.12*soak);
     // the air within a slope of trees: blue shade between the crowns
     if(far)col=mix(col,bounce*.5,.15*smoothstep(350.,1900.,reach));
     // (3 km away a crown is a few pixels: at full light it is a bright bead on a

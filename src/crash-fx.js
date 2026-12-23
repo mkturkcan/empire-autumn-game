@@ -8,18 +8,21 @@ import {semina} from './zolla.js'
 import {Scintille} from './scintille.js'
 import {Spinta} from './spinta.js'
 import {vento} from './vento.js'
-import {schianto,striscio,radiatore,pozze} from './schianto.js'
+import {schianto,striscio,radiatore,pozze,polline} from './schianto.js'
 import {Ground} from './crash-road.js'
 import {MotionField,pointVelocity} from './crash-bodies.js'
 import {ReleasedParts} from './crash-trim.js'
 import {WearTrails} from './crash-wear.js'
 import {advance,ballistic,chipVertices,integrate,release} from './debris.js'
+import {colpo} from './colpo.js'
 import {shapeChip} from './crash-chips.js'
 import {anchorOnSkin} from './crash-skin.js'
 import {PanelDamage,DamageJobs,contactFrame} from './damage.js'
 import {prepara} from './scocca.js'
+import {quando} from './primo.js'
 import {provino} from './ossatura.js'
 import {crashPasses,limits} from './crash-shaders.js'
+import {Veli} from './velo.js'
 import {engineBay,modelOf} from './fleet.js'
 
 const {abs,min,max,cos,sin,sign,round,exp,hypot}=Math
@@ -128,7 +131,7 @@ function sagoma(hit,car,other){
     car.shell.updateWorldMatrix(true,false);other.shell.updateWorldMatrix(true,false)
     a1.setFromMatrixPosition(other.shell.matrixWorld);car.shell.worldToLocal(a1)
     const cross=abs(b1.setFromMatrixColumn(other.shell.matrixWorld,0).normalize().dot(a1.clone().setFromMatrixColumn(car.shell.matrixWorld,2).normalize())),file=fileOf(other.data)
-    hit.largo=.95*(1-cross)+2.3*cross;hit.centro=clamp(cross>.6?hit.point[0]:a1.x,-1.4,1.4);hit.alto=/pickup|hauler/.test(file)?1.2:file==='bus'?3:.86
+    hit.largo=.95*(1-cross)+2.3*cross;hit.centro=clamp(cross>.6?hit.point[0]:a1.x,-1.4,1.4);hit.alto=/pickup|hauler|farm|crew/.test(file)?1.2:/bus|plow/.test(file)?3:file==='fire'?2.1:.86
     return
   }
   const o=hit.solid
@@ -166,6 +169,7 @@ export class CrashFX {
     this.parts=new ReleasedParts(this.root)
     this.traces=new WearTrails()
     this.plumes=new Pool(limits.clouds,body)
+    this.veli=new Veli() // where the smoke stands, for the contact shadows
     this.flares=new Pool(limits.halos,body)
     this.rng=random(0xec47ad61)
     this.queue=[]
@@ -210,13 +214,15 @@ export class CrashFX {
     this.distance=null
     this.acqua=null;this.pozze.length=0;this.vetri?.clear();this.scintille?.clear()
   }
-  // Set back on the road after a crash: what flew is gone, the dents stay.
+  // Set back on the road, after a crash or with the key: the car is whole again, sheet metal and paint, glass, lamps, mirrors, plate, wing, what hung and what
+  // it had lost. The others stay as they are, dents, wrecks and rivals, and so does what lies on the road: glass, pools, the pieces that have come to rest.
   rebase(s){
+    this.player?.repair()
     this.motion.clear();this.queue.length=0;this.rivals.length=0
-    this.sparks.clear();this.fragments.clear();this.parts.clear();this.plumes.clear();this.flares.clear()
+    this.sparks.clear();this.plumes.clear();this.flares.clear()
     for(const pass of this.passes)pass.upload(0)
     this.traces.reset(this.player,false)
-    this.root.visible=false;this.heat.w=0;this.fire=null;this.wreck=false;this.grind=0
+    this.heat.w=0;this.riverbero=0;this.fire=null;this.wreck=false;this.grind=0
     this.lastStrike=-Infinity;this.lastHit=null;this.burstMask=0;this.acqua=null
     this.time=s.time;this.distance=s.d
   }
@@ -354,7 +360,10 @@ export class CrashFX {
     for(const c of g.chunks?.values()??[]){const m=c.userData.cartelli??=c.children.find(m=>m.name==='sign')??0;if(m)list.push(m.userData.fonte??={mesh:m,sign:true})}
     return list
   }
-  // The loose panels of every body that may be hit, sorted out ahead of time in slices.
+  // The loose panels of every body that may be hit, sorted out ahead of time in slices: behind the loading screen, whenever the page waits for the graphics
+  // driver (warmup.js). What is not through when somebody drives goes on in the pictures that have room. (All of it there took 280 ms in the first ten seconds
+  // of a drive, the skeletons up to 38 ms at once, Dec 22)
+  async anticipa(g){while(!this.sorted&&(g.quiet?.()??true)){await quando();this.ordina(g)}}
   ordina(g){
     if(!this.bodies||this.bodyOf!==g.car){
       this.bodyOf=g.car;this.bodies=[]
@@ -472,6 +481,8 @@ export class CrashFX {
     const m=this.mossi??=[];m.length=0
     const p=this.player.scocca;if(p?.moti)m.push(p,null)
     for(const [state,{panels}] of this.traffic)if(panels.scocca?.moti)m.push(panels.scocca,state)
+    // (a car leaves the picture 26 m behind the driver: what it has lost falls on without it, or it would stand in the air until somebody looks back)
+    for(const [state,{scocca:q}] of this.parked)if(q?.free&&q.moti.some(o=>o.state===3&&!o.body.settled))m.push(q,state)
     return m.length>0
   }
   // Something hangs down from a car and grinds along the road at (x,y,z) in its frame.
@@ -587,6 +598,8 @@ export class CrashFX {
       this.emitShards(origin,round((rival?4:side?13:5)*load),true)
       // a side window is tempered: it falls into a thousand dice
       if(real)this.vetri.butta(this.time,'vetro',(rival?40:side?170:50)*min(1,load),origin.p,.55,origin.v.clone().multiplyScalar(.6),1.6+f.dv*.16,1.1+f.dv*.07,this.ground.origin,this.ground.up,[.17,.22,.205])
+      // and the finest of it stands in the air for a moment, white
+      if(real)polline(this,origin.p,origin.v,origin.n,(side?3:2)*min(1,load),.2+.1*min(1,load),side?.3:.7)
     }
   }
 
@@ -703,7 +716,12 @@ export class CrashFX {
     }
     return remaining
   }
+  // Never more than three in a second, however a car rolls or grinds: light that flickers faster makes some people ill. (The sparks go on.)
   flare(at,radius,power,core,life){
+    const last=this.lampi??=[-9,-9,-9],t=this.time
+    if(t<last[2])last.fill(-9) // (the clock of a new drive)
+    if(t-last[0]<1.02)return
+    last.shift();last.push(t)
     const a=this.flares.spawn(life)
     a.p.copy(at)
     a.v.set(0,.68,0)
@@ -859,12 +877,14 @@ export class CrashFX {
     const {up,origin}=this.ground
     this.plane.set(up.x,up.y,up.z,-up.dot(origin))
     let a=streaks.data,i=0
+    // The lens stays open for the same time on the wall: in slow motion a spark moves less in it and draws a shorter line.
+    const pace=max(.12,min(1,colpo.rate*(colpo.posa??1)))
     for(const p of this.sparks.active){
       if(p.age<0||p.age>=p.life)continue
       const t=p.age/p.life
       p.p.toArray(a,i)
       a[i+3]=p.radius*(1-.64*t)
-      const shutter=-min(p.shutter,p.trail,p.age+.0042)
+      const shutter=-min(p.shutter*pace,p.trail,p.age+.0042,.9/(p.v.length()||1)) // (never a line longer than .9 m, however fast the two cars met)
       a[i+4]=p.v.x*shutter;a[i+5]=p.v.y*shutter;a[i+6]=p.v.z*shutter
       a[i+7]=1-t
       a[i+8]=p.luminance*(1-smooth(.25,1,t))
@@ -933,6 +953,8 @@ export class CrashFX {
       i+=16
     }
     clouds.upload(i/16)
+    this.veli.raccogli(a,i/16)
+    if(this.world?.graffio){this.world.graffio.velo=this.veli;this.veli.camera=this.world.camera}
     a=halos.data;i=0
     for(const p of this.flares.active){
       if(p.age<0||p.age>=p.life)continue

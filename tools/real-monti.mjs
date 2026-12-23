@@ -99,27 +99,37 @@ const rect=(pad,step)=>({x0:O.x0-pad,z0:O.z0-pad,x1:ox1+pad,z1:oz1+pad,step,w:ro
 const levels=[rect(9000,50),rect(30000,200),rect(110000,1000)]
 const holes=[{x0:O.x0,z0:O.z0,x1:ox1,z1:oz1},levels[0],levels[1]],sink=[14,22,45]
 const inside=(r,x,z)=>min(x-r.x0,r.x1-x,z-r.z0,r.z1-z) // metres inside the rim, negative outside
+// The survey grid has empty cells: the tiles of its own road end there (those of the others go on). What it does not cover counts as outside,
+// or the sky shows through the land, as large as a lake: north-west of the summit of Whiteface it did until Dec 22.
+const V=(b=>new Int16Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)))(Buffer.from(O.data,'base64')),full=(i,j)=>i>=0&&j>=0&&i<O.w-1&&j<O.h-1&&[0,1,O.w,O.w+1].every(q=>V[j*O.w+i+q]!==-32768)
+const covered=(x,z)=>{
+  const i=floor((x-O.x0)/O.step),j=floor((z-O.z0)/O.step);if(!full(i,j))return min(-1,inside(holes[0],x,z))
+  let d=O.step+1
+  for(let b=-1;b<2;b++)for(let a=-1;a<2;a++)if(!full(i+a,j+b)){const X=O.x0+(i+a)*O.step,Z=O.z0+(j+b)*O.step;d=min(d,hypot(max(X-x,0,x-X-O.step),max(Z-z,0,z-Z-O.step)))}
+  return d
+}
 for(const g of levels)g.seen=new Uint8Array(g.w*g.h)
 // What the road sees: rays from a driver's and a chase camera's height every
-// 120 m, a sample counts when it clears (or nearly clears) all before it.
+// 80 m, a sample counts when it clears (or nearly clears) all before it. Nearly: what is drawn has cells of 20 m near the road and of 200 m
+// past 4 km, and cuts the crests off by up to 24 m; beside a steep crest the next ray passes lower still. (With .0006 for all, the sky stood in the notches between them.)
 let eyes=0
-for(let d=0;d<=LENGTH;d+=120){
+for(let d=0;d<=LENGTH;d+=80){
   const p=roadPoint(d,0,0),[E,N]=toUTM(p.x,p.z),eye=p.y+datum+4.5;eyes++
   for(let a=0;a<2700;a++){
     const t0=a/2700*2*PI+d*.0007,se=sin(t0),cn=cos(t0);let best=-9
     for(let t=90;t<128000;t+=max(14,t*.0052)){
-      const e=E+se*t,n=N+cn*t,y=height(e,n),s=(y-t*t*7.85e-8-eye)/t
-      if(s>best-.0006){
+      const e=E+se*t,n=N+cn*t,y=height(e,n),s=(y-t*t*7.85e-8-eye)/t,low=s-(t<4000?6:45)/t-.0004
+      if(s>best){
         const [x,z]=toGame(e,n)
         for(const g of levels){if(x<g.x0||x>g.x1||z<g.z0||z>g.z1)continue;const i=round((x-g.x0)/g.step),j=round((z-g.z0)/g.step);g.seen[j*g.w+i]=1;break}
-        if(s>best)best=s
+        if(low>best)best=low
       }
     }
   }
 }
 say(`${eyes} eyes`)
 const grow=(g,n)=>{for(let k=0;k<n;k++){const s=g.seen,o=new Uint8Array(s);for(let j=1;j<g.h-1;j++)for(let i=1;i<g.w-1;i++){const c=j*g.w+i;if(!s[c]&&(s[c-1]||s[c+1]||s[c-g.w]||s[c+g.w]||s[c-g.w-1]||s[c-g.w+1]||s[c+g.w-1]||s[c+g.w+1]))o[c]=1}g.seen=o}}
-grow(levels[0],3);grow(levels[1],2);grow(levels[2],1)
+grow(levels[0],5);grow(levels[1],2);grow(levels[2],1)
 
 // ---- lakes: dead-flat ground in the survey ----
 const flat=new Uint8Array(DW*DH)
@@ -175,7 +185,7 @@ const waterAt=(E,N)=>{if(E<=ex0||E>=ex1||N<=ny0||N>=ny1)return 0;const n=owner[f
 levels.forEach((g,q)=>{
   const bits=new Uint8Array(ceil(g.w*g.h/8)),out=[],hole=holes[q];let last=0,n=0
   for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++){
-    const k=j*g.w+i,x=g.x0+i*g.step,z=g.z0+j*g.step,deep=inside(hole,x,z)
+    const k=j*g.w+i,x=g.x0+i*g.step,z=g.z0+j*g.step,deep=q?inside(hole,x,z):covered(x,z)
     if(!g.seen[k]||deep>(q?1.01*g.step:200))continue
     const [E,N]=toUTM(x,z);let y=field(E,N,q?4:5)-datum
     // crests keep their height between the coarse nodes
@@ -205,6 +215,6 @@ head.water.data=add(new Uint8Array(Int16Array.from(tri).buffer));head.water.coun
 
 const js=Buffer.from(JSON.stringify(head)),len=Buffer.alloc(4),pad=Buffer.alloc((4-js.length%4)%4,32);len.writeUInt32LE(js.length+pad.length)
 const all=zlib.deflateSync(Buffer.concat([len,js,pad,...parts.map(p=>Buffer.from(p.buffer,p.byteOffset,p.byteLength))]),{level:9})
-const file=`public/real/${id}.monti.bin`
+const file=process.argv[3]||`public/real/${id}.monti.bin`
 fs.writeFileSync(file,all)
 say(`${file} ${(all.length/1024).toFixed(0)} kB (${(at/1048576).toFixed(1)} MB unpacked)`)

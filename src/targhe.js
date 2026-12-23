@@ -207,10 +207,12 @@ vec4 registration(vec3 p,int m,float px,out float h){
   c=mix(c,vec3(.16,.33,.6),art*.42);
   float rule=smoothstep(.0014+aa,.0014-aa,abs(q.y+.0535));
   c=mix(c,vec3(.74,.42,.05),rule);
-  vec2 name=textLine(q-vec2(0.,.0565),gx,gy,.0165,.0098,.0148,8,1,0);
-  vec2 foot=textLine(q+vec2(0.,.0632),gx,gy,.0095,.0056,.0125,9,3,0);
-  vec2 text=textLine(q-vec2(targa[1].w>63.?.0176:0.,.0005),gx,gy,.071,.0318,.0352,8,0,code);
-  c=mix(c,vec3(.012,.03,.13),max(text.x,max(name.x,foot.x)));
+  // Number, name and motto lie one above the other and never touch: one call, for the line at this height.
+  int riga=0;vec3 passo=vec3(.071,.0318,.0352);vec2 da=vec2(targa[1].w>63.?.0176:0.,.0005);
+  if(q.y>.045){riga=1;passo=vec3(.0165,.0098,.0148);da=vec2(0.,.0565);}
+  if(q.y< -.05){riga=3;passo=vec3(.0095,.0056,.0125);da=vec2(0.,-.0632);}
+  vec2 text=textLine(q-da,gx,gy,passo.x,passo.y,passo.z,8+riga/3,riga,code);
+  c=mix(c,vec3(.012,.03,.13),text.x);if(riga>0)text.y=0.;
   // The pressed rim just inside the edge.
   float rim=smoothstep(.0022,.0008,abs(outside+.0042));
   h=max(text.y,rim*.7);

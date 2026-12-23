@@ -1,4 +1,6 @@
-import {clamp,smooth} from './route.js'
+import {clamp,smooth,real} from './route.js'
+// High old side walls fold further than the low ones of today: Strale, Granite, Stallion 69, Ridgeback, plow, school bus.
+const ALTE={2:1,4:1,9:1,10:1,11:1,12:1}
 
 const {abs,min,max,sin,exp}=Math
 const wheelLabels=['Front left','Front right','Rear left','Rear right']
@@ -47,7 +49,7 @@ export function stepCasing(s,w,i,dt,speed,load,move){
     if(rub){
       // Sustained contact with the steel on this side cuts the outside
       // shoulder. Sliding parallel to the rail is worse than resting on it.
-      const abrasion=dt*min(speed,72)*s.scrape*w.shoulder*(.0058+.0056*(s.grinding||0))
+      const abrasion=dt*min(speed,72)*s.scrape*w.shoulder*(.0058+.0056*(s.grinding||0))*(real?.3:1) // (on the real roads a scrape along a rail costs paint and not the race, contact.js)
       w.abrasion=min(1,w.abrasion+abrasion)
       damage=s.tyreDamage[i]=min(1,damage+abrasion)
     }
@@ -77,9 +79,9 @@ export function stepCasing(s,w,i,dt,speed,load,move){
   // adds yaw on the damaged side via the existing four-patch force sum.
   const fold=1-exp(-w.burstAge*43)
   w.grip*=1-fold*(.318+.242*w.shred+.128*w.hammer)
-  w.drag+=move*fold*(.98+speed*.026+.86*w.shred+1.7*w.hammer)
+  w.drag+=move*fold*(.98+speed*.026+.86*w.shred+1.7*w.hammer)*(s.fisica?.5:1) // (a bare rim rolls with about .1 of its load; two of them on snow held a car at walking pace)
   // Keep the lost rolling radius separate from the height of the road.
-  w.fold=fold*((s.carId===2||s.carId===4?.028:.019)+.011*w.shred+.004*w.hammer)
+  w.fold=fold*((ALTE[s.carId]?.028:.019)+.011*w.shred+.004*w.hammer)
 }
 export function tyreMessage(s){
   const wheels=s.ride?.wheels

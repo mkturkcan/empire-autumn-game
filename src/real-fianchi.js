@@ -13,6 +13,7 @@ import {real,roadPoint} from './route.js'
 import {bordo} from './real-viali.js'
 import {BROAD,FINE} from './real-siepi.js'
 import {ingombra} from './ingombri.js'
+import {gasliquido,gascontatore} from './suppellettili.js'
 
 const hsh=(x,k)=>{const s=Math.sin(x*12.9898+k*78.233)*43758.5453;return s-Math.floor(s)},TAU=Math.PI*2,lerp=(a,b,t)=>a+(b-a)*t
 const sty=(code,col,o={})=>({code,col,paint:0,g:-1e4,e:1e4,seed:0,...o})
@@ -45,7 +46,7 @@ export const cieco=(K,F,h,f)=>[h.u0+.1,(h.u0+h.u1)/2,h.u1-.1].some(u=>{const q=K
 function vista(F,u,len,d){
   const x=F.ox+F.tx*u,z=F.oz+F.tz*u;let r=1e9,s=0
   for(let k=-7;k<=7;k++){const p=roadPoint(d+k*9,0,0),dx=p.x-x,dz=p.z-z,l=Math.hypot(dx,dz);if(dx*F.nx+dz*F.nz<l*.1)continue;if(l<r){r=l;s=dx*F.tx+dz*F.tz}}
-  return r<75?{r,street:s<0}:null
+  return r<75?{r,street:s<0,via:s/r}:null
 }
 function cilindro(M,x,z,y0,y1,r0,r1,S,n=9,cap=true){
   const p=(i,r,y)=>[x+Math.cos(TAU*i/n)*r,y,z+Math.sin(TAU*i/n)*r]
@@ -160,7 +161,7 @@ export function fianco(K,o){
   // a covered walk along the side of an inn: deck, posts, rail, a low roof
   function veranda(a,b,du){
     const D=2.3,R={...(o.tetto??sty(L.SLATE,[.2,.19,.18],{paint:1})),g:-1e4,e:1e4},yt=floor+2.64,ya=floor+3.28,w=b-a,m=Math.max(3,Math.round(w/2.5)),px=i=>a+.12+(w-.24)*i/m,y=floor-.03
-    const yg=Math.min(...[a,(a+b)/2,b].map(u=>suolo(u,D))),Z=sty(L.LUMBER,[.5,.46,.41],{seed:6})
+    const yg=Math.min(...[a,(a+b)/2,b].map(u=>suolo(u,D))),Z=sty(L.LUMBER,[.5,.46,.41],{seed:6});for(const W of [M,X])W?.tetto(F,a,b,D,y,yt)
     K.box(M,F,a,b,0,D,y-.14,y,Z,'flrt');if(y-yg>.34)K.box(M,F,a+.05,b-.05,.1,D-.07,yg-.3,y-.14,sty(C.LATTICE,T.col),'flr')
     M.face([A(a-.28,0,ya),A(b+.28,0,ya),A(b+.28,D+.34,yt+.1),A(a-.28,D+.34,yt+.1)],[0,2.75,w+.56,2.75,w+.56,0,0,0],R,[F.nx*.3,1,F.nz*.3])
     M.face([A(a-.28,0,yt),A(b+.28,0,yt),A(b+.28,D+.34,yt),A(a-.28,D+.34,yt)],[0,0,w,0,w,D,0,D],sty(C.TRIM,[.36,.47,.49]),[0,-1,0]) // the ceiling is sky blue, against the wasps
@@ -312,7 +313,7 @@ export function fianco(K,o){
     else K.box(X,F,b-.03,b+.03,.01,.07,suolo(b,.1)-.1,floor+.8,zinco,'flr') // a window above: the service comes out of the ground
     const y=floor+2.55,e=u+dir*Math.min(5,len*.45);if(len>7&&sale&&free(Math.min(u,e),Math.max(u,e),y-.03,y+.03)){if(!alto)K.box(X,F,b-.015,b+.015,0,.03,floor+1.5,y+.03,zinco,'flr');K.box(X,F,Math.min(b,e),Math.max(b,e),0,.03,y,y+.03,zinco,'ftd');K.box(X,F,e-.06,e+.06,0,.08,y-.05,y+.09,grigio,'flrtd')}
   }
-  const gas=()=>{const u=posto(.8,1.1,floor-.6,floor+1.35,22);if(u==null||!X)return;const g=suolo(u,.3),G=sty(C.TRIM,[.44,.45,.43]),y=Math.max(g+.35,floor-.3);K.box(X,F,u-.17,u+.17,.1,.32,y,y+.3,G,'fblrtd');K.box(X,F,u-.12,u+.12,.32,.34,y+.14,y+.25,sty(C.TRIM,[.7,.7,.67]),'f');for(const e of [-.1,.1])K.box(X,F,u+e-.02,u+e+.02,.18,.22,e<0?g-.05:y+.3,e<0?y:y+.62,G,'fblr');cilindro(X,A(u-.3,.2,0)[0],A(u-.3,.2,0)[2],y+.32,y+.44,.09,.09,G,8);K.box(X,F,u-.32,u+.12,.18,.22,y+.36,y+.4,G,'ftbd');K.beam(X,A(u+.1,.2,y+.62),A(u+.1,0,y+.62),.04,G)
+  const gas=()=>{const u=posto(.8,1.1,floor-.6,floor+1.35,22);if(u==null||!X)return;const g=suolo(u+.27,.21),y=Math.max(g+.62,Math.min(floor+.5,g+.95));gascontatore(K.strati(M,X,F,u,.2),K,F,u,0,y,{g,alto:Math.max(y+.42,Math.min(y+.62,floor+1.3)),seed:Math.floor(H(171)*229)})
     if(K.paved(...(p=>[p[0],p[2]])(A(u,1,0)),0))for(const e of [-.55,.55])cilindro(X,A(u+e,.7,0)[0],A(u+e,.7,0)[2],g-.1,g+1,.07,.07,sty(C.TRIM,[.62,.45,.04]),8)}
   // the duct of a kitchen hood: out of the wall over the range, straight up the bare wall and well over the eave.
   // Not on a gable end (it would have to pierce the rake), and only where a kitchen is.
@@ -322,7 +323,7 @@ export function fianco(K,o){
   const botola=()=>{const y0=suolo(P(.3),1.5),yt=Math.min(floor-.04,y0+.85);if(yt-y0<.3||floor-y0>1.35||!aperto(P(.3)-1,P(.3)+1,1.8))return;const u=posto(.3,1.8,floor-1,floor+.35);if(u==null)return;{const p=A(u,.8,0);ingombra(p[0],p[2],.9)}const D=sty(C.DOOR,[[.2,.26,.19],[.28,.06,.045],[.24,.24,.24]][Math.floor(H(67)*3)],{seed:3}),N=[F.nx,1.2,F.nz],g=Math.min(suolo(u-.8,1.5),suolo(u,1.5),suolo(u+.8,1.5))
     for(const [a,b] of [[u-.72,u-.01],[u+.01,u+.72]])M.face([A(a,0,yt),A(b,0,yt),A(b,1.45,g+.2),A(a,1.45,g+.2)],[0,0,.71,0,.71,1.6,0,1.6],D,N,7,16)
     for(const e of [-1,1])M.face([A(u+e*.78,0,yt+.03),A(u+e*.78,1.5,g+.22),A(u+e*.78,1.5,g-.2),A(u+e*.78,0,g-.2)],[0,0,1.5,0,1.5,.4,0,.4],cemento,[F.tx*e,0,F.tz*e]);M.face([A(u-.78,1.5,g+.22),A(u+.78,1.5,g+.22),A(u+.78,1.5,g-.2),A(u-.78,1.5,g-.2)],[0,0,1.5,0,1.5,.3,0,.3],cemento,[F.nx,0,F.nz])}
-  const bombole=()=>{const u=posto(.88,1.4,floor-.4,floor+1.5,22);if(u==null||!X||!aperto(u-.5,u+.5,.8))return;const W=sty(C.TRIM,[.6,.6,.57]);for(const e of [-.27,.27]){const p=A(u+e,.34,0),y=suolo(u+e,.34);K.box(X,F,u+e-.24,u+e+.24,.1,.58,y-.1,y+.05,cemento,'flrt');cilindro(X,p[0],p[2],y+.05,y+1.05,.185,.185,W,10,false);cilindro(X,p[0],p[2],y+1.05,y+1.2,.185,.08,W,10);cilindro(X,p[0],p[2],y+1.2,y+1.34,.075,.075,grigio,8)}const y=suolo(u,.3)+1.36;K.beam(X,A(u-.27,.34,y),A(u+.27,.34,y),.03,sty(C.DARK,[.3,.16,.08]));K.beam(X,A(u,.34,y),A(u,0,y+.1),.03,sty(C.DARK,[.3,.16,.08]))}
+  const bombole=()=>{const u=posto(.88,1.4,floor-.4,floor+1.5,22);if(u==null||!X||!aperto(u-.5,u+.5,.8))return;const ys=[-.275,.275].map(e=>suolo(u+e,.34));gasliquido(K.strati(M,X,F,u,.34),K,F,u,0,Math.max(...ys),{ys,verso:q.via,seed:Math.floor(H(172)*229)})}
   // bushes against the foundation, not on paving
   const cespugli=()=>{const V=X?.siepi;let n=Math.round(len/2.6);for(let i=0;i<n;i++){if(H(80+i)<.3)continue;const u=P((i+.5+(H(90+i)-.5)*.5)/n),r=.34+.34*H(100+i),h=r*(1.2+.8*H(110+i));if(!verde(u,r+.75)||hs.some(g=>/door|garage|barn/.test(g.kind)&&g.v0<floor+.5&&u>g.u0-.9-r&&u<g.u1+.9+r)||occ.some(q=>q[2]<floor-.35&&u>q[0]-.2-r&&u<q[1]+.2+r))continue
       const p=A(u,r+.12,0),y=suolo(u,r+.12);ingombra(p[0],p[2],r);const col=cespi[Math.floor(H(120+(H(119)<.6?0:i))*5)],G=sty(C.CORE,col,{seed:H(130+i)*200|0});K.blob(M,p[0],y,p[2],r*.84,h*.84,G,seed+i,.14,3,7);V?.cespuglio(p[0],y,p[2],r,h,col,seed+i,H(140+i)<.3?{cells:BROAD}:{cells:FINE})}}

@@ -8,8 +8,11 @@
 // cells near the camera. One material, a handful of draws per frame.
 import * as T from 'three'
 import {real,realCover,roadPoint,heading,towns,ranges,apron,PAVE,clamp} from './route.js'
-import {Mesh,frame,box,beam,groundAt,nearestD,kit,cantiere} from './real-buildings.js'
+import {Mesh,frame,box,beam,groundAt,nearestD,kit,cantiere,minuta,minuzie} from './real-buildings.js'
 import {L,C} from './real-casa.js'
+import {aiuola as terriccio,bandiera as pennone_,tavolo as tavolaccio} from './cortile.js'
+import {ghiaccio as ghiacciaia,bombole,pompa,cassettaPosta,panchina,manifesto} from './suppellettili.js'
+import {apparecchia} from './soglia.js'
 import {luoghi,tinte,libero,pali,lampioni,varchi,accanto,davanti} from './luoghi-dati.js'
 import {avanti,limite,presso} from './real-viali.js'
 import {platzMaterial} from './platz.js'
@@ -21,15 +24,15 @@ import {muretti} from './muretti.js'
 import {addLamp} from './lumi.js'
 import {signAt,suVia} from './sign-sites.js'
 import {posa,posato,lastrico} from './lastrico.js'
-import {mum,accosto,chair,buche,bidoni,stecche} from './real-yard.js'
+import {mum,accosto,chair,buche,bidoni,stecche,bandiera as drappo} from './real-yard.js'
 import {zucca as zuccona,mais,balla,vaso} from './ottobre.js'
 import {fianco,cieco,scivolo,dentro as murato} from './real-fianchi.js'
 import {Siepi,siepeMesh} from './real-siepi.js'
 import {mostra} from './vetrina.js'
 import {css,riga,usura,tavola,spezza,SERIF,SANS,FAT,SLAB} from './sign-bottega.js'
 import {nascosto,oscura,recintato} from './cartelli-ny.js'
-import {lite} from './leggero.js'
-import {Passaggio} from './cambio.js'
+import {lite,rich} from './leggero.js'
+import {Passaggio,FASCE} from './cambio.js'
 import {Quartiere,intero} from './quartiere.js'
 import {pareggiando} from './calpesto.js'
 import {intera} from './primo.js'
@@ -92,10 +95,10 @@ export function tornio(M,x,z,prof,n,S){
 }
 
 // ---- sign faces: drawn once on one canvas, whatever their proportions
-const AW=2048,AH={ny23a:4608,ny9n:2816,ny86:2304,ny218:2048,whiteface:768,ny73:896}[real?.id]||2048 // the tests count boards that found no room
+const AW=2048,AH={ny23a:4864,ny9n:3456,ny86:2944,ny218:2688,whiteface:768,ny73:1280}[real?.id]||2048 // the tests count boards that found no room
 class Atlante{
   constructor(){this.y=0;this.shelves=[];this.map=new Map();this.full=0
-    if(typeof document!=='undefined'){const q=lite?.35:1;this.cv=document.createElement('canvas');this.cv.width=Math.round(AW*q);this.cv.height=Math.round(AH*q);this.g=this.cv.getContext('2d');if(q<1)this.g.scale(q,q)}}
+    if(typeof document!=='undefined'){const q=lite&&!rich?.35:1;this.cv=document.createElement('canvas');this.cv.width=Math.round(AW*q);this.cv.height=Math.round(AH*q);this.g=this.cv.getContext('2d');if(q<1)this.g.scale(q,q)}}
   put(key,w,h,draw,ppm=135){
     const hit=this.map.get(key);if(hit)return hit
     const k=Math.min(ppm,820/w,470/h),W=Math.max(8,Math.round(w*k)),H=Math.max(8,Math.round(h*k))
@@ -111,7 +114,7 @@ class Atlante{
   }
   texture(){
     if(!this.cv)return new T.DataTexture(new Uint8Array(4),1,1)
-    const t=new T.CanvasTexture(this.cv);t.colorSpace=T.SRGBColorSpace;t.anisotropy=lite?2:16;t.minFilter=T.LinearMipmapLinearFilter;return t
+    const t=new T.CanvasTexture(this.cv);t.colorSpace=T.SRGBColorSpace;t.anisotropy=lite?rich?8:2:16;t.minFilter=T.LinearMipmapLinearFilter;return t
   }
 }
 export const signS=sty(C.SIGN,[.5,.5,.5]),neonS=sty(C.NEON,[1,1,1]),cassaS=sty(C.NEON,[1,1,1],{seed:9})
@@ -140,8 +143,11 @@ export function fusto(X,x,y,z,col){tornio(X,x,z,[[.28,y],[.285,y+.01],[.285,y+.2
 // tells one from the next
 export const zucca=(X,x,y,z,r,h,o)=>zuccona(X,x,y,z,r,{seed:h*97+x*.31,...o})
 export const granturco=(X,x,y,z,h,o)=>mais(X,x,y,z,{seed:h*53+x*.17,...o})
-export function panca(X,F,u,o,y,S=sty(L.LUMBER,[.5,.38,.27])){for(const e of [-.65,.65])for(const [a,b,c,d] of [[.15,.19,-.1,.64],[-.22,-.18,-.1,.86],[-.22,.21,.64,.67],[-.18,.15,.37,.42]])box(X,F,u+e-.022,u+e+.022,o+a,o+b,y+c,y+d,iron,'fblrt');for(let i=0;i<3;i++)box(X,F,u-.8,u+.8,o-.19+i*.13,o-.08+i*.13,y+.43,y+.46,S,'fbtlrd');for(let i=0;i<2;i++)box(X,F,u-.8,u+.8,o-.24,o-.21,y+.56+i*.15,y+.68+i*.15,S,'fbtlrd')}
+const seme=(F,u)=>Math.floor(Math.abs(F.ox*1.7+F.oz+u*5.3))%229
+export function panca(X,F,u,o,y,S=sty(L.LUMBER,[.5,.38,.27])){if(X.Y){panchina({M:null,X,Y:X.Y},kit(),F,u,o,y,{seed:seme(F,u)});return}
+  for(const e of [-.65,.65])for(const [a,b,c,d] of [[.15,.19,-.1,.64],[-.22,-.18,-.1,.86],[-.22,.21,.64,.67],[-.18,.15,.37,.42]])box(X,F,u+e-.022,u+e+.022,o+a,o+b,y+c,y+d,iron,'fblrt');for(let i=0;i<3;i++)box(X,F,u-.8,u+.8,o-.19+i*.13,o-.08+i*.13,y+.43,y+.46,S,'fbtlrd');for(let i=0;i<2;i++)box(X,F,u-.8,u+.8,o-.24,o-.21,y+.56+i*.15,y+.68+i*.15,S,'fbtlrd')}
 export function tavolo(X,F,u,o,y,S=sty(L.LUMBER,[.62,.52,.4])){ // a picnic table
+  if(X.Y){tavolaccio({M:null,X,Y:X.Y},kit(),F,u,o,y,{seed:seme(F,u),col:S.code===C.TRIM?S.col:undefined});return}
   for(let i=0;i<5;i++)box(X,F,u-.9,u+.9,o-.36+i*.145,o-.23+i*.145,y+.72,y+.76,S,'fbtlrd')
   for(const s of [-1,1]){box(X,F,u-.9,u+.9,o+s*.66-.13,o+s*.66+.13,y+.42,y+.46,S,'fbtlrd')
     for(const e of [-.62,.62])beam(X,at(F,u+e,o+s*.62,y),at(F,u+e,o+s*.2,y+.72),.07,S,.04)}
@@ -166,15 +172,15 @@ export function bandiera(P,x,z,h){poi(P,()=>{
   pennone(P,p[0],p[1],h)})}
 function pennone(P,x,z,h=7.2){
   const y=groundAt(x,z);if(y==null)return
-  const {M,X}=P;tube(M,[x,y-.3,z],[x,y+h,z],.055,.032,8,chrome)
+  const {M,X}=P;if(P.k){pennone_({M,X,Y:X?.Y},P.k,frame(x,z,1,0),0,0,y,{seed:Math.floor(Math.abs(x*3+z))%90,tipo:0,alto:h,atl:P.atl});return}
+  tube(M,[x,y-.3,z],[x,y+h,z],.055,.032,8,chrome)
   if(!X)return
   tornio(X,x,z,[[0,y+h-.02],[.07,y+h+.05],[0,y+h+.13]],8,tr([.55,.4,.12]));tornio(X,x,z,[[.2,y-.1],[.2,y+.1],[.06,y+.14]],10,conc)
-  const S=sty(C.FLAG,[1,1,1],{seed:x%7}),n=6,w=1.9,hh=1,a=.6,tx=Math.cos(a),tz=Math.sin(a),q=i=>{const u=w*i/n,o=.13*Math.sin(i*1.35)*i/n;return [x+tx*u-tz*o,z+tz*u+tx*o]}
-  for(let i=0;i<n;i++)for(const s of [-1,1]){const c=q(i),d=q(i+1),u0=1.52*i/n,u1=1.52*(i+1)/n,y0=y+h-.15-hh-.05*i/n,y1=y0+hh
-    X.face([[c[0],y0,c[1]],[d[0],y0,d[1]],[d[0],y1,d[1]],[c[0],y1,c[1]]],[u0,0,u1,0,u1,.8,u0,.8],S,[-(d[1]-c[1])*s,0,(d[0]-c[0])*s])}
+  drappo(X,[x+.04,y+h-1.17,z],[x+.04,y+h-.15,z],[.825,-.05,.565],1.9,sty(C.FLAG,[1,1,1],{seed:Math.abs(x|0)%7}),Math.abs(Math.sin(x*12.9898+z*78.233))) // (cloth that swings in the wind, as on the porches)
 }
 // round columns with base and capital, for porticoes
-const colonna=(M,X,x,z,y0,y1,r,S)=>{tube(M,[x,y0,z],[x,y1,z],r,r*.84,12,S);if(X){tornio(X,x,z,[[r*1.5,y0],[r*1.5,y0+.08],[r*1.2,y0+.16],[r,y0+.2]],12,S);tornio(X,x,z,[[r*.86,y1-.2],[r*1.05,y1-.12],[r*1.35,y1-.08],[r*1.35,y1]],12,S)}}
+const colonna=(M,X,x,z,y0,y1,r,Z)=>{const S={...Z,g:y0,e:y1,seed:248};tube( // (248: round, its light falls off toward the sides in the shade too)
+  M,[x,y0,z],[x,y1,z],r,r*.84,12,S);if(X){tornio(X,x,z,[[r*1.5,y0],[r*1.5,y0+.08],[r*1.2,y0+.16],[r,y0+.2]],12,S);tornio(X,x,z,[[r*.86,y1-.2],[r*1.05,y1-.12],[r*1.35,y1-.08],[r*1.35,y1]],12,S)}}
 
 // ---- a place: its parts, its front, its floor
 // A bent plan (a motel in two arms) fills hardly half of its box: cut it where
@@ -314,8 +320,8 @@ const finestre=(u0,u1,y,o)=>fila(u0,u1,o.pitch??2.7,o.w??.95).map(c=>({u0:c-(o.w
 const sotto=(F,u0,u1,dep,gy)=>{for(let i=0;i<=6;i++)for(const o of [0,dep]){const q=at(F,u0+(u1-u0)*i/6,o,0);gy=Math.min(gy,groundAt(q[0],q[2])??gy)}return gy}
 function portico(P,F,u0,u1,dep,o={}){
   const {M,X,far,floor,C:K}=P,y=floor,h=o.h??2.75,T_=tr(o.col??K.trim),n=Math.max(2,Math.round((u1-u0)/(o.pitch??2.6))+1),roof={...(o.roof??K.roof),g:-1e4,e:1e4}
-  const g=at(F,o.gap?(o.gap[0]+o.gap[1])/2:(u0+u1)/2,dep+.4,0),gy=Math.min(groundAt(g[0],g[2])??P.gf,y),fondo=sotto(F,u0,u1,dep,gy)
-  box(M,F,u0,u1,0,dep,fondo-.3,y,o.deck??sty(L.LUMBER,[.6,.55,.48],{seed:2}),'flrt')
+  const g=at(F,o.gap?(o.gap[0]+o.gap[1])/2:(u0+u1)/2,dep+.4,0),gy=Math.min(groundAt(g[0],g[2])??P.gf,y),fondo=sotto(F,u0,u1,dep,gy);for(const W of [M,X])W?.tetto(F,u0,u1,dep,y,y+h+.1)
+  box(M,F,u0,u1,0,dep,fondo-.3,y,o.deck??sty(L.LUMBER,[.205,.19,.16],{paint:1,seed:2}),'flrt')
   if(!far&&y-fondo>.35)box(M,F,u0-.01,u1+.01,0,dep+.01,fondo-.2,y-.22,sty(C.LATTICE,K.trim),'flr')
   M.face([at(F,u0-.25,0,y+h+(o.rise??.65)),at(F,u1+.25,0,y+h+(o.rise??.65)),at(F,u1+.25,dep+.4,y+h+.12),at(F,u0-.25,dep+.4,y+h+.12)],[0,dep,u1-u0,dep,u1-u0,0,0,0],roof,[F.nx*.3,1,F.nz*.3])
   M.face([at(F,u0-.25,0,y+h+.1),at(F,u1+.25,0,y+h+.1),at(F,u1+.25,dep+.4,y+h+.02),at(F,u0-.25,dep+.4,y+h+.02)],[0,0,u1-u0,0,u1-u0,dep,0,dep],T_,[0,-1,0])
@@ -328,29 +334,33 @@ function portico(P,F,u0,u1,dep,o={}){
   if(o.rail&&!far){const g0=o.gap?o.gap[0]:1e9,g1=o.gap?o.gap[1]:1e9
     for(const [a,b] of [[u0+.1,Math.min(g0,u1)],[Math.min(g1,u1),u1-.1]]){if(b-a<.4)continue
       box(M,F,a,b,dep-.16,dep-.09,y+.84,y+.91,T_,'fbtd');box(M,F,a,b,dep-.15,dep-.1,y+.1,y+.15,T_,'fbt')
-      for(let u=a+.14;u<b;u+=.15)box(M,F,u-.018,u+.018,dep-.145,dep-.107,y+.14,y+.85,T_,'fblr')}}
+      for(let u=a+.14;u<b;u+=.15)box(M,F,u-.018,u+.018,dep-.145,dep-.107,y+.14,y+.85,{...T_,fine:1},'fblr')}}
   if(X){for(const u of fila(u0,u1,4.5,.2)){const c=at(F,u,dep*.5,0);box(X,F,u-.1,u+.1,dep*.5-.1,dep*.5+.1,y+h-.2,y+h-.02,glow,'fblrd');P.luci.push({x:c[0],y:y+h-.2,z:c[2],k:'portico'})}}
   // steps down where the deck stands above the ground
   const rise=y-gy;if(rise>.2){const c=o.gap?(o.gap[0]+o.gap[1])/2:(u0+u1)/2,m=Math.max(1,Math.round(rise/.18));for(let i=0;i<m;i++)box(M,F,c-.9,c+.9,dep+.28*i,dep+.28*(i+1),gy-.3,y-rise*(i+1)/(m+1)+.0,conc,'flrt')}
 }
 // a pediment gable over an entrance on columns
 function frontone(P,F,c,w,dep,h,n,o={}){
-  const {M,X,far,floor:y,C:K}=P,T_=tr(o.col??WHITE),rise=w*.24,roof={...K.roof,g:-1e4,e:1e4},g=at(F,c,dep+.3,0),gy=Math.min(groundAt(g[0],g[2])??P.gf,y)
+  const {M,X,far,floor:y,C:K}=P,T_=tr(o.col??WHITE),rise=w*.24,roof={...K.roof,g:-1e4,e:1e4},g=at(F,c,dep+.3,0),gy=Math.min(groundAt(g[0],g[2])??P.gf,y);for(const W of [M,X])W?.tetto(F,c-w/2,c+w/2,dep,y,y+h)
   box(M,F,c-w/2-.15,c+w/2+.15,0,dep+.15,sotto(F,c-w/2-.15,c+w/2+.15,dep+.15,gy)-.3,y,conc,'flrt')
   for(let i=0;i<n;i++){const u=c-w/2+.2+(w-.4)*i/(n-1),q=at(F,u,dep-.22,0);far?box(M,F,u-.14,u+.14,dep-.36,dep-.08,y,y+h,T_,'flr'):colonna(M,X,q[0],q[2],y,y+h,.17,T_)}
   box(M,F,c-w/2-.1,c+w/2+.1,0,dep,y+h,y+h+.5,T_,'flrd')
   box(M,F,c-w/2-.25,c+w/2+.25,0,dep+.15,y+h+.5,y+h+.6,T_,'flrd')
+  // the beam is three boards, each a finger further out, with a moulding under the cornice
+  if(X){const a=c-w/2-.1,b=c+w/2+.1;for(const [d,p,q] of [[.018,.17,.5],[.036,.34,.5],[.085,.43,.5]])box(X,F,a-d,b+d,.02,dep+d,y+h+p,y+h+q,T_,'flrd')}
   // the field fills the gable up to the roof boards; the ridge runs back into
   // the slope behind, which starts at the eave of the wall
   const y0=y+h+.6,yr=y0+rise+.12,back=P.front%2?0:-Math.max(0,yr-P.R.top)/(o.pend??.62)
+  // the field is boarded: as the wall behind it where that is of wood, else in the colour of the columns; dark up under the point
+  const Z=o.tymp??K.wall,campo=[L.CLAP,L.BOARD,L.SHIP,L.SHAKE,C.FISH].includes(Z.code)?{...Z,g:-1e4,e:yr}:sty(L.CLAP,o.col??WHITE,{paint:1,e:yr})
   if(o.piatto){ // before a second storey: a flat roof with a balustrade, its windows stay whole
     const a=c-w/2-.2,b=c+w/2+.2,d=dep+.1;box(M,F,a,b,0,d,y0,y0+.05,sty(C.ROOFING,[.2,.2,.2]),'flrt')
     for(const [u,v] of [[a+.12,d-.12],[b-.12,d-.12],[a+.12,.1],[b-.12,.1]]){box(M,F,u-.09,u+.09,v-.09,v+.09,y0+.05,y0+.7,T_,'fblr');if(!far)box(M,F,u-.12,u+.12,v-.12,v+.12,y0+.7,y0+.76,T_,'fblrtd')}
     for(const [p,q] of [[.55,.62],[.12,.17]]){box(M,F,a+.2,b-.2,d-.16,d-.08,y0+p,y0+q,T_,'fbtd');for(const u of [a+.08,b-.16])box(M,F,u,u+.08,.18,d-.2,y0+p,y0+q,T_,'lrtd')}
-    if(X){const m=Math.round((b-a-.4)/.17);for(let i=1;i<m;i++){const u=a+.2+(b-a-.4)*i/m;box(X,F,u-.028,u+.028,d-.148,d-.092,y0+.17,y0+.55,T_,'fblr')}
-      const k=Math.round((d-.4)/.17);for(const u of [a+.12,b-.12])for(let i=1;i<k;i++){const v=.2+(d-.4)*i/k;box(X,F,u-.028,u+.028,v-.028,v+.028,y0+.17,y0+.55,T_,'fblr')}}
+    if(X){const m=Math.round((b-a-.4)/.17);for(let i=1;i<m;i++){const u=a+.2+(b-a-.4)*i/m;box(X,F,u-.028,u+.028,d-.148,d-.092,y0+.17,y0+.55,{...T_,fine:1},'fblr')}
+      const k=Math.round((d-.4)/.17);for(const u of [a+.12,b-.12])for(let i=1;i<k;i++){const v=.2+(d-.4)*i/k;box(X,F,u-.028,u+.028,v-.028,v+.028,y0+.17,y0+.55,{...T_,fine:1},'fblr')}}
   }else{
-  M.face([at(F,c-w/2-.27,dep-.02,y0),at(F,c+w/2+.27,dep-.02,y0),at(F,c,dep-.02,yr-.01)],[0,0,w,0,w/2,rise],tr((o.tymp??K.wall).col),[F.nx,0,F.nz])
+  M.face([at(F,c-w/2-.27,dep-.02,y0),at(F,c+w/2+.27,dep-.02,y0),at(F,c,dep-.02,yr-.01)],[0,0,w,0,w/2,rise],campo,[F.nx,0,F.nz])
   for(const s of [-1,1]){
     M.face([at(F,c+s*(w/2+.3),0,y0-.02),at(F,c+s*(w/2+.3),dep+.2,y0-.02),at(F,c,dep+.2,yr),at(F,c,back,yr)],[0,0,dep,0,dep,w/2,back,w/2],roof,[F.tx*s*.4,1,F.tz*s*.4])
     if(!far)M.face([at(F,c+s*(w/2+.3),dep-.02,y0-.2),at(F,c+s*(w/2+.3),dep+.2,y0-.2),at(F,c,dep+.2,yr-.18),at(F,c,dep-.02,yr-.18)],[0,0,.2,0,.2,w/2,0,w/2],T_,[-F.tx*s*.4,-1,-F.tz*s*.4])
@@ -376,11 +386,14 @@ function cupola(P,x,z,tx,tz,y,s,o={}){
 function letto(M,X,F,w,s){
   const a=w/2+.45,b=.66,n=18,R=i=>1+.1*Math.sin(2*TAU*i/n+s)+.06*Math.sin(3*TAU*i/n+s*2.3)
   let vuoto=false;const q=(u,o,h)=>{const p=at(F,u,o,0),g=groundAt(p[0],p[2]);if(g==null)vuoto=true;return [p[0],g+h,p[2]]},P=(i,f,h)=>q(Math.cos(TAU*i/n)*a*R(i)*f,Math.sin(TAU*i/n)*b*R(i)*f,h)
-  const T=sty(C.CORE,[.1,.062,.038],{seed:240}),c=q(0,0,.13),B=[];for(let i=0;i<n;i++)B.push([P(i,1.06,-.08),P(i+1,1.06,-.08),P(i+1,1,.03),P(i,1,.03)],[P(i,1,.03),P(i+1,1,.03),P(i+1,.7,.1),P(i,.7,.1)],[P(i,.7,.1),P(i+1,.7,.1),c])
+  // (what is seen from afar; near by the bark of cortile.js covers it, laid on the slope as it is there)
+  const T=sty(C.CORE,[.05,.031,.019],{seed:240}),c=q(0,0,.035),B=[];for(let i=0;i<n;i++)B.push([P(i,1,-.08),P(i+1,1,-.08),P(i+1,.93,0),P(i,.93,0)],[P(i,.93,0),P(i+1,.93,0),P(i+1,.6,.03),P(i,.6,.03)],[P(i,.6,.03),P(i+1,.6,.03),c])
+  const gu=(q(1.2,0,0)[1]-q(-1.2,0,0)[1])/2.4,go=q(0,.5,0)[1]-q(0,-.5,0)[1],gx=gu*F.tx+go*F.nx,gz=gu*F.tz+go*F.nz,su=W=>{if(!W)return W;const I=Object.create(W);I.vtx=(p,...r)=>W.vtx([p[0],p[1]+(p[0]-F.ox)*gx+(p[2]-F.oz)*gz,p[2]],...r);return I}
   if(vuoto)return
+  terriccio({X:su(X),Y:su(X.Y)},{hash,sty},F,0,0,c[1]-.035,{seed:s,w:2*a,d:2*b})
   for(const v of B)M.face(v,v.flatMap(p=>[p[0],p[2]]),T,[0,1,0])
   const c1=Math.floor(hash(s,3)*5),c2=c1+1+Math.floor(hash(s,8)*3),m=Math.round(3+1.7*w)
-  for(let i=0;i<m;i++){const u=-w/2+w*(i+.5)/m+.14*(hash(s+i,4)-.5),p=q(u,(i%2?1:-1)*(.22+.16*hash(s+i,5)),.07);crisantemo(X,p[0],p[1],p[2],.16+.08*hash(s+i,6),.32,hash(s+i,7)<.62?c1:c2,54)}
+  for(let i=0;i<m;i++){const u=-w/2+w*(i+.5)/m+.14*(hash(s+i,4)-.5),p=q(u,(i%2?1:-1)*(.22+.16*hash(s+i,5)),.045);crisantemo(X,p[0],p[1],p[2],.16+.08*hash(s+i,6),.32,hash(s+i,7)<.62?c1:c2,54)}
   for(const e of [-1,1]){const p=q(e*(w/2+.12),.04,.05),r=.2+.05*hash(s+e,9);mum(X,p[0],p[1],p[2],r,.36,sty(C.LEAF,[.05,.095,.045],{seed:40+e}),s+e,90)}
 }
 // a sign by the road: 'prato' two posts on the grass, 'palo' a lit box on a pole, 'braccio' a board hung from an arm
@@ -461,7 +474,7 @@ function negozio(P,F,len,o={}){ // the woodwork and fittings on that front
   box(M,F,.05,len-.05,0,.13,yb,yb+hb,A_,'flrd');box(M,F,-.06,len+.06,0,.36,yb+hb,yb+hb+.12,T_,'flrtd')
   // a row of shops under one roof: a board for each, in the order they stand along the road
   if(s.fila){const v=perVia(P,F),n=v.length
-    v.forEach(([t,sub],i)=>{const c=len*(i+.5)/n,w=Math.min(len/n-.5,Math.max(2.6,t.length*.3+.5)),po=/post office/i.test(t),bg=po?[.02,.05,.2]:i%2?trim:acc,ink=po?WHITE:leggibile(i%2?acc:trim,bg);foglio(M,F,c-w/2,c+w/2,.15,yb+.04,yb+hb-.13,P.atl.put('fila'+t,w,hb-.17,tavola(t,sub,{bg,ink,bord:ink,piano:po,font:po?SANS:[SERIF,SLAB,SANS][i%3]})))})}
+    v.forEach(([t,sub],i)=>{const c=len*(i+.5)/n,w=Math.min(len/n-.5,Math.max(2.6,t.length*.3+.5)),po=/post office/i.test(t),bg=po?[.74,.73,.69]:i%2?trim:acc,ink=po?[.022,.024,.022]:leggibile(i%2?acc:trim,bg);foglio(M,F,c-w/2,c+w/2,.15,yb+.04,yb+hb-.13,P.atl.put('fila'+t,w,hb-.17,tavola(t,sub,{bg,ink,bord:po?[.045,.13,.08]:ink,font:po?SERIF:[SERIF,SLAB,SANS][i%3]})))})}
   // (a shop with a porch has its name on the porch, once)
   else if(s.t&&!s.porch){const w=Math.min(len-.7,Math.max(2.4,(s.t.length*.36+(s.s?0:.4)))),c=len/2;foglio(M,F,c-w/2,c+w/2,.15,yb+.04,yb+hb-.13,firma(P,w,hb-.17,{bg:acc,ink:trim,bord:trim,font:[SERIF,SLAB,SANS][Math.floor(H(41)*3)]}))}
   if(far)return
@@ -471,11 +484,12 @@ function negozio(P,F,len,o={}){ // the woodwork and fittings on that front
     const g=Math.min(...[-.5,0,.5].map(e=>{const q=at(F,c+e,.4,0);return (groundAt(q[0],q[2])??y)+(posato(q[0],q[2])?.09:.02)})),h=y-g;if(h<.24||h>1.6)continue
     P.k.scalini(M,X,F,c,y,g,P.seed)}
   const n=Math.max(1,Math.round(len/7.2)),U=len/n
-  for(let i=0;i<=n;i++){const u=i===0?.17:i===n?len-.17:U*i;box(M,F,u-.17,u+.17,0,.1,y-.02,yb,T_,'flr');box(M,F,u-.2,u+.2,0,.14,y-.02,y+.32,A_,'flrt');box(M,F,u-.2,u+.2,0,.15,yb-.2,yb,T_,'flrd')}
+  for(let i=0;i<=n;i++){const u=i===0?.17:i===n?len-.17:U*i;box(M,F,u-.17,u+.17,0,.1,y-.02,yb,T_,'flr');box(M,F,u-.2,u+.2,0,.14,y-.02,y+.32,A_,'flrt');box(M,F,u-.2,u+.2,0,.15,yb-.2,yb,T_,'flrd');if(X&&P.k.fa)P.k.fa.lesena(P.k.strati(null,X,F,u,0),P.k,F,u,0,y,{h:yb-y,w:.34,dep:.1,piede:.32,testa:.2,col:trim,tipo:H(43)<.5?0:1,seed:Math.floor(H(44)*200)+i,g:P.gf})}
   for(const [a,b] of P.vetri){
     // bulkhead panels, stall sill, mullions
     box(M,F,a,b,0,.05,y+.03,y+.56,tr(acc),'ft');box(M,F,a-.03,b+.03,-.02,.1,y+.56,y+.62,T_,'flrtd')
-    const m=Math.max(1,Math.round((b-a)/1.7));for(let i=0;i<m;i++){const u0=a+(b-a)*i/m+.1,u1=a+(b-a)*(i+1)/m-.1;box(M,F,u0,u1,.05,.065,y+.12,y+.48,T_,'flrtd');box(M,F,u0+.07,u1-.07,.064,.067,y+.18,y+.42,A_,'f');if(i)box(M,F,a+(b-a)*i/m-.03,a+(b-a)*i/m+.03,-.13,-.02,y+.62,y+2.42,T_,'flr')}
+    const m=Math.max(1,Math.round((b-a)/1.7)),V=X&&P.k.fa;if(V)V.vetrina(P.k.strati(null,X,F,(a+b)/2,0),P.k,F,(a+b)/2,0,y,{w:b-a,n:m,m:.06,y0:.62,h:1.8,sopra:2.56,hs:.4,dep:.14,zb:.56,zs:.62,db:.05,ps:.1,eb:0,es:.03,oc:-.02,col:acc,trim,sash:o.sash??[.05,.05,.05],seed:Math.floor(H(45)*200),g:P.gf})
+    for(let i=0;i<m;i++){const u0=a+(b-a)*i/m+.1,u1=a+(b-a)*(i+1)/m-.1;if(!V){box(M,F,u0,u1,.05,.065,y+.12,y+.48,T_,'flrtd');box(M,F,u0+.07,u1-.07,.064,.067,y+.18,y+.42,A_,'f')}if(i)box(M,F,a+(b-a)*i/m-.03,a+(b-a)*i/m+.03,-.13,-.02,y+.62,y+2.42,T_,'flr')}
     box(M,F,a,b,-.1,.03,y+2.42,y+2.56,T_,'ftd');box(M,F,a,b,-.02,.05,y+2.96,yb,T_,'fd')
   }
   if(!X)return
@@ -485,7 +499,9 @@ function negozio(P,F,len,o={}){ // the woodwork and fittings on that front
     if(i===0){const r=P.atl.put('open'+(H(8)<.6),.62,.26,(g,W,h)=>{riga(g,'OPEN','700 %px "Arial Rounded MT Bold", Arial, sans-serif',W/2,h/2,W*.9,h*.8,H(8)<.6?'#ff4128':'#3fd0ff')},220),m=Math.max(1,Math.round((b-a)/1.7)),c=a+(b-a)*((m>>1)+.5)/m;foglio(X,F,c-.31,c+.31,-.1,y+1.75,y+2.01,r,neonS)}
     else if(b-a>1.3){const r=P.atl.put('foglio'+(i%4),.42,.56,(g,W,h)=>{g.fillStyle=['#e9e2cc','#f3f0e6','#d9b64a','#b9cfd6'][i%4];g.fillRect(0,0,W,h);g.fillStyle=['#7b1f18','#24415e','#3a2a12','#1d3b2a'][i%4];g.fillRect(W*.1,h*.08,W*.8,h*.16);for(let q=0;q<6;q++)g.fillRect(W*.14,h*(.34+.09*q),W*(.4+.3*hash(q,i)),h*.025);usura(g,W,h,.6,i)},190);foglio(X,F,a+.16,a+.5,-.105,y+1.2,y+1.66,r)}
   })
-  if(o.awning){const aw=sty(C.AWNING,acc,{seed:H(9)<.6?255:0});for(const [a,b] of P.vetri){const y1=y+2.98
+  // (the canvas stands in the M level: in the near one alone half of it was a grid from 62 m on)
+  if(o.awning){const aw=sty(C.AWNING,acc,{seed:H(9)<.6?255:0}),K=P.k;for(const [a,b] of P.vetri){const y1=y+2.98
+    if(K.fa){K.fa.tenda(K.strati(M,X,F,(a+b)/2,.6),K,F,(a+b)/2,0,y1,{w:Math.round((b-a+.2)*4)/4,alt:.62,sporto:1.12,vol:.24,col:acc,righe:aw.seed>.5,seed:Math.floor(H(9)*200)});continue}
     X.face([at(F,a-.1,.03,y1),at(F,b+.1,.03,y1),at(F,b+.1,1.15,y1-.62),at(F,a-.1,1.15,y1-.62)],[a,0,b,0,b,1.3,a,1.3],aw,[F.nx,1,F.nz]);X.face([at(F,a-.1,.03,y1-.02),at(F,b+.1,.03,y1-.02),at(F,b+.1,1.15,y1-.64),at(F,a-.1,1.15,y1-.64)],[a,0,b,0,b,1.3,a,1.3],aw,[-F.nx,-1,-F.nz])
     box(X,F,a-.1,b+.1,1.14,1.16,y1-.84,y1-.62,aw,'fb')}}
   // a blade sign on a bracket, October at the door
@@ -493,13 +509,16 @@ function negozio(P,F,len,o={}){ // the woodwork and fittings on that front
   const chiuso=u=>[.5,1.2].some(o=>[-1.4,-.7,.7,1.4].some(k=>{const q=at(F,u+k,o,0);return murato(q[0],q[2])})),lato=[.35,len-.35].find(u=>!chiuso(u))
   // (a marina has its name on two posts by the road and over the door: no third time)
   if(s.t&&!s.fila&&!s.porch&&s.k!=='marina'&&lato&&H(10)<.75){const u=lato,w=.95,h=.62,by=y+(o.awning?3.04:2.55),G=frame(...at(F,u,.2+w/2,0).filter((_,i)=>i!==1),F.nx,F.nz,F.tx,F.tz),G2=frame(G.ox,G.oz,F.nx,F.nz,-F.tx,-F.tz),r=P.atl.put('lama'+s.t,w,h,tavola(corto(s.t),null,{bg:trim,ink:leggibile(acc,trim),bord:acc}))
-    box(X,F,u-.02,u+.02,0,w+.35,by+h+.1,by+h+.14,iron,'fblrtd');beam(X,at(F,u,.02,by+h-.2),at(F,u,w*.55,by+h+.1),.022,iron);box(X,G,-w/2-.02,w/2+.02,-.025,.025,by-.02,by+h+.02,T_,'lrtd');foglio(X,G,-w/2,w/2,.027,by,by+h,r);foglio(X,G2,-w/2,w/2,.027,by,by+h,r)}
+    const K=P.k,o_={w:w+.08,h:h+.08,sporto:w+.33,col:trim,seed:P.seed%200},q=K.fa.insegna.faccia(o_),yb_=by+h+.12,cu=(q.o0+q.o1)/2-.2-w/2;K.fa.insegna(K.strati(X,X,F,u,.5,1),K,F,u,0,yb_,o_);foglio(X,G,cu-w/2,cu+w/2,q.s+.011,yb_+q.y0+.04,yb_+q.y1-.04,r);foglio(X,G2,-cu-w/2,-cu+w/2,q.s+.011,yb_+q.y0+.04,yb_+q.y1-.04,r)}
   // (what stands before the front stands on the paving, which has the fall of the street: real-yard.js)
   const giu=q=>s.porch?y:(groundAt(q[0],q[2])??y-.1)+(posato(q[0],q[2])?.09:.02)
   const door=P.porte[0],q=at(F,door+1.05,.55,0),q2=at(F,door-1.05,.55,0),b2=giu(q2)
   if(H(11)<.7){granturco(X,q[0],giu(q),q[2],H(12));for(let i=0;i<3;i++){const z=at(F,door+1.4+.36*i,.6+.18*(i%2),0);zucca(X,z[0],giu(z),z[2],.13+.07*H(13+i),H(16+i))}}
   if(H(17)<.6)tornio(X,q2[0],q2[2],[[.16,b2],[.24,b2+.42],[.26,b2+.46],[.2,b2+.46]],10,tr([.32,.13,.07])),crisantemo(X,q2[0],b2+.4,q2[2],.32,.42,H(18)*5,56)
   if(len>8&&H(19)<.6)panca(X,F,len*.78,.45,giu(at(F,len*.78,.45,0)))
+  // and what the trade carries out in the morning: apples, tables, a rail of shirts, rakes and snow shovels (soglia.js), clear of all that
+  if(X&&P.k.strati){const v=s.fila&&perVia(P,F),pieno=[];if(H(11)<.7)pieno.push([door+.6,door+2.5]);if(H(17)<.6)pieno.push([door-1.4,door-.7]);if(len>8&&H(19)<.6)pieno.push([len*.78-1,len*.78+1])
+    apparecchia(P.k.strati(M,X,F,len/2,.6),P.k,F,v?v.map((q,i)=>[len*i/v.length,len*(i+1)/v.length,(q[0]||'')+' '+(q[1]||'')]):[[0,len,(s.t||'')+' '+(s.s||'')]],(u,o)=>giu(at(F,u,o,0)),{seed:P.seed%200,atl:P.atl,porte:P.porte,occupato:pieno,fondo:s.porch?2:9})}
 }
 function bottega(P){
   const {s,H,far,M,X,k}=P,[cw,ct,ca]=P.col=s.c||[tinte.bianco,tinte.bianco,tinte.bosco],brick=s.mat==='brick',gable=s.roof==='gable'
@@ -522,19 +541,23 @@ function bottega(P){
     if(!far){box(M,F,-.05,len+.05,0,.24,top+.58,top+.72,tr(ct),'fd');const n=Math.max(3,Math.round(len/.95));for(let i=0;i<=n;i++){const u=.1+(len-.2)*i/n;box(M,F,u-.06,u+.06,.12,.42,top+.4,top+.72,tr(ct),'flrd');box(M,F,u-.05,u+.05,.12,.22,top+.12,top+.4,tr(ct),'flrd')}
       if(two)for(const c of fila(.5,len-.5,2.45,.98)){box(M,F,c-.68,c+.68,.02,.18,y+6.5,y+6.62,tr(ca),'flrtd');box(M,F,c-.62,c+.62,.02,.07,y+6.46,y+6.78,tr(ca),'f')}}
   }
-  if(s.porch){portico(P,F,.1,len-.1,2.3,{roof:gable?P.C.roof:sty(L.METAL,[.2,.06,.045],{paint:1}),deck:sty(L.LUMBER,[.55,.48,.4])});const w=Math.min(len-.6,4.6);foglio(M,F,len/2-w/2,len/2+w/2,2.75,y+2.95,y+3.7,firma(P,w,.75,{bg:ca,ink:ct,bord:ct,font:SLAB}));box(M,F,len/2-w/2-.04,len/2+w/2+.04,2.69,2.745,y+2.91,y+3.74,tr(ct),'lrtd');box(M,F,len/2-w/2-.04,len/2+w/2+.04,2.69,2.745,y+2.91,y+3.74,sty(L.LUMBER,[.3,.25,.2],{seed:5}),'b');P.porch=1} // bare boards behind
+  if(s.porch){portico(P,F,.1,len-.1,2.3,{roof:gable?P.C.roof:sty(L.METAL,[.2,.06,.045],{paint:1}),deck:sty(L.LUMBER,[.205,.19,.16],{paint:1})});const w=Math.min(len-.6,4.6);foglio(M,F,len/2-w/2,len/2+w/2,2.75,y+2.95,y+3.7,firma(P,w,.75,{bg:ca,ink:ct,bord:ct,font:SLAB}));box(M,F,len/2-w/2-.04,len/2+w/2+.04,2.69,2.745,y+2.91,y+3.74,tr(ct),'lrtd');box(M,F,len/2-w/2-.04,len/2+w/2+.04,2.69,2.745,y+2.91,y+3.74,sty(L.LUMBER,[.3,.25,.2],{seed:5}),'b');P.porch=1} // bare boards behind
   negozio(P,F,len,{awning:!s.porch&&H(7)<.5})
   if(s.fila){prato(P,{o:1.1,u:.96,h:7.5});if(X)buca(P,F,len*.9,.7)}
-  if(X){if(s.porch){ghiaccio(P,F,len-1.1,.45);panca(X,F,1.6,.4,y);for(let i=0;i<7;i++)box(X,F,2.8+i*.05,3.4-i*.03,.15,.5,y+.12*i,y+.12*i+.11,sty(C.LOGS,[1,1,1]),'fblrt')}
-    camino(P)}
+  camino(P)
+  if(X&&s.porch){ghiaccio(P,F,len-1.1,.45);panca(X,F,1.6,.4,y);for(let i=0;i<7;i++)box(X,F,2.8+i*.05,3.4-i*.03,.15,.5,y+.12*i,y+.12*i+.11,sty(C.LOGS,[1,1,1]),'fblrt')}
 }
 // the merchandiser with ICE on its door
-function ghiaccio(P,F,u,o){const {X,floor:y}=P;if(!X)return;box(X,F,u-.65,u+.65,o-.35,o+.35,y+.14,y+1.85,tr([.6,.62,.63]),'fblrt');box(X,F,u-.62,u+.62,o-.32,o+.32,y,y+.14,iron,'fblr');const r=P.atl.put('ice',1.1,.5,(g,W,H)=>{g.fillStyle='#e8eef2';g.fillRect(0,0,W,H);riga(g,'ICE',FAT,W/2,H/2,W*.9,H*.86,'#1c5a9c');usura(g,W,H,.5,3)});foglio(X,F,u-.55,u+.55,o+.356,y+1.3,y+1.78,r)
+function ghiaccio(P,F,u,o){const {X,floor:y}=P;if(!X)return;if(P.k){ghiacciaia({M:P.M,X,Y:X.Y},P.k,F,u,o-.42,y,{seed:P.seed%60,atl:P.atl});return}
+  box(X,F,u-.65,u+.65,o-.35,o+.35,y+.14,y+1.85,tr([.6,.62,.63]),'fblrt');box(X,F,u-.62,u+.62,o-.32,o+.32,y,y+.14,iron,'fblr');const r=P.atl.put('ice',1.1,.5,(g,W,H)=>{g.fillStyle='#e8eef2';g.fillRect(0,0,W,H);riga(g,'ICE',FAT,W/2,H/2,W*.9,H*.86,'#1c5a9c');usura(g,W,H,.5,3)});foglio(X,F,u-.55,u+.55,o+.356,y+1.3,y+1.78,r)
   for(const e of [-1,1]){const q=at(F,u+e*.65,o,0),G=frame(q[0],q[2],-e*F.nx,-e*F.nz,e*F.tx,e*F.tz);foglio(X,G,-.33,.33,.006,y+1.42,y+1.72,r);box(X,G,-.33,.33,0,.004,y+.3,y+.46,tr([.05,.13,.3]),'f')}
   box(X,F,u-.6,u-.02,o+.35,o+.37,y+.15,y+1.25,tr([.7,.72,.73]),'ftlr');box(X,F,u+.02,u+.6,o+.35,o+.37,y+.15,y+1.25,tr([.7,.72,.73]),'ftlr')}
 // roof furniture: brick stack, vents, condensers
-function camino(P){const {X,k,R,H,C:K}=P,P2=(u,v)=>[R.x+R.tx*u+R.nx*v,R.z+R.tz*u+R.nz*v],c=P2(R.hu*(H(70)-.5)*1.2,R.hv*.35*(H(71)<.5?1:-1)),F=frame(c[0],c[1],R.tx,R.tz),t=(R.ridge??R.top+1)
-  void k;void K;box(X,F,-.3,.3,-.38,.38,R.top-.4,t+.85,sty(L.BRICK,[1,.9,.85],{g:R.top-2,e:t+1}),'fblr');box(X,F,-.36,.36,-.44,.44,t+.85,t+.97,tr([.42,.41,.39]),'fblrtd');for(const v of [-.16,.16])box(X,F,-.1,.1,v-.1,v+.1,t+.97,t+1.27,tr([.42,.2,.11]),'fblrt')}
+function camino(P){const {M,X,far,k,R,H}=P,P2=(u,v)=>[R.x+R.tx*u+R.nx*v,R.z+R.tz*u+R.nz*v],c=P2(R.hu*(H(70)-.5)*1.2,R.hv*.35*(H(71)<.5?1:-1)),F=frame(c[0],c[1],R.tx,R.tz),t=(R.ridge??R.top+1)+.85
+  // (it stands before the sky: in the near level alone it melted away from 62 m on)
+  box(M,F,-.3,.3,-.38,.38,R.top-.4,t,sty(L.BRICK,[1,.9,.85],{g:R.top-2,e:t+1}),'fblr')
+  if(far)box(M,F,-.36,.36,-.44,.44,t,t+.12,tr([.42,.41,.39]),'fblrt')
+  else k.fa.comignolo(k.strati(M,X,F,0,0,1),k,F,0,0,t,{a:.3,b:.38,n:2,mat:L.BRICK,col:[1,.9,.85],seed:Math.floor(P.seed)%229})}
 
 // a paved lot from the front wall out to the road, column by column, ending
 // where another building stands in between; stalls along the front, some taken
@@ -644,21 +667,22 @@ function civico(P,o){
   P.parts.forEach((R,i)=>{R.ridge=o.hip?k.hipRoof(M,R,R.top,.62,P.C,{eave:o.eave??.5,brackets:!!o.brackets}):k.gableRoof(M,R,R.top,o.pitchR??.68,P.C,{eave:o.eave??.4,rake:.35,returns:true,attic:!i&&!(o.portico&&P.front%2),tails:o.tails});void i}) // (no attic window where the porch's own gable would cut it in half)
   if(o.portico)frontone(P,F,c,pw,o.dep??2.1,o.ph??2.95,o.portico,{piatto:fl>1,col:ct,tymp:S,pend:o.hip?.62:o.pitchR??.68})
   if(o.cupola)cupola(P,P.R.x,P.R.z,P.R.tx,P.R.tz,P.R.ridge??top+3,o.cupola,{clock:o.clock})
-  if(o.letters){const w=Math.min(pw+.1,o.letters.length*.24),yb=y+(o.ph??2.95);foglio(M,F,c-w/2,c+w/2,(o.portico?o.dep??2.1:0)+.02,yb+.06,yb+.44,P.atl.put('l:'+o.letters,w,.38,tavola(o.letters,null,{bg:ct,ink:leggibile([.03,.03,.03],ct),font:SERIF})))}
-  if(!X)return
-  camino(P);for(const e of [-1,1]){const q=at(F,c+e*(pw/2+.9),.9,0);mum(X,q[0],P.gf-.05,q[2],.55,.95,sty(C.LEAF,[.07,.12,.045],{seed:e+3}),e+3,110)}
+  if(o.letters){const w=Math.min(pw+.1,o.letters.length*.24),yb=y+(o.ph??2.95),d=o.portico?o.dep??2.1:0;if(!far)box(M,F,c-w/2,c+w/2,d,d+.045,yb+.045,yb+.425,tr(ct),'lrtd');foglio(M,F,c-w/2,c+w/2,d+.045,yb+.045,yb+.425,P.atl.put('l:'+o.letters,w,.38,tavola(o.letters,null,{bg:ct,ink:leggibile([.03,.03,.03],ct),font:SERIF})))}
+  camino(P);if(!X)return
+  for(const e of [-1,1]){const q=at(F,c+e*(pw/2+.9),.9,0);mum(X,q[0],P.gf-.05,q[2],.55,.95,sty(C.LEAF,[.07,.12,.045],{seed:e+3}),e+3,110)}
 }
 const prato=(P,o={})=>{const g=at(P.F,P.len*(o.u??.12),o.o??4.5,0);bandiera(P,g[0],g[2],o.h)}
 function posta(P){
   civico(P,{mat:P.H(1)<.6?'brick':'clap',hip:P.H(2)<.45,portico:2,pw:3.4,dep:1.6,letters:'UNITED STATES POST OFFICE'})
   const {F,len,X,floor:y}=P;prato(P,{o:3.6})
-  const w=3.2;cartello(P,'prato',w,.95,P.atl.put('po'+P.s.t,w,.95,tavola('United States Post Office',P.s.t,{bg:[.02,.05,.2],ink:WHITE,font:SANS,bord:WHITE,piano:true})),{dd:-6})
+  const w=3.2;cartello(P,'prato',w,.95,P.atl.put('po'+P.s.t,w,.95,tavola('United States Post Office',P.s.t,{bg:[.74,.73,.69],ink:[.022,.024,.022],font:SERIF,bord:[.045,.13,.08]})),{dd:-6})
   if(!X)return
   buca(P,F,len/2+3,2.4);panca(X,F,len/2-3.2,.6,basso(F,len/2-4.1,len/2-2.3,.35,.85,y)+.02)
 }
-// the blue collection box: a barrel top on four feet
+// the collection box: a barrel top on four feet, olive green as they were until 1955
 function buca(P,F,c,o){
-  const {X,floor:y}=P,g=at(F,c,o,0),gy=groundAt(g[0],g[2])??y,G=frame(g[0],g[2],F.tx,F.tz,F.nx,F.nz),b=tr([.02,.07,.3])
+  const {X,floor:y}=P,g=at(F,c,o,0),gy=groundAt(g[0],g[2])??y,G=frame(g[0],g[2],F.tx,F.tz,F.nx,F.nz),b=tr([.05,.064,.022])
+  if(P.k){cassettaPosta({M:P.M,X,Y:X.Y},P.k,F,c,o,gy,{seed:P.seed%50,atl:P.atl});return}
   box(X,G,-.27,.27,-.3,.3,gy+.18,gy+1.02,b,'fblr');for(const u of [-.22,.22])for(const o of [-.25,.25])box(X,G,u-.03,u+.03,o-.03,o+.03,gy-.16,gy+.18,b,'fblr')
   for(let i=0;i<6;i++){const a0=Math.PI*i/6,a1=Math.PI*(i+1)/6,q=(a,u)=>at(G,u,-Math.cos(a)*.3,gy+1.02+Math.sin(a)*.3);X.face([q(a0,-.27),q(a0,.27),q(a1,.27),q(a1,-.27)],[0,0,1,0,1,1,0,1],b,[-G.nx*Math.cos((a0+a1)/2),Math.sin((a0+a1)/2),-G.nz*Math.cos((a0+a1)/2)]);for(const e of [-.27,.27])X.face([at(G,e,0,gy+1.02),q(a0,e),q(a1,e)],[0,0,1,0,1,1],b,[G.tx*e,0,G.tz*e])}
   box(X,G,-.2,.2,.3,.31,gy+.72,gy+.92,tr(WHITE),'f')
@@ -675,7 +699,7 @@ function municipio(P){
   civico(P,{mat:'clap',floors:P.A>380?2:1,portico:4,pw:7,dep:2.6,ph:P.A>380?3.4:3,cupola:1,clock:1,letters:/village/i.test(P.s.t)?'VILLAGE HALL':'TOWN HALL',shutter:P.s.mat!=='brick',hip:P.A>700})
   prato(P,{o:5,h:9});prato(P,{o:5,h:7.4,u:.2});cartello(P,'prato',3.2,1.1,firma(P,3.2,1.1,{bg:P.col[2],ink:[.78,.68,.4],bord:[.78,.68,.4]}),{dd:-10})
 }
-function banca(P){civico(P,{mat:'brick',portico:4,pw:5,letters:'BANK',hip:1});cartello(P,'palo',1.7,1,P.atl.put('banca'+P.s.t,1.7,1,tavola(P.s.t,null,{bg:P.s.c[1],ink:WHITE,font:SANS,piano:true})),{lit:1,up:2.6})}
+function banca(P){civico(P,{mat:'brick',portico:4,pw:5,letters:'BANK',hip:1});cartello(P,'palo',1.7,1,P.atl.put('banca'+P.s.t,1.7,1,tavola(P.s.t.toUpperCase(),null,{bg:P.s.c[0],ink:[.045,.05,.045],bord:[.045,.05,.045],font:SERIF})),{lit:1,up:2.6})}
 function stazione(P){ // the rebuilt railroad station: board and batten, deep bracketed eaves
   civico(P,{mat:'board',eave:1.5,hip:1,brackets:1,pitch:2.4,roof:sty(L.SLATE,[.3,.13,.1],{paint:1})})
   prato(P,{o:5});cartello(P,'prato',3.6,1.05,firma(P,3.6,1.05,{bg:P.col[1],ink:[.8,.72,.48],bord:[.8,.72,.48]}),{dd:-12})
@@ -867,8 +891,9 @@ function diner(P){
 
 // ---- Stewart's: brick piers and glass under a broad shingled mansard with
 // a gable over the door, benches, ice, propane; the pumps stand separately
+// (a chain's shop carries its name in plain capitals on dark green, never in the look of the company's own sign)
 function stewart(P){
-  const {H,far,M,X,k}=P,vin=[.16,.022,.03],tan=[.6,.52,.38];P.col=[tan,WHITE,vin];P.s={...P.s,t:"Stewart's",s:'Shops'};pianta(P,'long',.14)
+  const {H,far,M,X,k}=P,vin=[.022,.07,.042],tan=[.6,.52,.38];P.col=[tan,WHITE,vin];P.s={...P.s,t:"STEWART'S",s:'Shops'};pianta(P,'long',.14)
   const {F,len,floor:y,R}=P,top=y+3.15,S=sty(L.BRICK,[1.25,1.05,.92],{g:P.gf,e:top,seed:60});ctxOf(P,{trim:WHITE,sash:[.2,.17,.14],door:vin,wall:S,roof:sty(L.SLATE,[.13,.085,.065],{paint:1,seed:8}),gutter:tan})
   const c=len/2,n=Math.max(2,Math.floor((len/2-1.8)/2.3))
   corpo(P,S,sty(L.CONCRETE,[1,1,1]),P.parts.map(()=>top),(w,j,i,g)=>{if(i||j!==P.front)return H(j+3)<.5?finestre(g.u0+1.5,g.u1-1.5,y,{pitch:5,w:1.5,h:1.2,sill:1,style:4}):[]
@@ -885,32 +910,30 @@ function stewart(P){
   const gw=3.4,gh=2.3,y0=top-.05;box(M,F,c-gw,c+gw,.95,1.15,y0-.27,y0+.05,tr(tan),'flrd')
   M.face([at(F,c-gw,1.12,y0),at(F,c+gw,1.12,y0),at(F,c,1.12,y0+gh)],[0,0,2*gw,0,gw,gh],sty(L.CLAP,tan,{paint:1}),[F.nx,0,F.nz])
   for(const e of [-1,1]){M.face([at(F,c+e*(gw+.25),1.35,y0-.17),at(F,c+e*(gw+.25),-1.2,y0-.17),at(F,c,-1.2,y0+gh),at(F,c,1.35,y0+gh)],[0,0,2.5,0,2.5,4,0,4],{...P.C.roof,g:-1e4,e:1e4},[F.tx*e*.7,1,F.tz*e*.7]);M.face([at(F,c+e*(gw+.25),1.35,y0-.39),at(F,c,1.35,y0+gh-.22),at(F,c,1.35,y0+gh),at(F,c+e*(gw+.25),1.35,y0-.17)],[0,0,1,0,1,1,0,1],tr(WHITE),[F.nx,0,F.nz])}
-  const r=P.atl.put('stw',3,.86,(g,W,h)=>{g.fillStyle=css(vin);g.fillRect(0,0,W,h);riga(g,"Stewart's",'italic 700 %px Georgia, serif',W/2,h*.42,W*.86,h*.62,'#f6efdc');riga(g,'SHOPS',SANS,W/2,h*.83,W*.4,h*.17,'#f6efdc')});box(M,F,c-1.54,c+1.54,1.12,1.2,y0+.02,y0+.96,tr(WHITE),'flrtd');foglio(M,F,c-1.5,c+1.5,1.22,y0+.06,y0+.92,r,neonS)
+  const r=P.atl.put('stw',3,.86,(g,W,h)=>{g.fillStyle=css(vin);g.fillRect(0,0,W,h);g.strokeStyle='#d9cfae';g.lineWidth=h*.02;g.strokeRect(h*.06,h*.06,W-h*.12,h*.88);riga(g,"STEWART'S",SANS,W/2,h*.43,W*.8,h*.46,'#efe6cc');riga(g,'MILK · BREAD · COFFEE',SANS,W/2,h*.79,W*.62,h*.15,'#efe6cc')});box(M,F,c-1.54,c+1.54,1.12,1.2,y0+.02,y0+.96,tr(WHITE),'flrtd');foglio(M,F,c-1.5,c+1.5,1.22,y0+.06,y0+.92,r,neonS)
   cartello(P,'palo',2.9,.83,r,{lit:1,up:3,dd:-20})
   if(!X)return
   piazzale(P,{side:12,walk:2.2,busy:.4})
   for(const e of [-.27,.27]){const q=at(F,c+len*e,.3,0);P.luci.push({x:q[0],y:y+1.7,z:q[2],k:'vetrina',dir:[F.nx,F.nz]})}
   box(M,F,.15,len-.15,0,1.35,basso(F,.15,len-.15,.3,1.4,y)-.12,y,sty(L.CONCRETE,[.9,.9,.88]),'flrt') // the raised walk before the shop: all of this stands on it
-  ghiaccio(P,F,c+3.4,.55);panca(X,F,c-3.2,.55,y);const pc=c+5.4;box(X,F,pc-.6,pc+.6,.2,.9,y,y+1.7,sty(C.LATTICE,[.5,.5,.48]),'fblr');box(X,F,pc-.62,pc+.62,.18,.92,y+1.7,y+1.74,steel,'fblrt');for(let i=0;i<6;i++){const q=at(F,pc-.38+.38*(i%3),.55,0);tornio(X,q[0],q[2],[[.14,y+.05+.8*(i>2)],[.15,y+.4+.8*(i>2)],[.06,y+.52+.8*(i>2)]],8,tr([.7,.7,.68]))}
+  ghiaccio(P,F,c+3.4,.55);panca(X,F,c-3.2,.55,y);bombole({M,X,Y:X.Y},P.k,F,c+5.45,.1,y,{seed:3,atl:P.atl})
   for(const e of [-1,1]){const q=at(F,c+e*1.7,.8,0);tornio(X,q[0],q[2],[[.26,y],[.28,y+.85],[.3,y+.88],[.22,y+1.1],[0,y+1.12]],10,tr([.2,.13,.09]));for(const u of [c+e*4,c+e*8])if(u>.5&&u<len-.5){box(X,F,u-.3,u+.3,.35,.75,top-.31,top-.295,glow,'d');const w=at(F,u,.6,0);P.luci.push({x:w[0],y:top-.3,z:w[2],k:'portico'})}}
   for(let i=0;i<5;i++){const q=at(F,c-6.5+.5*i,.7+.2*(i%2),0);if(Math.abs(c-6.5)<len/2)zucca(X,q[0],y,q[2],.14+.08*H(i+20),H(i+30))}
 }
 // a fuel canopy with its pumps: lit soffit, coloured band, islands
 function pensilina(P){
-  const {s,far,M,X}=P,[cb,ca]=s.c;pianta(P,'long',.03);const R=P.R,F=frame(R.x,R.z,R.tx,R.tz,R.nx,R.nz),y=Math.max(P.f.g0,P.f.g1)+.03,h=y+4.6,W=tr(WHITE),A_=tr(ca)
+  const {far,M,X}=P,s={...P.s,t:P.s.t?.toUpperCase()},[cb,ca]=s.c;pianta(P,'long',.03);const R=P.R,F=frame(R.x,R.z,R.tx,R.tz,R.nx,R.nz),y=Math.max(P.f.g0,P.f.g1)+.03,h=y+4.6,W=tr(WHITE),A_=tr(ca)
   box(M,F,-R.hu,R.hu,-R.hv,R.hv,h,h+.95,tr(cb),'fblr');box(M,F,-R.hu-.02,R.hu+.02,-R.hv-.02,R.hv+.02,h+.18,h+.62,A_,'fblr');M.face([at(F,-R.hu,-R.hv,h+.9),at(F,R.hu,-R.hv,h+.9),at(F,R.hu,R.hv,h+.9),at(F,-R.hu,R.hv,h+.9)],[0,0,1,0,1,1,0,1],sty(C.ROOFING,[.34,.34,.33]),[0,1,0])
   M.face([at(F,-R.hu,-R.hv,h),at(F,R.hu,-R.hv,h),at(F,R.hu,R.hv,h),at(F,-R.hu,R.hv,h)],[0,0,1,0,1,1,0,1],W,[0,-1,0])
   if(!far)intorno(P,F,R.hu,R.hv)
   const nu=Math.max(1,Math.round(R.hu*2/7.5)),nv=R.hv>4.5?2:1
-  if(s.t)for(const w of P.k.partWalls(R)){const l=Math.min(w.len-1,2.9);foglio(M,w.F,w.len/2-l/2,w.len/2+l/2,.035,h+.14,h+.66,P.atl.put('can'+s.t,2.9,.52,(g,W_,h_)=>{g.fillStyle=css(ca);g.fillRect(0,0,W_,h_);riga(g,s.t,s.t[0]==='S'?'italic 700 %px Georgia, serif':FAT,W_/2,h_/2,W_*.9,h_*.8,'#f6efdc')}),neonS)}
+  if(s.t)for(const w of P.k.partWalls(R)){const l=Math.min(w.len-1,2.9);foglio(M,w.F,w.len/2-l/2,w.len/2+l/2,.035,h+.14,h+.66,P.atl.put('can'+s.t,2.9,.52,(g,W_,h_)=>{g.fillStyle=css(ca);g.fillRect(0,0,W_,h_);riga(g,s.t,SANS,W_/2,h_*.52,W_*.8,h_*.68,'#efe6cc')}),neonS)}
   for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){
     const u=-R.hu+2*R.hu*(i+.5)/nu,v=nv>1?(j?1:-1)*R.hv*.45:0
     for(const e of [-1.7,1.7])box(M,F,u+e-.15,u+e+.15,v-.15,v+.15,y-.2,h,W,'fblr')
     if(far){box(M,F,u-.5,u+.5,v-.3,v+.3,y,y+1.9,A_,'fblrt');continue}
     box(M,F,u-2.4,u+2.4,v-.6,v+.6,y-.2,y+.16,conc,'fblrt');box(M,F,u-2.42,u+2.42,v-.62,v+.62,y+.02,y+.15,tr([.6,.42,.04]),'fblr')
-    for(const e of [-.75,.75]){box(M,F,u+e-.45,u+e+.45,v-.27,v+.27,y+.16,y+1.05,tr([.7,.7,.68]),'fblr');box(M,F,u+e-.45,u+e+.45,v-.24,v+.24,y+1.05,y+1.75,tr([.16,.16,.17]),'fblr');box(M,F,u+e-.48,u+e+.48,v-.3,v+.3,y+1.75,y+2.12,A_,'fblrtd')
-      if(X)for(const G of [frame(F.ox,F.oz,F.tx,F.tz,F.nx,F.nz),frame(F.ox,F.oz,-F.tx,-F.tz,-F.nx,-F.nz)]){const uu=G.tx===F.tx&&G.tz===F.tz?u+e:-(u+e),vv=G.nx===F.nx&&G.nz===F.nz?v:-v,r=P.atl.put('pompa',.8,.62,(g,W_,h_)=>{g.fillStyle='#17191b';g.fillRect(0,0,W_,h_);g.fillStyle='#a9c4a0';g.fillRect(W_*.12,h_*.1,W_*.5,h_*.36);g.fillStyle='#1b2a1b';g.font=`700 ${h_*.15}px monospace`;g.fillText('24.87',W_*.2,h_*.25);g.fillText('7.796',W_*.2,h_*.42);for(let q=0;q<3;q++){g.fillStyle=['#d9b32a','#c9ccd0','#b03024'][q];g.fillRect(W_*(.12+.27*q),h_*.6,W_*.2,h_*.26)}g.fillStyle='#ddd';g.fillRect(W_*.7,h_*.12,W_*.18,h_*.32)},200)
-        foglio(X,G,uu-.4,uu+.4,vv+.246,y+1.09,y+1.71,r);for(const q of [-.36,.36])tube(X,at(G,uu+q,vv+.31,y+1.45),at(G,uu+q*1.12,vv+.36,y+.55),.018,.018,5,iron)}}
+    for(const e of [-.75,.75])pompa({M,X,Y:X?.Y},P.k,F,u+e,v,y+.16,{seed:Math.floor(P.seed%40+7*i+3*j+(e>0?1:0)),atl:P.atl,col:ca,nome:s.t,n:1+2*(i*nv+j)+(e>0?1:0)})
     for(const e of [-1,1])for(const g of [-1.2,1.2])M.face([at(F,u+g-.45,v+e*1.4-.45,h-.01),at(F,u+g+.45,v+e*1.4-.45,h-.01),at(F,u+g+.45,v+e*1.4+.45,h-.01),at(F,u+g-.45,v+e*1.4+.45,h-.01)],[0,0,1,0,1,1,0,1],glow,[0,-1,0])
     const c=at(F,u,v,0);P.luci.push({x:c[0],y:h-.05,z:c[2],k:'pensilina'})
     // a customer at every other pump (real-parked.js stands the cars there)
@@ -935,8 +958,31 @@ function carrelli(X,F,u,o,y,n){
   }
 }
 // ---- big sheds: the supermarket, the marina's storage halls
+// What a supermarket carries on its front: a band of sheet metal in the colour of the house round the parapet, darker blocks at the foot, sliding doors with their housing,
+// this week's prices taped to the panes, gas cage, ice chest and apples beside the canopy behind steel posts, and on the roof the machine that cools the milk.
+const OFFERTE=[['SWEET CIDER','5.99','HALF GALLON',[.5,.03,.02],[.86,.62,.1]],['MACOUNS','1.49','A POUND',[.03,.17,.05],[.88,.85,.74]],['TURKEYS','.99','A POUND · ORDER NOW',[.42,.13,.02],[.88,.82,.62]],['FIREWOOD','7.99','A BUNDLE',[.03,.06,.22],[.86,.62,.1]]]
+const offerta=([a,p,b,c,fo],i)=>(g,W,h)=>{g.fillStyle=css(fo);g.fillRect(0,0,W,h);g.fillStyle=css(c);g.fillRect(0,0,W,h*.27);riga(g,a,FAT,W/2,h*.14,W*.9,h*.15,css(fo));riga(g,p,FAT,W/2,h*.55,W*.9,h*.36,css(c));riga(g,b,SANS,W/2,h*.87,W*.84,h*.08,css([.04,.04,.04]));usura(g,W,h,.4,20+i)}
+function spesa(P,top,ca){
+  const {M,X,far,k,F,len,floor:y,parts}=P,fa=sty(L.METAL,ca,{paint:1}),zo=sty(L.BLOCK,[.21,.185,.15],{paint:1,g:P.gf,e:y+9}),al=tr([.4,.41,.42]),n=Math.round(len*.5/2.6),q=n>>1,a=len*(.25+.5*q/n)+.05,b=len*(.25+.5*(q+1)/n)-.05
+  parts.forEach((r,i)=>k.partWalls(r).forEach(({F:G,len:l})=>{const m=at(G,l/2,.3,0);if(!parts.some((o,j)=>j!==i&&k.inRect(o,m[0],m[2])))box(M,G,-.05,l+.05,0,.05,top+.27,top+.66,fa,'ftd')}))
+  for(const [c,d,f] of [[-.045,len*.25,'flt'],[len*.75,len+.045,'frt']])box(M,F,c,d,0,.045,P.base,y+.95,zo,f)
+  // (the machine stands back from the edge: from the lot one sees its upper half)
+  const u=len*.3,z=at(F,u,-5.2,0);if(k.inRect(parts[0],z[0],z[2])){const w=tr([.47,.48,.46]),s=tr([.05,.052,.055]);box(M,F,u-1.35,u+1.35,-4.3,-2.4,top+.05,top+.4,tr([.2,.2,.19]),'fblr');box(M,F,u-1.3,u+1.3,-4.25,-2.45,top+.4,top+2.15,w,'fblrt')
+    box(M,F,u-1.2,u+.15,-2.45,-2.435,top+.55,top+2.02,s,'f');if(!far)for(let i=0;i<12;i++)box(M,F,u-1.2,u+.15,-2.45,-2.41,top+.57+.12*i,top+.62+.12*i,w,'fdt')
+    if(X){const c=at(F,u+.5,-3.35,0);tornio(M,c[0],c[2],[[.6,top+2.15],[.6,top+2.36],[.54,top+2.36],[.52,top+2.2],[0,top+2.2]],18,s);box(M,F,u+.3,u+1.18,-2.45,-2.43,top+.55,top+2,w,'flrtd')}
+    tornio(M,...(c=>[c[0],c[2]])(at(F,u+3.1,-1.7,0)),[[.11,top],[.11,top+.95],[.2,top+.97],[.2,top+1.05],[0,top+1.16]],9,steel)}
+  if(far)return
+  box(M,F,a,b,-.1,.03,y+2.12,y+2.34,al,'fdt');for(const t of [.012,.26,.5,.74,.988])box(M,F,a+(b-a)*t-.028,a+(b-a)*t+.028,-.1,-.035,y,y+2.12,al,'flr')
+  if(!X)return
+  const T_=k.strati(M,X,F,len/2,.6),giu=(u,o)=>{const p=at(F,u,o,0);return (groundAt(p[0],p[2])??y-.1)+(posato(p[0],p[2])?.09:.02)},c0=len*.25+.5
+  OFFERTE.forEach((v,i)=>{const u=i<3?c0+.74*i:a+(b-a)*.13,h=i<3?1.42+.05*(i%2):1.2;if(i<3&&u>a-.45)return;manifesto(X,F,u,-.07,y+h,.6,.84,P.atl.put('offerta'+i,.6,.84,offerta(v,i),260),.1+.008*i,.02*(i-1))})
+  const r=len*.22-.3,palo=(u,o)=>{const p=at(F,u,o,0),g=giu(u,o);tornio(X,p[0],p[2],[[.13,g-.02],[.13,g+.015],[.075,g+.02],[.075,g+.98],[.05,g+1.05],[0,g+1.07]],9,tr([.5,.25,.004]))}
+  if(r>2){const g=giu(r-.95,.45);ghiacciaia(k.strati(M,X,F,r-.95,.45),k,F,r-.95,.04,g,{seed:P.seed%60,atl:P.atl});if(r>3.3)bombole(k.strati(M,X,F,r-2.65,.45),k,F,r-2.65,.1,giu(r-2.65,.45),{seed:3,atl:P.atl,w:1.3});for(const u of [r-.2,r-1.6,r-3])if(u>.1)palo(u,1.35)}
+  apparecchia(T_,k,F,[[len*.78+.25,len,'farm market']],giu,{seed:P.seed%200,atl:P.atl});for(const t of [-.18,.33,.67,1.18])palo(a+(b-a)*t,2.95)
+}
 function capannone(P){
-  const {s,H,far,M,X,k}=P,marina=s.k==='marina',[cw,ca]=[s.c[0],s.c[1]];P.col=[cw,WHITE,ca];pianta(P,marina?'gable':'long',.12)
+  const marina=P.s.k==='marina';if(!marina)P.s={...P.s,t:P.s.t?.toUpperCase(),s:P.s.s?.toUpperCase()}
+  const {s,H,far,M,X,k}=P,[cw,ca]=[s.c[0],s.c[1]];P.col=[cw,WHITE,ca];pianta(P,marina?'gable':'long',.12)
   const {F,len,floor:y,R}=P,top=y+(marina?P.A>900?7:4.2:5),S=sty(marina?L.METAL:L.BLOCK,cw,{paint:1,g:P.gf,e:top});ctxOf(P,{trim:WHITE,sash:[.15,.15,.15],door:ca,wall:S,roof:marina?sty(L.METAL,[.4,.42,.43],{paint:1}):sty(C.ROOFING,[.22,.22,.22])})
   corpo(P,S,sty(L.CONCRETE,[1,1,1]),P.parts.map(()=>top),(w,j,i,g)=>{if(i||j!==P.front)return []
     if(marina&&P.A>900){const n=Math.max(1,Math.floor(len/8));return Array.from({length:n},(_,q)=>({u0:len*(q+.5)/n-2.6,u1:len*(q+.5)/n+2.6,v0:y,v1:y+5.4,kind:'garage',style:2,col:[.7,.7,.68]}))}
@@ -944,8 +990,8 @@ function capannone(P){
     const a=len*.25,b=len*.75,n=Math.round((b-a)/2.6);return Array.from({length:n},(_,q)=>({u0:a+(b-a)*q/n+.05,u1:a+(b-a)*(q+1)/n-.05,v0:y+(q===n>>1?0:.45),v1:y+2.9,kind:'shop',style:69+(q===1?1:0),depth:.1,casing:false,sash:[.3,.3,.3]}))},{bare:1})
   P.parts.forEach((r,i)=>{if(marina)r.ridge=k.gableRoof(M,r,top,.32,P.C,{eave:.3,rake:.3});else k.flatRoof(M,anello(r),top,P.C,{parapet:.8,coping:[.6,.6,.58]})})
   // (a small marina has its name on the shop front below: a board in the gable would stand behind that cornice)
-  const w=Math.min(len*.6,marina?6:7.5),h=marina?.9:1.3,yb=marina?top-.6:top-.7;if(!marina||P.A>900)box(M,F,len/2-w/2-.06,len/2+w/2+.06,0,.1,yb-.06,yb+h+.06,tr(WHITE),'flrtd'),foglio(M,F,len/2-w/2,len/2+w/2,.122,yb,yb+h,firma(P,w,h,{bg:marina?WHITE:ca,ink:marina?ca:WHITE,font:FAT,worn:.6}),marina?signS:neonS)
-  if(!marina){portico(P,F,len*.22,len*.78,2.4,{h:3.1,rise:.3,roof:sty(L.METAL,ca,{paint:1}),deck:sty(L.CONCRETE,[1,.98,.94]),pitch:5});if(X)carrelli(X,F,len*.24,.75,y,8)}
+  const w=Math.min(len*.6,marina?6:7.5),h=marina?.9:1.3,yb=marina?top-.6:top-.7;if(!marina||P.A>900)box(M,F,len/2-w/2-.06,len/2+w/2+.06,0,.1,yb-.06,yb+h+.06,tr(WHITE),'flrtd'),foglio(M,F,len/2-w/2,len/2+w/2,.122,yb,yb+h,firma(P,w,h,{bg:marina?WHITE:ca,ink:marina?ca:WHITE,font:FAT,worn:.6}),marina?signS:cassaS)
+  if(!marina){portico(P,F,len*.22,len*.78,2.4,{h:3.1,rise:.3,roof:sty(L.METAL,ca,{paint:1}),deck:sty(L.CONCRETE,[1,.98,.94]),pitch:5});if(X)carrelli(X,F,len*.24,.75,y,8);spesa(P,top,ca)}
   if(!s.riva)marina?cartello(P,'prato',2.6,1.2,firma(P,2.6,1.2,{id:'p',bg:ca,ink:WHITE,bord:WHITE})):cartello(P,'palo',2.4,1.4,firma(P,2.4,1.4,{id:'p',bg:ca,ink:WHITE,font:FAT,bord:WHITE}),{lit:1,up:3})
   if(marina&&P.A<900)negozio(P,F,len)
   if(marina&&P.A>900&&!far){const n=Math.max(1,Math.floor(len/8));for(let q=0;q<n;q++){const p=scivolo(k,M,F,len*(q+.5)/n,5.4,y,sty(L.CONCRETE,[.85,.84,.8]));if(p)posa(p)}}
@@ -1027,7 +1073,7 @@ export function* erigiLuoghi(u,houses){ // (in pieces: primo.js)
   const root=new T.Group();root.name='Real places'
   const k=kit(),cells=new Map(),nears=new Map(),luci=[],atlas=new Atlante()
   const cell=(x,z)=>{const i=Math.floor(x/CELL),j=Math.floor(z/CELL),key=i+','+j;let c=cells.get(key);if(!c){const ox=(i+.5)*CELL,oz=(j+.5)*CELL;cells.set(key,c={ox,oz,D:new Mesh(ox,oz,true),F:new Mesh(ox,oz),G:new Mesh(ox,oz)})}return c}
-  const near=(x,z)=>{const i=Math.floor(x/NEAR),j=Math.floor(z/NEAR),key=i+','+j;let c=nears.get(key);if(!c){const ox=(i+.5)*NEAR,oz=(j+.5)*NEAR;nears.set(key,c={ox,oz,X:new Mesh(ox,oz)});c.X.siepi=new Siepi(ox,oz)}return c.X}
+  const near=(x,z)=>{const i=Math.floor(x/NEAR),j=Math.floor(z/NEAR),key=i+','+j;let c=nears.get(key);if(!c){const ox=(i+.5)*NEAR,oz=(j+.5)*NEAR;nears.set(key,c={ox,oz,X:new Mesh(ox,oz)});c.X.siepi=new Siepi(ox,oz)}c.X.Y=minuta(x,z);return c.X}
   const cars=houses.userData.cars||[]
   const Q={k,cell,near,atlas,luci,cars,varchi,tabelle:[],posti:houses.userData.posti,catasto:houses.userData.catasto??[],houses,free:libero,messi:pali().flatMap(v=>v.line.map(p=>[p.x,p.z])),pali:[...pali().flatMap(v=>v.line.map(p=>[p.x,p.z])),...lampioni.map(v=>[v[2],v[4]])],stecche,bassi:[...bidoni,...buche.map(b=>{const d=Math.abs(b),s=Math.sign(b),p=roadPoint(d,s*accosto(d,s,.25),0);return [p.x,p.z,.3]})],u}
   for(const f of luoghi){
@@ -1035,7 +1081,7 @@ export function* erigiLuoghi(u,houses){ // (in pieces: primo.js)
     yield
     let cx=0,cz=0;for(const q of f.p){cx+=q[0]/f.p.length;cz+=q[1]/f.p.length}
     const c=cell(cx,cz)
-    for(const far of [false,true]){yield;const P=prepare(f,far,Q);P.M=far?c.F:c.D;P.X=far?null:near(cx,cz);P.G=c.G
+    for(const far of [false,true]){yield;const P=prepare(f,far,Q);P.M=far?c.F:c.D;P.X=far?null:near(cx,cz);P.G=c.G;P.M.casa();P.X?.casa()
       cantiere.f=f;try{make(P)}catch(e){console.warn('luogo',f.luogo.k,f.luogo.t,e)}cantiere.f=null;if(!far)f.prese=P.prese}
     // a car or two left on the drive
     if(f.luogo.via){const [d,l]=f.luogo.via,s=Math.sign(l),a=heading(d);for(const [q,h] of [[l-3*s,1],[l-9.4*s,hash(d,2)]])if(h>.4){const p=roadPoint(d+1.35,q,0),y=groundAt(p.x,p.z);if(y!=null)cars.push({x:p.x,y:y+.1,z:p.z,yaw:Math.atan2(s*Math.cos(a),-s*Math.sin(a)),busy:1})}}
@@ -1046,11 +1092,11 @@ export function* erigiLuoghi(u,houses){ // (in pieces: primo.js)
   // the houses' program with this module's own signs
   const src=houses.userData.material,map=atlas.texture();map.needsUpdate=true
   const material=new T.ShaderMaterial({name:'Real places',vertexShader:src.vertexShader,fragmentShader:src.fragmentShader,uniforms:{...src.uniforms,bSigns:{value:map},bProbe:{value:null}}})
-  const ground=lite?new T.ShaderMaterial({name:'Real forecourts',vertexShader:src.vertexShader,fragmentShader:src.fragmentShader,uniforms:material.uniforms,polygonOffset:true}):platzMaterial(material.uniforms,u) // (platz.js)
+  const ground=lite&&!rich?new T.ShaderMaterial({name:'Real forecourts',vertexShader:src.vertexShader,fragmentShader:src.fragmentShader,uniforms:material.uniforms,polygonOffset:true}):platzMaterial(material.uniforms,u) // (platz.js)
   ground.polygonOffsetFactor=-3;ground.polygonOffsetUnits=-6
   // near by: walls without glass, and the shop panes with the room behind them
   // (buildingMaterial in real-casa.js says why); windows and doors keep material
-  const con=(name,D)=>lite?material:new T.ShaderMaterial({name,vertexShader:src.vertexShader,fragmentShader:src.fragmentShader,uniforms:material.uniforms,defines:{[D]:1}})
+  const con=(name,D)=>lite&&!(rich&&D==='VETRINA')?material:new T.ShaderMaterial({name,vertexShader:src.vertexShader,fragmentShader:src.fragmentShader,uniforms:material.uniforms,defines:{[D]:1}})
   const muri=con('Real places / walls and roofs','MURI'),vetro=con('Real places / shop windows','VETRINA')
   const dummy=new T.WebGLCubeRenderTarget(4).texture,uni=material.uniforms,meshes=[]
   const probe=(r,s,c,g,m)=>{const rt=r.getRenderTarget(),want=rt?.isWebGLCubeRenderTarget?dummy:u.probe?.value??dummy;if(uni.bProbe.value!==want){uni.bProbe.value=want;m.uniformsNeedUpdate=true}}
@@ -1087,6 +1133,11 @@ export function* erigiLuoghi(u,houses){ // (in pieces: primo.js)
     const reach=b.lods.reduce((m,[p,r])=>Math.max(m,p.distanceTo(l.position)+r),0)+1
     l.addLevel(b.g,0);const far=b.far.length?add(fondi(b.far,b.ox,b.oz),'far'):new T.Object3D();far.position.y=-y;l.addLevel(far,reach);root.add(l)
   }
+  // the third level (minuta, real-buildings.js) of houses, places and streets together
+  {const terzo=[],[da,a]=FASCE.at(-1);for(const c of minuzie.values()){const g=c.geometry();if(!g)continue;yield
+    if(lite){terzo.push({g,x:c.ox,z:c.oz,k:FASCE.length});continue}
+    const l=new Passaggio(u),y=g.boundingSphere.center.y,m=add(g,'close');l.name='Close fittings';l.position.set(c.ox,y,c.oz);m.position.y=-y;m.layers.set(7);root.add(l);l.pair(m,null,da,a)}
+  minuzie.clear();if(terzo.length){const q=new Quartiere('Close fittings',u,material,terzo);q.layers.set(7);root.add(q);meshes.push(q)}} // main camera only: too fine for shadows and mirrors
   for(const w of Q.wires||[])root.add(w)
   // the grass keeps off these too, and the warm-up links and uploads them
   houses.userData.meshes?.push(...meshes)

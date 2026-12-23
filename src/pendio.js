@@ -491,7 +491,10 @@ void main(){
   vec3 N0=normalize(N);
   // (in the road's mirror never from below: a lot a hand higher than the road lay over its own pools like yellow paint, lieve.js)
   if(passId>.5&&passId<1.1&&dot(N0,cameraPosition-P)<0.)discard;
-  ${real?'misura(P);':''}
+  ${real?`misura(P);
+  #ifdef LONTANO
+  guarda(P); // (what grows there, by the map: valle.js)
+  #endif`:''}
   // One way out: whatever is found here leaves in one variable, and the air is
   // laid over it once at the end. (The compiler writes every call out in full.)
   vec3 esce=vec3(0.);float veil=1.,dopo=1.;
@@ -619,7 +622,7 @@ void main(){
     vec4 tl=terrainLight(P);
     #ifdef LONTANO
     gCavo=min(vFar.w,20.);gCampi=remote;gPini=coniferAt(P.xz,mix(.3,.85,smoothstep(800.,1100.,P.y+${(real?.datum??0).toFixed(1)})));
-    folto=smoothstep(1150.,1440.,dist)*(1.-snowCover)*(1.-smoothstep(25.,60.,vFar.w))*prova3.x;
+    folto=smoothstep(1150.,1440.,dist)*(1.-smoothstep(25.,60.,vFar.w))*prova3.x;
     if(prova3.x>.5&&prova3.w>1.5)folto=max(folto,.85*smoothstep(260.,420.,dist)*(1.-snowCover)*(1.-smoothstep(25.,60.,vFar.w)));
     if(folto<1.){
       far=remote<1.?highlandColour(P,N0)*mix(1.,.55+.45*tl.y,tl.w):vec3(0.);
@@ -1061,14 +1064,15 @@ void main(){
     }
     #endif
     col=mix(col,mix(vec3(.8),mix(vec3(.13,.085,.05),vec3(.24,.17,.1),B.r),.8*bits),snow);
-    float line=${footGLSL}+straggle(coord.y,sign(coord.x)),e=lat-${crestGLSL}+${footGLSL}-line,hump=lat<6.6?vBank*exp(-e*e/.3):0.;
+    float line=${footGLSL}+straggle(coord.y,sign(coord.x)),e=lat-${crestGLSL}+${footGLSL}-line,hump=lat<6.6?vBank*exp(-e*e/(e<0.?.3:1.1)):0.;
     float on=lat<6.6?max(smoothstep(.06,.3,hump),smoothstep(.03,.2,vBank)*(1.-smoothstep(-.3,0.,e))):0.;
     if(on>.01){
       // Thrown up by the plough (neve.js). Its slope comes from its section, per pixel.
       float near=1.-smoothstep(16.,50.,dist);vec2 rim=vec2(-1.,0.);
       vec4 Z=near>0.?zolle(coord.y,lat,line,rim):vec4(0.,0.,0.,.5);
-      leaning=.72*e/.3*vBank*exp(-e*e/.3);
-      if(e<0.)leaning=min(leaning,neveLean(9.,0.)*vBank*(1.-smoothstep(-.25,.1,e)));
+      // (over the crest it goes from one side to the other within two hands, and the crest wanders: where the two met at e=0 a double line ran along the bank as if drawn with a ruler)
+      float ec=e+.22*(texture2D(fields,P.xz*.31+vec2(.11,.7)).g-.5)+.12*(B.a-.5),over_=.72*ec/(ec<0.?.3:1.1)*hump;
+      leaning=mix(min(over_,neveLean(9.,0.)*vBank*(1.-smoothstep(-.3,.16,ec))),over_,smoothstep(-.04,.24,ec));
       leaning*=neveLean(lat,line)/neveLean(9.,0.);
       float ee=dot(dX,dX),gg=dot(dY,dY),kk=dot(dX,dY);
       vec3 go=(dX*(gL.x*gg-gL.y*kk)+dY*(gL.y*ee-gL.x*kk))/max(ee*gg-kk*kk,1e-14);

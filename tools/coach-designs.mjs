@@ -833,7 +833,7 @@ export function sedan({trooper=false,lite=false}={}){
   skinFinish(mesh,wm,{axles:S.axles,track,R:S.R},body)
   const shapes=skinShapes(mesh,S,mir,{roof:1.44,lip:.76,hatch:1.0})
   return {body:mesh,wheel:wm,header:[track,S.R,S.R,S.axles[1],S.axles[0],S.tail],shapes,
-    rim:[rim,width/2,trooper?8:10],stripe:trooper?[.74,-.15]:null}
+    rim:[rim,width/2,trooper?8:10],stripe:trooper?[.74,-.15]:null,calipers:trooper&&.8}
 }
 
 // ------------------------------------------------------------------ inserts

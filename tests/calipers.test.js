@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises'
 import * as T from 'three'
 import {prepareCalipers} from '../src/calipers.js'
 import {PanelDamage} from '../src/damage.js'
-import {Motor,lineup,vehicleData} from '../src/motor.js'
+import {Motor,rimessa,vehicleData} from '../src/motor.js'
+import {sameArray,sameThing} from './uguale.mjs'
 
 // Exercise the actual Blender packer and decoder contract offline.
 async function readCars(){
@@ -12,8 +13,9 @@ async function readCars(){
   globalThis.fetch=async path=>new Response(await readFile(new URL('../public/'+path,import.meta.url)))
   try{
     const cars=[]
-    for(let id=0;id<lineup.length;id++){
-      cars.push({hero:await vehicleData(id),traffic:await vehicleData(id,true)})
+    for(const id of rimessa){
+      const hero=await vehicleData(id)
+      if(hero.calipers)cars.push({hero,traffic:await vehicleData(id,true)}) // (off-roader, plow and bus hide theirs inside the wheel)
     }
     return cars
   }finally{globalThis.fetch=original}
@@ -76,7 +78,7 @@ test('Brake positions follow steering and impact camber without spinning or cont
     const {geometry}=brakes(car)
     const {position,normal}=geometry.attributes
     assert.notEqual(geometry,brakes(other).geometry)
-    assert.deepEqual(position.array,rest)
+    sameArray(position.array,rest)
     car.pose(.1,.4,.03,-.05,-.02,0,0,false,.11)
     checkPose(car,origin)
     const version=position.version
@@ -88,12 +90,12 @@ test('Brake positions follow steering and impact camber without spinning or cont
     car.pose(42,-.438,0,0,0,0,0)
     assert.ok(!car.rims[2].position.equals(origin[2]))
     checkPose(car,origin)
-    assert.deepEqual(brakes(other).geometry.attributes.position.array,rest)
-    assert.deepEqual(hero.calipers.position,rest)
+    sameArray(brakes(other).geometry.attributes.position.array,rest)
+    sameArray(hero.calipers.position,rest)
     assert.deepEqual(hero.calipers.normal,restNormals)
     damage.repair()
     car.pose(0,0,0,0,0,0,0)
-    assert.deepEqual(position.array,rest)
+    sameArray(position.array,rest)
     // (the drawn normals lie four numbers apart, those of the packet three: src/calipers.js)
     assert.ok(restNormals.every((v,i)=>v===normal.array[Math.floor(i/3)*normal.itemSize+i%3]))
     damage.dispose()
@@ -102,8 +104,8 @@ test('Brake positions follow steering and impact camber without spinning or cont
     car.material.dispose()
     assert.equal(released,1)
     const returned=vehicle(hero)
-    assert.deepEqual(brakes(returned).geometry.attributes.position.array,rest)
-    assert.equal(returned.shell.geometry,hero.body)
+    sameArray(brakes(returned).geometry.attributes.position.array,rest)
+    sameThing(returned.shell.geometry,hero.body)
     returned.material.dispose()
     other.material.dispose()
   }

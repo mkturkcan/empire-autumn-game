@@ -447,14 +447,19 @@ class Orizzonte{
     const n=jump?AZ:AZ/8,p=this.at,d=this.next,half=T.DataUtils.toHalfFloat
     for(let i=0;i<n&&this.k>0;i++){
       const k=--this.k,a=((k+.5)/AZ-.5)*2*Math.PI,sx=Math.sin(a),cz=-Math.cos(a)
-      // (z: how far off the water ends, 0 where there is none)
-      let best=0,at=400,wet=false,last=30,shore=0
-      for(let r=30;r<5200;r*=1.22){
-        const h=farHeight(p.x+sx*r,p.z+cz*r)-p.y,t=(h+(r>90?11:0))/r;if(t>best){best=t;at=r}
-        if(!shore){if(h<0)wet=true;else if(wet){let a=last,b=r;for(let q=0;q<4;q++){const m=(a+b)/2;if(farHeight(p.x+sx*m,p.z+cz*m)<p.y)a=m;else b=m}shore=b}}
+      // (z: how far off the water ends, 0 where there is none; w: the end of the water behind that, where a spit of land lies in it)
+      let best=0,at=400,wet=false,last=30,shore=0,next=0,again=false
+      for(let r=30;r<9500;r*=1.22){
+        const h=farHeight(p.x+sx*r,p.z+cz*r)-p.y
+        // (What stands between the road and the water is behind the back of all that the water shows. A road 65 m above the Hudson was itself its horizon, 30 m off.)
+        if(h<0&&!wet){wet=true;best=0;at=r}
+        const t=(h+(r>90&&h>0?11:0))/r;if(t>best&&r<5200){best=t;at=r} // (trees stand on land only)
+        if(!shore||!next){if(h>=0&&(shore?again:wet)){let a=last,b=r;for(let q=0;q<4;q++){const m=(a+b)/2;if(farHeight(p.x+sx*m,p.z+cz*m)<p.y)a=m;else b=m}if(shore)next=b;else shore=b}else if(shore&&h<0)again=true}
         last=r
       }
-      d[4*k]=half(best);d[4*k+1]=half(at);d[4*k+2]=half(shore)
+      if(wet&&!shore){shore=last;at=Math.max(at,last)} // (water to the end of the survey)
+      if(again&&!next)next=last
+      d[4*k]=half(best);d[4*k+1]=half(at);d[4*k+2]=half(shore);d[4*k+3]=half(next)
     }
     if(this.k)return
     this.data.set(d);this.centre.copy(p);this.texture.needsUpdate=true
@@ -490,7 +495,7 @@ class Vapore{
     const n=Math.min(WISPS,list.length)
     for(let k=0;k<n;k++){
       const [d,x,z,i,j]=list[k],r=3.4+6*h(i,j,4)**2
-      this.puffs.set([x,level+.25*r,z,r],4*k)
+      this.puffs.set([x,level,z,-r],4*k) // (below nought: flat shreds on the water, mistMaterial)
       this.breath.set([(26+Math.round(40*h(i,j,5)))/2048,h(i,j,6),dense*(.16+.2*h(i,j,7))*Math.min(1,(R*S-d)/60,(d-near)/near)],3*k)
     }
     const g=this.mesh.geometry;g.instanceCount=n;g.attributes.puff.needsUpdate=g.attributes.breath.needsUpdate=true

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Scene} from 'three'
 import {ContactTrails} from '../src/contact-trails.js'
+import {sameArray} from './uguale.mjs'
 
 function ribbon(hz,lamps=0){
   const scene=new Scene()
@@ -41,6 +42,6 @@ test('Wheel marks have the same endpoints from 30 Hz through high frame rates an
 test('Switching on headlights cannot dry the road underneath a car',()=>{
   const dry=ribbon(144,0)
   const lit=ribbon(144,1)
-  assert.deepEqual(dry.tracks.attributes[3].array,lit.tracks.attributes[3].array)
-  assert.deepEqual(dry.spray.attributes[2].array,lit.spray.attributes[2].array)
+  sameArray(dry.tracks.attributes[3].array,lit.tracks.attributes[3].array)
+  sameArray(dry.spray.attributes[2].array,lit.spray.attributes[2].array)
 })

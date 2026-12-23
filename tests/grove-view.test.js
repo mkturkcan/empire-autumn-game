@@ -4,6 +4,7 @@ import {BoxGeometry,Group,InstancedMesh,MeshBasicMaterial,PerspectiveCamera,Colo
 import {GroveView} from '../src/grove-view.js'
 import {corridor,roadData} from '../src/road.js'
 import {profiles,effectPlan,reflectionSchedule} from '../src/fidelity.js'
+import {sameArray} from './uguale.mjs'
 
 function set(id,placements){
   const host=new InstancedMesh(new BoxGeometry(1,2,1),new MeshBasicMaterial(),placements.length)
@@ -53,7 +54,7 @@ test('Packing excludes hidden crowns and preserves colour, source transforms and
   host.visible=true
   garden.select(false)
   assert(!mesh.visible&&host.visible)
-  assert.deepEqual(host.instanceMatrix.array,original)
+  sameArray(host.instanceMatrix.array,original)
 })
 test('Structural and twig streams overlap for the full dissolve and far trees keep their original buffer',()=>{
   const mid=set(18,[[1,-7,0,1],[1,-28,0,1],[1,-7,0,0],[1,-125],[3,-137]])
@@ -80,7 +81,7 @@ test('At distance the rail silhouette reuses only valid vertices from the comple
     assert.equal(contour,p.contour.length)
     assert.equal(contour%3,0)
     assert(contour<p.far)
-    assert.deepEqual(works.index.array.subarray(worksFull),p.contour)
+    sameArray(works.index.array.subarray(worksFull),p.contour)
     assert(works.index.array.every(i=>i<works.attributes.position.count))
     sections++
   }

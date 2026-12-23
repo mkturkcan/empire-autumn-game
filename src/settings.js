@@ -2,6 +2,7 @@ import {icon} from './icons.js'
 import {clamp,real} from './route.js'
 import {schermo} from './schermo.js'
 import {lite,machine,rich} from './leggero.js'
+import * as rete from './staffetta.js'
 
 export const touchLabels={
   steering:['Slider','Buttons','Tilt'],
@@ -23,7 +24,8 @@ export const groups=[
     ['fullscreen','Fullscreen','Use the entire screen when supported by the browser. The F key switches it as well.']
   ]],
   ['Driving',[
-    ['assist','Handling','Tour helps you hold a line. Sport gives the rear wheels more freedom to slide.'],
+    ['handling','Handling','Realistic: four tires that grip and let go one by one, under a body whose weight moves when you brake and turn. Classic is the lighter feel of the earlier versions. Each keeps its own best times; races and time trials change over at their next start.'],
+    ['assist','Driving help','Tour holds your line, slows for a bend you would miss and keeps the tail in. Sport leaves the line to you and lets the car slide a little before it helps.'],
     ['gearbox','Transmission','Shift manually with paddles or let the gearbox choose.'],
     ['traffic','Road traffic','Add passing cars and oncoming traffic in free drive.'],
     ['rival','Time trial rival','Follow your best run or the reference car.'],
@@ -68,7 +70,11 @@ export function lockReason(app,key){
   if(key==='fullscreen'&&!schermo.can)return 'Unavailable'
   return ''
 }
-export function preferenceRows(app,labels,group){
+// What the graphics driver would not take runs with shorter programs (staffetta.js knows which). It is said where the graphics are chosen, only then.
+const simpler='Your graphics driver refused the full version of these. Try again loads the road once more and asks it again.'
+const short=l=>l.length>4?l.slice(0,3).join(', ')+' + '+(l.length-3):l.join(', ')
+export const helpOf=(group,action)=>action==='riprova'?simpler:groups[group][1].find(([key])=>'set-'+key===action)?.[2]??''
+export function preferenceRows(app,labels,group,less=group===0?rete.ridotti?.()??[]:[]){
   const p=app.prefs
   const tabs='<div class="settingTabs" role="group" aria-label="Settings categories">'+
     groups.map(([title],i)=>'<button data-action="tab-'+i+'" aria-pressed="'+(i===group)+'">'+title+'</button>').join('')+'</div>'
@@ -90,6 +96,8 @@ export function preferenceRows(app,labels,group){
     }
     return '<button class="row" data-action="'+action+'"'+extra+(blocked?' aria-disabled="true"':'')+'><span>'+title+'</span>'+control+'</button>'
   })
+  const wait=app.state.pair?'Private drive':app.state.racing||app.state.competing?'After the race':''
+  if(less.length)items.splice(1,0,'<button class="row" data-action="riprova"'+(wait?' aria-disabled="true"':'')+'><span>Simpler shading: '+short(less)+'</span>'+(wait?'<span class="disabledReason">'+wait+'</span>':'<span class="end">Try again</span>')+'</button>')
   return tabs+'<nav class="setList" aria-label="'+groups[group][0]+'">'+items.join('')+'</nav><p class="optionHelp"></p>'
 }
 export function adjustVolume(menu,target,commit){

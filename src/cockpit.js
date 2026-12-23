@@ -1,35 +1,66 @@
 import * as T from 'three'
 import {asset,binary} from './asset.js'
 import {CabinLight,cabinSun} from './cabin-light.js'
+import {Sacco} from './sacco.js'
 import {seatCamera} from './photo-views.js'
 import {common} from './light.js'
 import {clamp,heading,real} from './route.js'
 import {makeInstruments,mechanicalReadings,paddleTravel,auxiliarySweep,consoleTravel,clutchTravel} from './cockpit-dials.js'
-import {makeGrip} from './cockpit-hands.js'
+import {makeMani,OSSA} from './mani.js'
+import {prese} from './ossa.js'
 import {cockpitFit} from './fleet.js'
+import {scoperta,seduta,aperte} from './scoperta.js'
 import {makeHide} from './cockpit-grain.js'
+import {quando} from './primo.js'
 import {createGlassState,weatherVertex,weatherPane} from './cockpit-weather.js'
-import {cofano} from './vernice.js'
+import {cofano,riflesso} from './vernice.js'
 import {ripresa} from './ripresa.js'
 import {carta} from './carta.js'
-import {machine} from './leggero.js'
+import {lite,machine} from './leggero.js'
 import {scarta} from './risparmio.js'
+import {interno,tessuti,illumina,sciogli,assottiglia} from './sellaio.js'
+import {cabina,posto} from './cabina.js'
+import {stanza,Sala} from './salotti.js'
+import {conStemma,marche} from './stemmi.js'
+import {conPrua,orlo} from './prua.js'
+import {models as catalogo} from './fleet.js'
 
 const vert=common+weatherVertex+/*glsl*/`
   attribute vec3 finish;
-  uniform vec4 palms[2],sleeves[2],gripShade;
-  uniform vec2 gripCurve;
-  uniform vec3 wrists[2];
+  uniform vec4 gripShade;
   uniform vec4 dialAngle;
   uniform vec2 shiftPull;
   uniform vec4 controls;
   uniform float clutch${real?',scia':''};
   vec3 twist(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
+  #ifdef MANO
+  attribute vec4 ossi,pesi,mossa0,mossa1,mossa2;
+  uniform vec4 gomiti; // how far each elbow stands from the posture in which its sleeve is kept: towards the straight one, towards the bent one
+  uniform vec4 ossa[${4*OSSA}]; // for each bone of the right hand, then of the left: how it has turned and moved since the hand was made (mani.js)
+  ${real?`#ifndef CABIN_DEPTH
+  varying vec4 gira;
+  varying vec3 nb;
+  varying float riga;
+  #endif`:''}
+  vec4 giro,via;
+  void osso(float i,float w,int lato){
+    if(w<.002)return;
+    int b=lato+2*int(i+.5);
+    vec4 q=ossa[b];
+    if(dot(q,giro)<0.)w=-w;
+    giro+=w*q;via+=w*ossa[b+1]; // (dual quaternions: a joint that bends and a sleeve that is wrung keep their thickness)
+  }
+  #endif
   varying vec2 st;
   varying vec3 localPos, worldPos, worldNormal, ray;
   varying float occ;
   varying float sunlight;
   flat varying int surface;
+  flat varying float segno; // for the history of the picture (reconstruct.js): .06 turns with the wheel, .08 hands and sleeves, .04 the rest, .02 mirrors
+  ${real?`#if !defined(CABIN_PANE)&&!defined(CABIN_DEPTH)
+  attribute vec4 luce; // (tools/cabina/luce.mjs, sellaio.js)
+  varying vec4 giorno;
+  #endif`:''}
   #ifdef CABIN_PANE
   uniform vec3 cabinEye;
   uniform float cabinStep;
@@ -69,63 +100,25 @@ const vert=common+weatherVertex+/*glsl*/`
     #endif
     vec3 displaced,posedNormal=normal;
     int role=int(finish.z+.5);
+    bool ruota=role==20;if(ruota)role=0; // (segna(), below)
     occ=finish.y;
-    if((finish.x>=45.&&finish.x<=53.)||finish.x==57.||finish.x==69.){
-      int side=position.x>0.?1:0;
-      float t=clamp((-.028-position.y)/.083,0.,1.);
-      float arm=t*t*(3.-2.*t);
-      vec4 palm=palms[side];
-      vec4 pose=normalize(mix(palm,sleeves[side],arm));
-      vec3 joint=vec3(sign(position.x)*.214,-.054,.074);
-      vec3 offset=position-joint;
-      float curve=gripCurve[side];
-      if(abs(curve)>.00001&&position.y>-.087){
-        // Follow the local bend of the hoop from the little finger to
-        // the index. Account for the shear when lighting the leather.
-        float reach=position.y>0.?.044:.028;
-        float t=min(1.,abs(position.y)/reach);
-        float u=min(1.,(position.y+.087)/.043);
-        float s=t*t*(3.-2.*t),w=u*u*(3.-2.*u);
-        offset.x+=curve*s*w;
-        float slope=6.*(sign(position.y)*w*t*(1.-t)/reach+s*u*(1.-u)/.043);
-        posedNormal.y-=curve*slope*normal.x;
-      }
-      displaced=wrists[side];
-      if(position.y<-.028){
-        // Integrate the wrist's turn along its centreline. Rotating every
-        // sleeve ring around a single point kinks the cuff under full lock.
-        // The finger joints stay anchored to the rim above the little finger.
-        vec3 line=vec3(sign(position.x)*.272,-1.,.364);
-        float distanceFromWrist=-position.y-.054;
-        float handLength=.083*(t-t*t*t*(1.-.5*t))-.026;
-        float armLength=distanceFromWrist-handLength;
-        offset-=line*distanceFromWrist;
-        displaced+=twist(line,palm)*handLength+twist(line,sleeves[side])*armLength;
-        float lift=smoothstep(.02,.138,wrists[side].y);
-        displaced.xy+=vec2(sign(position.x)*min(.034,.213*armLength),-.018*arm)*lift;
-      }
-      displaced+=twist(offset,pose);
-      if(modelID<1.5&&position.z<.002&&abs(displaced.x)<.161&&displaced.y>-.062&&displaced.y<.094){
-        // The index and middle fingers pull the blade. As the wheel turns,
-        // the stationary paddle can also press the other finger pads.
-        // Work in the pitched column frame, where Z points at the driver.
-        float x=abs(displaced.x),y=displaced.y;
-        float pull=side==0?shiftPull.x:shiftPull.y;
-        float travel=pull*smoothstep(.081,.134,x);
-        float reach=smoothstep(-.062,-.048,y)*(1.-smoothstep(.079,.094,y));
-        float contact=reach*smoothstep(.094,.106,x)*(1.-smoothstep(.143,.161,x));
-        float curl=role>=7?(1.-smoothstep(.143,.17,abs(position.x)))*(1.-smoothstep(-.032,.002,position.z)):0.;
-        // Include the raised enamel inset. Ease the hide onto its face,
-        // allowing 1.2 mm of softness at the point of contact.
-        y-=modelID<.5?.003:.008;
-        float cap=smoothstep(.022,.034,y)*(1.-smoothstep(.060,.071,y))*(1.-smoothstep(.132,.14,x));
-        float depth=-.03822+.00144*cap+.00979*travel*(1.-curl)-displaced.z;
-        float compression=.5*(depth+sqrt(depth*depth+5.33e-7));
-        displaced.yz+=contact*(vec2(modelID<.5?-.00024:.00014,.00979)*travel*curl+vec2(0.,compression));
-      }
-      posedNormal=twist(posedNormal,pose);
-      bent=0.;
-    }else if(role>=11){
+    #ifdef MANO
+    // Every corner of the hide goes with up to four bones.
+    int lato=position.x>0.?0:${2*OSSA};
+    giro=vec4(0.);via=vec4(0.);
+    osso(ossi.x,pesi.x,lato);osso(ossi.y,pesi.y,lato);osso(ossi.z,pesi.z,lato);osso(ossi.w,pesi.w,lato);
+    float unita=inversesqrt(dot(giro,giro));giro*=unita;via*=unita;
+    vec3 stoffa=position;
+    if(finish.x==69.){ // the folds of a sleeve open and close with the elbow (tools/cabina/manica.mjs)
+      vec2 q=position.x>0.?gomiti.xy:gomiti.zw;
+      stoffa+=.032*(q.x*mossa0.xyz+q.y*vec3(mossa0.w,mossa1.xy));posedNormal=safeNorm(normal+2.*(q.x*vec3(mossa1.zw,mossa2.x)+q.y*mossa2.yzw));
+    }
+    displaced=twist(stoffa,giro)+2.*(giro.w*via.xyz-via.w*giro.xyz+cross(giro.xyz,via.xyz));posedNormal=twist(posedNormal,giro);bent=0.;
+    ${real?`#ifndef CABIN_DEPTH
+    gira=giro;nb=normal;riga=finish.z;
+    #endif`:''}
+    #else
+    if(role>=11){
       bent=0.;
       displaced=position;
       if(role==14){
@@ -188,6 +181,7 @@ const vert=common+weatherVertex+/*glsl*/`
         bent=amount;
       }
     }
+    #endif
     vec4 p=modelViewMatrix*vec4(displaced,1.);
     #ifndef CABIN_DEPTH
     localPos=position;
@@ -199,6 +193,14 @@ const vert=common+weatherVertex+/*glsl*/`
     sunlight=.25*(surfaceLight(worldPos-passo,n)+2.*surfaceLight(worldPos,n)+surfaceLight(worldPos+passo,n));`
     :'sunlight=surfaceLight(worldPos,safeNorm(n));'}
     surface=int(finish.x+.5);
+    #ifdef MANO
+    segno=.08;
+    #else
+    segno=ruota?.06:.04;
+    #endif
+    ${real?`#ifndef CABIN_PANE
+    giorno=vec4(luce.xyz*length(luce.xyz),luce.w*luce.w);
+    #endif`:''}
     #ifdef CABIN_PANE
     dashReturn=surface==26&&cabinStep>0.?dashboardReflection():vec4(0.);
     #endif
@@ -212,6 +214,7 @@ const interfaces=/*glsl*/`
   varying vec3 localPos, worldPos, worldNormal, ray;
   varying float occ;
   flat varying int surface;
+  flat varying float segno;
   uniform sampler2D beads;
   uniform samplerCube probe;
   uniform mat3 carInverse;
@@ -234,7 +237,21 @@ const cabin=/*glsl*/`
   uniform float chronoTime, driveLoad, lateralG, rainRate;
   uniform float revs;
 `+(real?cofano:'')+/*glsl*/`
-  vec3 rear(bool wing,vec3 V,vec3 N){
+`+(real&&machine.metal?`  // On a Mac this picture has one sample a point (below: rearMap), and the glass shows it more than twice as large: every edge in it stood in stairs. So the edge is
+  // followed: from the four corners the way it runs, then two looks along it, and two farther out if they bring in nothing strange (after Lottes).
+  float chiaro(vec2 uv){vec3 c=min(textureLod(rearView,uv,0.).rgb,vec3(30.));float l=dot(c,vec3(.3,.59,.11));return l/(1.+l);}
+  vec3 retro(vec2 uv){
+    vec2 px=1./vec2(textureSize(rearView,0)),h=.5*px;
+    float a=chiaro(uv-h),b=chiaro(uv+vec2(h.x,-h.y)),c=chiaro(uv+vec2(-h.x,h.y)),d=chiaro(uv+h),lo=min(min(a,b),min(c,d)),hi=max(max(a,b),max(c,d));
+    vec3 m=clamp(textureLod(rearView,uv,0.).rgb,0.,30.);
+    if(hi-lo<.04*hi+.004)return m;
+    vec2 e=vec2(c+d-a-b,a+c-b-d);
+    e=clamp(e/(min(abs(e.x),abs(e.y))+max((a+b+c+d)*.03125,.004)),-6.,6.)*px;
+    vec3 n=.5*(textureLod(rearView,uv-e/6.,0.).rgb+textureLod(rearView,uv+e/6.,0.).rgb),w=.5*n+.25*(textureLod(rearView,uv-.5*e,0.).rgb+textureLod(rearView,uv+.5*e,0.).rgb);
+    float l=dot(w,vec3(.3,.59,.11));l/=1.+l;
+    return clamp(l<lo||l>hi?n:w,0.,30.);
+  }
+`:'')+/*glsl*/`  vec3 rear(bool wing,vec3 V,vec3 N){
     vec2 p=st-.5;
     bool left=localPos.x<0.;
     vec2 center=wing?vec2(left?.707:.293,.486):vec2(.5,.501);
@@ -256,20 +273,28 @@ const cabin=/*glsl*/`
       }
     }
     vec3 env=textureLod(probe,reflect(-V,N),2.).rgb;
-    vec3 col=mix(env*.805,`+(real?'clamp(texture2D(rearView,uv).rgb,0.,30.)':'texture2D(rearView,uv).rgb')+/*glsl*/`,live);
+    vec3 col=mix(env*.805,`+(real?machine.metal?'retro(uv)':'clamp(texture2D(rearView,uv).rgb,0.,30.)':'texture2D(rearView,uv).rgb')+/*glsl*/`,live);
     float rim=min(.5-abs(p.x),.5-abs(p.y));
-    col*=wing?vec3(.785,.859,.923):vec3(.893,.911,.924);
-    col=mix(col,col*.37,smoothstep(.417,.524,abs(p.x))*.73);
-    col+=.042*(1.-smoothstep(.0,.012,rim));
+`+(real?`    // (silver gives back nine tenths of the light, blue a little more; what the glass itself adds is next to nothing. With a veil of the sky over it every shadow was grey.)
+    col*=wing?vec3(.85,.885,.915):vec3(.875,.893,.905);
+    col*=mix(.42,1.,smoothstep(.001,.014,rim)); // the bevel
+`:`    col*=wing?vec3(.785,.859,.923):vec3(.893,.911,.924);
+`)+/*glsl*/`    col=mix(col,col*.37,smoothstep(.417,.524,abs(p.x))*.73);
+`+(real?`    col+=.03*smoothstep(.004,.012,rim)*(1.-smoothstep(.012,.021,rim))+vec3(.002,.0025,.003)+.006*env;
+`:`    col+=.042*(1.-smoothstep(.0,.012,rim));
     col+=vec3(.019,.024,.027)+.034*env;
-    if(wing){
+`)+/*glsl*/`    if(wing){
       vec4 drops=texture2D(beads,st*vec2(.42,.215));
       col=mix(col,col*.38+pow(abs(drops.g-.5)*2.,3.)*.8,drops.b*damp*.48);
       float ownSide=(left?p.x:-p.x)-.411-(p.y+.37)*.132;
       float flank=live*smoothstep(-.012,.003,ownSide)*(1.-smoothstep(-.17,.109,p.y));
-      vec3 body=`+(real?'pow(max(paintRGB,vec3(.02)),vec3(2.2))*1.4':'paintRGB')+/*glsl*/`*(.396-.183*p.y)+col*.181;
+`+(real?/*glsl*/`      // One looks along the door: it gives back what lies beside it, turned round at its edge and pressed together by its curve. In a single tone it was a green wedge.
+      vec3 accanto=flank>0.?min(texture2D(rearView,uv+vec2((left?3.4:-3.4)*ownSide*scale.x,0.)).rgb,vec3(4.)):vec3(0.);
+      vec3 body=pow(max(paintRGB,vec3(.02)),vec3(2.2))*(.55-.25*p.y)*(.35+.65*sat(dot(accanto,vec3(1.5,2.95,.55))))+accanto*mix(.42,.2,smoothstep(0.,.07,ownSide));
+      body+=accanto*.3*(1.-smoothstep(.001,.012,abs(ownSide-.017)));
+`:/*glsl*/`      vec3 body=paintRGB*(.396-.183*p.y)+col*.181;
       body+=.138*(1.-smoothstep(.001,.014,abs(ownSide-.017)));
-      col=mix(col,body,flank);
+`)+/*glsl*/`      col=mix(col,body,flank);
     }else{
       // The glass is seen through the sloped backlight.
       float deck=smoothstep(.351,.46,-p.y+.162*p.x*p.x);
@@ -405,7 +430,13 @@ const cabin=/*glsl*/`
   }
   // Navigation stays free of duplicated speed, gear and status overlays.
   // Oblique steering is the moment the driver needs an unbroken route.
+  // The open two-seater (scoperta.js; trimStyle below zero): how high a ray passes over the edge of the car. 2 is outside of it.
+  float sopra(vec3 p,vec3 r){
+    float t=min((.7-p.x*sign(r.x))/max(.02,abs(r.x)),(r.z<0.?p.z+.6:.5-p.z)/max(.02,abs(r.z)));
+    return t>0.?p.y+r.y*t:2.;
+  }
   float glazingLight(vec3 p,vec3 S){
+    if(trimStyle<-.5)return smoothstep(.86,.95,sopra(p,S));
     // Intersect a sun ray with the sloping windshield and door aperture.
     // Only the interior receives these soft occluders.
     float t=(.773+.666*(p.z+1.02)-p.y)/max(.01,S.y-.666*S.z);
@@ -424,6 +455,7 @@ const cabin=/*glsl*/`
   // and rear light. Distances are left in homogeneous form so there is no
   // division at a grazing angle. The width is the reflected lobe's spread.
   vec3 reflectedOpenings(vec3 p,vec3 r,float spread){
+    if(trimStyle<-.5)return vec3(smoothstep(.9-spread,.9+spread,sopra(p,r)),0.,0.);
     float k=r.y-.666*r.z;
     float toGlass=.773+.666*(p.z+1.02)-p.y;
     vec2 f=p.xy*k+r.xy*toGlass;
@@ -484,7 +516,7 @@ const cabin=/*glsl*/`
       vec3 screen=m==20?texture2D(instruments,st,-.39).rgb:texture2D(navigation,st,-.26).rgb;
       // Painted in screen values: taken as light, black dials turned slate.
       ${real?'screen=pow(screen,vec3(2.2))*(m==21?1.3:1.25);':''}
-      gl_FragColor=vec4(instrumentGlass(screen,m,V,N,fr),.04);
+      gl_FragColor=vec4(instrumentGlass(screen,m,V,N,fr),segno);
       return;
     }
     if(m==22){
@@ -500,12 +532,12 @@ const cabin=/*glsl*/`
       if(modelID>1.5)letters=vec3(.881,.758,.519);
       if(badge&&surface==22)letters*=key.x==4.?.492:.817;
       if(all(equal(key,vec2(3.))))letters=vec3(1.,.254,.147);
-      gl_FragColor=vec4(letters*(.79+.209*occ)*ink,.04);
+      gl_FragColor=vec4(letters*(.79+.209*occ)*ink,segno);
       return;
     }
-    if(m>=54&&m<=56){gl_FragColor=vec4(instrumentGlass(supplementary(m),m,V,N,fr),.04);return;}
-    if(m==23){gl_FragColor=vec4(shiftStrip(),.04);return;}
-    if(m==24||m==25){gl_FragColor=vec4(rear(m==25,V,N),.04);return;}
+    if(m>=54&&m<=56){gl_FragColor=vec4(instrumentGlass(supplementary(m),m,V,N,fr),segno);return;}
+    if(m==23){gl_FragColor=vec4(shiftStrip(),segno);return;}
+    if(m==24||m==25){gl_FragColor=vec4(rear(m==25,V,N),.02);return;} // (.02: a mirror, for the resolve, reconstruct.js)
     if(m>=70&&m<=73){
       float state=m==70?brakeIndicators.x:m==71?brakeIndicators.y:m==72?brakeIndicators.z:rainRate;
       vec3 lens=m==73?vec3(.373,.84,1.):m==72?vec3(1.,.181,.065):vec3(1.,.621,.165);
@@ -514,7 +546,7 @@ const cabin=/*glsl*/`
       float led=smoothstep(.025,.324,state);
       float line=1.-smoothstep(.012,.188,abs(st.y-.755));
       vec3 body=vec3(.032,.036,.038)+lens*(.027+led*.834)*(1.-.42*rim);
-      gl_FragColor=vec4(body+.083*fr+(.05+.124*led)*line,.04);
+      gl_FragColor=vec4(body+.083*fr+(.05+.124*led)*line,segno);
       return;
     }
 
@@ -538,7 +570,7 @@ const cabin=/*glsl*/`
     else if(m==6||m==31){base=vec3(.622,.631,.635);metal=.763;spec=.671;smoothness=m==6?.567:.817;grain=.28;}
     else if(m==7){base=vec3(.794,.795,.771);metal=.967;spec=.917;smoothness=.935;grain=.14;}
     else if(m==8||m==29){base=vec3(.302,.308,.317);metal=.652;spec=.457;smoothness=.63;grain=.59;}
-    else if(m==9){base=vec3(.144,.151,.159);spec=.177;smoothness=.755;grain=.4;}
+    else if(m==9||m==10){base=vec3(.144,.151,.159);spec=.177;smoothness=.755;grain=.4;}
     else if(m==10){base=lacquer;spec=.127;smoothness=.791;}
     else if(m==11||m==12){base=thread;spec=.065;smoothness=.327;}
     else if(m==13){base=vec3(.449,.242,.124);spec=.182;smoothness=.758;}
@@ -555,7 +587,7 @@ const cabin=/*glsl*/`
     else if(m==35){base=classic?vec3(.543,.316,.172):vec3(.153,.155,.159);}
     else if(m==37){base=vec3(.138,.137,.14);}
     else if(m==38){base=vec3(.034,.042,.049);spec=.014;}
-    else if(m==39){gl_FragColor=vec4(.58,.972,.643,.04);return;}
+    else if(m==39){gl_FragColor=vec4(.58,.972,.643,segno);return;}
     else if(m==45)base=classic?vec3(.319,.171,.098):vec3(.128,.134,.139);
     else if(m==46)base=classic?vec3(.401,.239,.14):vec3(.179,.183,.186);
     else if(m==47){
@@ -588,7 +620,7 @@ const cabin=/*glsl*/`
         float selected=1.-step(.009,abs(localPos.z+.236-.024*sign(controls.w)));
         ink=mix(vec3(.489,.507,.52),track?vec3(1.,.271,.112):vec3(1.,.759,.39),selected);
       }
-      gl_FragColor=vec4(ink*(.797+.203*nv),.04);return;
+      gl_FragColor=vec4(ink*(.797+.203*nv),segno);return;
     }
     else if(m==63){base=vec3(.054,.058,.063);spec=.174;smoothness=.847;grain=.142;}
     else if(m==64){base=vec3(.613,.602,.578);metal=.811;spec=.473;smoothness=.567;grain=.368;}
@@ -870,7 +902,7 @@ const cabin=/*glsl*/`
     vec3 turnX=dFdx(R),turnY=dFdy(R);
     if(exterior){
       vec3 wing=cofano(worldPos,V,N,pow(max(paintRGB,vec3(.02)),vec3(2.2)),lit,mix(.25,1.,occ),sqrt(max(dot(turnX,turnX),dot(turnY,turnY))));
-      gl_FragColor=vec4(max(wing*(1.-(.14+.237*relief.a)*smoothstep(.237,.91,bent)),vec3(.002)),.04);
+      gl_FragColor=vec4(max(wing*(1.-(.14+.237*relief.a)*smoothstep(.237,.91,bent)),vec3(.002)),segno);
       return;
     }
     `:'')+/*glsl*/`float coat=mix(spec,exterior?.917:max(.18+.614*smoothness,metal),fr);
@@ -929,7 +961,7 @@ const cabin=/*glsl*/`
     }
     float cavity=m>=45&&m<=53?.299:m==78?.083:.166;
     col*=mix(cavity,1.,occ);
-    gl_FragColor=vec4(max(col,vec3(.009)),.04);
+    gl_FragColor=vec4(max(col,vec3(.009)),segno);
   }
 `
 
@@ -972,7 +1004,7 @@ const pane=weatherPane+/*glsl*/`
 `
 export const cockpitShaders={
   light:{vertexShader:'#define CABIN_DEPTH\n'+vert,fragmentShader:'void main(){gl_FragColor=vec4(0.);}'},
-  trim:{vertexShader:vert,fragmentShader:common+interfaces+cabinSun+cabin},
+  trim:{vertexShader:vert,fragmentShader:common+interfaces+cabinSun+(real?cabin.slice(0,cabin.indexOf('  void main(){'))+interno:cabin)},
   glass:{vertexShader:'#define CABIN_PANE\n'+vert,fragmentShader:common+interfaces+pane}
 }
 
@@ -1018,7 +1050,9 @@ export function unpackCockpits(buffer){
 // Reuse the moving trim's vertices and bone uniforms in the depth pass.
 // Labels are rectangular cards with transparent spaces around the ink.
 // Exclude those surfaces entirely so depth can never cut through a dial.
+const fondi=new WeakMap() // (cars that share a cabin share this as well)
 export function cabinDepthGeometry(geometry){
+  if(fondi.has(geometry))return fondi.get(geometry)
   const indices=geometry.index.array,finish=geometry.attributes.finish.array
   const opaque=new indices.constructor(indices.length)
   let count=0
@@ -1032,11 +1066,49 @@ export function cabinDepthGeometry(geometry){
   if(count===indices.length)return geometry
   const z=new T.BufferGeometry()
   for(const [name,attr] of Object.entries(geometry.attributes))z.setAttribute(name,attr)
-  z.setIndex(new T.BufferAttribute(opaque.subarray(0,count),1))
+  z.setIndex(new T.BufferAttribute(opaque.subarray(0,count),1));fondi.set(geometry,z)
   return z
 }
+// The interior without the bonnet, wings and lamps of its own sports car, for a car that shows its own sheet through the screen (prua.js).
+// Between its dash and the foot of the other car's screen stays an opening: there the hide of the dash itself runs on and rises in a hollow curve to the glass.
+// (An upright black sheet stood there before, and looked like one.) y and z of the foot, how much it drops and comes aft to the sides.
+// It lies ahead of the instruments and goes on under the rear edge of the bonnet, so that no road shows between the two.
+// Where the bend of the bonnet's rear edge is known (orlo), the hide goes right up to it: height of the edge in the middle, how much it drops towards its corner,
+// how much from there to the posts; how far it runs on beyond the corner.
+const gronda={trooper:[1.029,.125,.14],hauler:[1.405,.10,.3,.02],coupe:[.968,.070,.02],summit:[1.168,.12,.30,.02],rally:[.955,.106,.10],volta:[.906,.015,.18,.18],fast69:[.926,.088,.12,.12],hyper:[.79,-1,.08,.3,.10,.762,.82,.15],roadster:[.925,-.425,.10,.31,.03,.70],
+  trillium:[.94,-1.03,.10,.20],shale:[1.306,.012,.10,.10],keuka:[1.072,.080,.2,.04],suv:[1.09,-1.015,.08,.08],crew:[1.383,.120,.2,.02],wagon:[1.028,.106,.2,.04],berlina:[.969,.114,.2,.04],breakneck:[.943,.126,.2,.04]}
+export function senzaMuso(shape,file,fit){
+  const g=shape.cabin,I=g.index.array,P=g.attributes.position.array,F=g.attributes.finish.array,out=new I.constructor(I.length);let n=0
+  for(let i=0;i<I.length;i+=3){
+    const v=I[i],m=F[3*v],z=Math.max(P[3*I[i]+2],P[3*I[i+1]+2],P[3*I[i+2]+2])
+    if(F[3*v+2]===0&&((m===18||m===44)&&z<-.60||m<40&&z<-1.06))continue
+    out[n++]=I[i];out[n++]=I[i+1];out[n++]=I[i+2]
+  }
+  const c=new T.BufferGeometry(),q=gronda[file],o=orlo[file],[up=0,wide=1,,aft=0]=fit??[],new_={position:[],normal:[],uv:[],finish:[],luce:[]},first=P.length/3,strip=[],hide=F.includes(67)?67:35,R=8
+  if(q)for(let i=0;i<=27;i++){
+    const e=q[3]??.16,x=o?-o[2]-e+i*2*(o[2]+e)/27:(-.99+i*.0729)*(q[6]??1),X=o?Math.min(Math.abs(x),o[2]):x,curva=o?o[1]*(X/o[2])**2:0
+    const y=(o?q[0]-q[1]*X*X-q[2]*(Math.abs(x)-X):q[0]-q[2]*x*x-.3*Math.max(0,-.66-x)-1.1*(q[7]??1)*Math.max(0,x-.35)**2)-up,z=(o?o[0]+.018+curva:q[1]+q[3]*x*x)-aft
+    const low=(o?.762:q[5]??.762)+.09*x*x,largo=o?Math.max(.05,.21-.75*curva):q[4]??.21,run=[[y-.085,z-.26],[y-.014,z-.03]]
+    for(let k=0;k<6;k++){const t=1-k/5;run.push([low+Math.max(0,y-low)*t**1.7,z+largo*(1-t)])} // (the open car: the foot of its screen stands close behind the dials, there the hide falls steeply ahead of them)
+    let way=0
+    run.forEach(([b,d],k)=>{
+      const [b0,d0]=run[Math.max(0,k-1)],[b1,d1]=run[Math.min(R-1,k+1)],l=Math.hypot(b1-b0,d1-d0),ny=(d1-d0)/l,nz=(b0-b1)/l
+      if(k)way+=Math.hypot(b-b0,d-d0)
+      new_.position.push(x/wide,b,d);new_.normal.push(0,ny,nz);new_.uv.push(x,way);new_.finish.push(hide,k<2?.6:.92,0);new_.luce.push(0,86-30*Math.min(1,x*x*1.6),-5,8)
+      if(i&&k){const a=first+R*i+k;strip.push(a-R-1,a-R,a-1,a-R,a,a-1)}
+    })
+  }
+  for(const [k,a] of Object.entries(g.attributes)){
+    const w=new_[k],all=w?.length?new a.array.constructor(a.array.length+w.length):null;if(!all){c.setAttribute(k,a);continue}
+    all.set(a.array);all.set(a.normalized&&k!=='luce'?w.map(v=>v*127):w,a.array.length);c.setAttribute(k,new T.BufferAttribute(all,a.itemSize,a.normalized))
+  }
+  const all=new I.constructor(n+strip.length);all.set(out.subarray(0,n));all.set(strip,n)
+  c.setIndex(new T.BufferAttribute(all,1));return {...shape,cabin:c,depth:null}
+}
+const mixed=(a,b,t)=>a+(b-a)*t
 export async function loadCockpit(u){
   const map=real||typeof Image==='undefined'?null:new Image(),country=carta().catch(()=>null)
+  const lights=real?binary('./models/abitacolo.bin').then(r=>r.ok?r.arrayBuffer():null).then(b=>b&&sciogli(b)).catch(()=>null):null // (the light at every corner)
   if(map){map.decoding='async';map.src=asset('./surface/relief.webp')}
   const response=await binary('./models/cockpit.bin')
   if(!response.ok)throw Error('Driver compartment data unavailable')
@@ -1046,29 +1118,34 @@ export async function loadCockpit(u){
     buffer=await new Response(stream).arrayBuffer()
   }
   const models=unpackCockpits(buffer)
+  const luci=real?await lights:null
+  if(real)illumina(models,luci)
+  models.forEach((m,i)=>assottiglia(m.wheel,i,prese[['corsa','falco','strale'][i]].r/1000))
   if(map)await map.decode()
   const gauges=makeInstruments(real?await country:map)
   // The crest and switch legends map square mask tiles to narrow strips.
   // Keep the horizontal strokes when the cap height is just a few pixels.
   gauges.stamps.anisotropy=4
   const weather=createGlassState(u)
-  const grip=makeGrip()
+  const grip=makeMani()
   // Real roads: the sky is brighter than one, and a 4K dashboard shows a
   // mirror a thousand pixels wide.
   // (on a Mac no four samples a point: a program is compiled anew for them, so the first look into the cabin made the whole scene stand still, and
   // Chrome puts all four away and fetches them back instead of settling them on the way. More points instead, see reflect.)
   const rearMap=new T.WebGLRenderTarget(336,96,{depthBuffer:true,minFilter:T.LinearFilter,...(real?{type:T.HalfFloatType,samples:machine.metal?0:4}:{})})
   rearMap.texture.name='Wing mirrors and rear glass'
-  const rearCam=new T.PerspectiveCamera(33,336/96,.13,146)
+  const rearCam=new T.PerspectiveCamera(33,336/96,.13,real?130000:146) // (as far as the main one: over a lake or down a valley the mirrors ended in the empty sky at 146 m)
   for(const layer of [1,3,5,7])rearCam.layers.enable(layer)
   const units={
-    ...u,...weather.uniforms,...grip.uniforms,carInverse:{value:new T.Matrix3()},modelID:{value:0},trimStyle:{value:0},leatherOrder:{value:new T.Vector4()},
+    // (riflesso: where each side of the cube was taken, and the road's normal. The renderer hands them out only after the cabin has been loaded, so the bonnet had
+    // zeros instead and mirrored the sky where the trees stand: turquoise, with a light blue strip along the dashboard.)
+    ...u,...riflesso,...weather.uniforms,...grip.uniforms,carInverse:{value:new T.Matrix3()},modelID:{value:0},trimStyle:{value:0},leatherOrder:{value:new T.Vector4()},
     cabinEye:{value:new T.Vector3()},brakeIndicators:{value:new T.Vector3()},
     paintRGB:{value:new T.Color()},revs:{value:0},rearView:{value:rearMap.texture},
     chronoTime:{value:0},driveLoad:{value:0},lateralG:{value:0},hideMap:{value:null},
     dialAngle:{value:new T.Vector4()},shiftPull:{value:new T.Vector2()},
     controls:{value:new T.Vector4()},clutch:{value:0},
-    cabinStep:{value:0},cabinShadow:{value:null},cabinVP:{value:new T.Matrix4()},
+    cabinStep:{value:0},stoffe:{value:new Float32Array(4*162)},cabinShadow:{value:null},cabinVP:{value:new T.Matrix4()},
     instruments:{value:gauges.dials},navigation:{value:gauges.radio},engraving:{value:gauges.stamps}
   }
   const params={uniforms:units,side:T.DoubleSide}
@@ -1085,7 +1162,7 @@ export async function loadCockpit(u){
   const windows=new T.Mesh(models[0].glass,glass)
   const column=new T.Group()
   column.add(wheel)
-  const hands=new T.Mesh(models[0].gloves??models[0].wheel,trim)
+  const hands=new T.Mesh(models[0].gloves??models[0].wheel,new T.ShaderMaterial({...params,...cockpitShaders.trim,defines:{MANO:''}}))
   hands.name='Verona | racing gloves'
   // Let the wheel and dashboard occlude the road before the expensive
   // wet asphalt pass. The windshield stays in the transparent queue.
@@ -1096,10 +1173,9 @@ export async function loadCockpit(u){
   root.traverse(o=>{o.layers.set(2);o.frustumCulled=false})
   body.renderOrder=-14
   wheel.renderOrder=-15
-  const blocking=new T.ShaderMaterial({...params,...cockpitShaders.light,colorWrite:false,
-    polygonOffset:true,polygonOffsetFactor:.23,polygonOffsetUnits:8})
+  const velo={...params,...cockpitShaders.light,colorWrite:false,polygonOffset:true,polygonOffsetFactor:.23,polygonOffsetUnits:8},blocking=new T.ShaderMaterial(velo),blockingHands=new T.ShaderMaterial({...velo,defines:{MANO:''}})
   const depth=[body,wheel,hands].map(part=>{
-    const mesh=new T.Mesh(part.geometry,blocking)
+    const mesh=new T.Mesh(part.geometry,part===hands?blockingHands:blocking)
     mesh.layers.set(9)
     mesh.frustumCulled=false
     mesh.renderOrder=part.renderOrder-4
@@ -1111,29 +1187,69 @@ export async function loadCockpit(u){
   windows.renderOrder=12
   const look=new T.Euler(0,0,0,'YXZ')
   const spin=new T.Quaternion(),m=new T.Matrix4(),eye=new T.Vector3(),backward=new T.Euler(-.066,Math.PI,0,'YXZ')
-  let active=-1,rearAt=-Infinity,rearD=-Infinity
+  let turned=-1,dressed=null,active=null,rearAt=-Infinity,rearD=-Infinity
+  // One of the three interiors, or what a later car makes of it: a cab of its own (cabina.js), or the same without the bonnet. Made when it is needed.
+  const forme=new Map()
+  // The wheel turns inside the car: its corners carry the mark 20, so that the history of the picture turns with it.
+  const segna=g=>{const f=g.attributes.finish,a=f.array;if(a[2]===20)return;for(let i=2;i<a.length;i+=f.itemSize)if(!a[i])a[i]=20;f.needsUpdate=true}
+  models.forEach(q=>segna(q.wheel))
+  // (the backs of the paddles in the second cabin are a number of their own: carbon like the dash, dark metal where the dash is wood; sellaio.js, tessuti)
+  for(const g of [models[1].cabin,models[1].wheel]){const f=g.attributes.finish,a=f.array;for(let i=0;i<a.length;i+=f.itemSize)if(a[i]===9&&(a[i+2]===1||a[i+2]===2)){a[i]=10;f.needsUpdate=true}}
+  const volante=new T.Matrix4(),prima=new T.Matrix4();let forse=null,girato=0
+  function forma(index,model){
+    let f=forme.get(model)
+    if(!conPrua(model)){ // (one of the three old cabins; a car of another make than theirs has its own sign on the wheel)
+      const file=catalogo[model]?.file;if(!f&&marche[file])forme.set(model,f=conStemma(models[index],file,new Sala(lite?.6:1),index))
+      return f??models[index]
+    }
+    if(!f){
+      const {file}=catalogo[model],open=aperte[file]
+      f=stanza(file,models[index],lite,illumina,sciogli)??cabina(file,models[index])??senzaMuso(models[index],file,open?[open[0],1,0,open[1]]:cockpitFit(model))
+      if(open)f=scoperta(f,...open)
+      f.cab??=open?seduta(...open):posto(file);if(f.cab&&(file==='farm'||file==='fire'))f.cab.pale=4;if(f.cab)f.cab.alte={farm:.46,fire:.46,plow:.2,bus:.2}[file]??0;{const p=!open&&f.cab&&!f.cab.modello&&prese[file==='plow'?'bus':file];if(p)assottiglia(f.wheel,index,p.r/1000,.171+f.cab.wide)}if(real)illumina([f],luci,f.cab?file:'');segna(f.wheel);f=conStemma(f,file,new Sala(lite?.6:1),f.cab&&!open?null:index);forme.set(model,f)
+    }
+    return f
+  }
+  function vesti(shape,index){
+    body.geometry=shape.cabin
+    wheel.geometry=shape.wheel
+    if(shape.gloves??models[index].gloves)hands.geometry=shape.gloves??models[index].gloves
+    windows.geometry=shape.glass
+    if(!shape.depth)shape.depth=[body,wheel,hands].map(part=>cabinDepthGeometry(part.geometry))
+    for(let j=0;j<depth.length;j++)depth[j].geometry=shape.depth[j]
+    column.position.set(shape.x,shape.y,shape.z)
+    column.rotation.x=shape.phi
+    active=shape
+    units.modelID.value=shape.cab?.modello??index // (the screens of a salotto are flat glass, whatever its base)
+    units.lastra.value.forEach((v,i)=>v.set(...shape.cab?.lastra[i]??[0,0,0,0]))
+    rearAt=-Infinity
+  }
+  // What the first picture from this seat would wait for on the processor, one piece a call, while nobody sits in it: the pattern of the hides (30 ms), the shape of
+  // the car's own cab (30 to 120 ms, the long one), geometries, first drawing of the dials. True when nothing is left. It shows nothing and touches nothing of the picture outside.
+  function prepara(s,car){
+    const index=car.data.id,model=car.data.model
+    if(root.visible)return true
+    if(real&&!units.hideMap.value){units.hideMap.value=makeHide();return false}
+    if(conPrua(model)&&!forme.has(model)){forma(index,model);return false}
+    const shape=forma(index,model);if(active!==shape){vesti(shape,index);return false}
+    if(pronti!==shape){pronti=shape;gauges.update(s,index,!!api.imperial,u.lampsOn?.value??s.lamps,catalogo[model]?.file);return false}
+    return true
+  }
+  // Where the driver's shoulder is, from his eye, in the frame of the wheel (millimetres, right side).
+  const spalla=(q,e)=>{const c=Math.cos(q.phi),i=Math.sin(q.phi),y=(e[1]-q.y-.2005)*1000,z=(e[2]-q.z+.054)*1000;return [190,y*c+z*i,-y*i+z*c]}
+  let pronti=null
+  const dove={x:0,y:0,sx:1,diviso:false} // where the cabin stands in the car, for the cracks of its screen (cockpit-weather.js)
   function update(s,cam,car,photo=null,glance=0){
     const index=car.data.id
-    if(active!==index){
-      const shape=models[index]
-      body.geometry=shape.cabin
-      wheel.geometry=shape.wheel
-      if(shape.gloves)hands.geometry=shape.gloves
-      windows.geometry=shape.glass
-      if(!shape.depth)shape.depth=[body,wheel,hands].map(part=>cabinDepthGeometry(part.geometry))
-      for(let j=0;j<depth.length;j++)depth[j].geometry=shape.depth[j]
-      column.position.set(shape.x,shape.y,shape.z)
-      column.rotation.x=shape.phi
-      active=index
-      units.modelID.value=index
-      rearAt=-Infinity
-    }
+    const shape=forma(index,car.data.model),cab=shape.cab
+    if(active!==shape)vesti(shape,index)
     units.hideMap.value??=makeHide()
     units.chronoTime.value=(s.timing??s.time??0)%3600
     units.driveLoad.value=clamp(s.driveLoad??s.throttle??0,0,1)
     units.brakeIndicators.value.set(s.abs||0,s.tcs||0,s.brakeLight??s.brake??0)
     units.lateralG.value=clamp((s.ay||0)/9.81,-2,2)
-    mechanicalReadings(s,!!api.imperial,units.dialAngle.value)
+    const file=catalogo[car.data.model]?.file
+    mechanicalReadings(s,!!api.imperial,units.dialAngle.value,file)
     paddleTravel(s,units.shiftPull.value)
     const lever=consoleTravel(s,index,units.controls.value)
     const knob=index===2?.599:.558
@@ -1142,25 +1258,38 @@ export async function loadCockpit(u){
     units.clutch.value=clutchTravel(s,index)
     units.paintRGB.value.copy(car.params.paintRGB.value)
     units.revs.value=clamp(s.rpm/s.maxRPM,0,1.12)
-    gauges.update(s,index,!!api.imperial,u.lampsOn?.value??s.lamps)
-    weather.update(s,car.panelDamage,index)
+    gauges.update(s,index,!!api.imperial,u.lampsOn?.value??s.lamps,file)
+    {const fit=cab?null:cockpitFit(car.data.model),d=dove;d.x=cab?cab.root[0]:0;d.y=cab?cab.root[1]:fit?.[0]??0;d.sx=cab?1:fit?.[1]??1;d.diviso=file==='farm'||file==='fire'||file==='bus';weather.update(s,car.panelDamage,index,d)}
     // Trucks and SUVs seat the driver higher in a wider cabin (src/fleet.js).
     const fit=cockpitFit(car.data.model)
-    units.trimStyle.value=car.data.model===3?1:0
+    if(u.cabina)u.cabina.value=cab?.pale??9 // (optics.js: the light meter)
+    units.trimStyle.value=cab?.aperta?-1:car.data.model===3?1:0
     const hide=car.params.disegno?.value[4];if(hide)units.leatherOrder.value.copy(hide);else units.leatherOrder.value.w=0
-    root.position.copy(car.shell.position)
-    if(fit)root.position.y+=fit[0]
-    root.position.applyQuaternion(car.quaternion).add(car.position)
+    const trimmed=car.data.model*8+units.trimStyle.value*4+(units.leatherOrder.value.w>.5?1:0)+units.leatherOrder.value.x
+    if(real&&trimmed!==dressed){dressed=trimmed;tessuti(units.stoffe.value,index,units.trimStyle.value>0,units.leatherOrder.value,catalogo[car.data.model]?.file)}
+    // (It hangs on the shell and leans with it. Placed without the lean, every bit of roll moved a high cab against the way that the history of the
+    // picture takes for the whole shell: digits and dials stood double in a hairpin.)
+    if(cab)root.position.fromArray(cab.root);else root.position.set(0,fit?.[0]??0,fit?.[3]??0)
+    root.position.applyQuaternion(car.shell.quaternion).add(car.shell.position).applyQuaternion(car.quaternion).add(car.position)
     root.quaternion.copy(car.quaternion).multiply(car.shell.quaternion)
-    root.scale.set(fit?.[1]??1,1,1)
-    wheel.rotation.z=clamp(-(s.steer||0)*[9.52,7.37,10.8][index],-4.43,4.43)
+    root.scale.set(cab?1:fit?.[1]??1,1,1)
+    // No hands turn a wheel faster than three times round in a second; the front wheels may already be there (keys know only all or nothing).
+    const asked=clamp(-(s.steer||0)*[9.52,7.37,10.8][index]*(cab?.sterzo??(cab?1.3:1)),-4.43,4.43),since=s.time-turned
+    wheel.rotation.z=since>0&&since<.25?clamp(asked,wheel.rotation.z-18*since,wheel.rotation.z+18*since):asked;turned=s.time
     for(const z of depth)z.visible=!!(api.depthEnabled&&!photo)
     hands.visible=!!(!photo&&api.hands&&models[index].gloves)
-    if(hands.visible)grip.pose(index,wheel.rotation.z)
+    if(hands.visible)grip.posa({id:cab?.volante??index,file:cab?file:'',angolo:wheel.rotation.z,tempo:s.time,leve:(cab?cab.volante:index)<2?units.shiftPull.value:null,spinta:sacco?.spinta??0,largo:cab?.wide??0,alto:cab?.alte??0,spalla:shape.spalla??=spalla(shape,cab?.eye??[-.345,1.105-(fit?.[2]??0),.18])})
     else grip.release()
+    sacco?.update(s,car,shape,file)
+    // ruota: brings a point that turns with the wheel from this picture to its place in the last one, world to world (optics.js, reconstruct.js).
+    root.updateMatrix();column.updateMatrix();wheel.updateMatrix()
+    volante.multiplyMatrices(root.matrix,column.matrix).multiply(wheel.matrix)
+    if(forse===shape&&Math.abs(wheel.rotation.z-girato)<1.05)api.ruota.copy(volante).invert().premultiply(prima);else api.ruota.identity()
+    prima.copy(volante);forse=shape;girato=wheel.rotation.z
     units.carInverse.value.setFromMatrix4(m.makeRotationFromQuaternion(root.quaternion)).transpose()
 
     if(photo){
+      if(cab)photo={...photo,x:photo.x+cab.eye[0]+.345,y:photo.y+cab.eye[1]-1.105,z:photo.z+cab.eye[2]-.18}
       units.cabinEye.value.set(photo.x,photo.y,photo.z)
       seatCamera(cam,root,photo)
       u.eyePos.value.copy(cam.position)
@@ -1175,23 +1304,24 @@ export async function loadCockpit(u){
     const shake=clamp(s.shake||0,-.045,.045)
     // The head follows the car late and swings back (ripresa.js).
     const head=ripresa.inside(s)
-    eye.set(-.345-lateral*.00054+head.x,1.105-(fit?.[2]??0)-(s.heave||0)*.24+shake*.45+head.y,.18+acceleration*.00094+head.z)
+    eye.set((cab?.eye[0]??-.345)-lateral*.00054+head.x,(cab?.eye[1]??1.105-(fit?.[2]??0))-(s.heave||0)*.24+shake*.45+head.y,(cab?.eye[2]??.18)+acceleration*.00094+head.z)
     units.cabinEye.value.copy(eye)
     cam.position.copy(eye).multiply(root.scale).applyQuaternion(root.quaternion).add(root.position)
     // A side glance turns the head within the cabin. The rear-view
     // action retains its unobstructed view along the lane behind.
-    look.set(-.065-pitch*.59-.04*Math.abs(glance)+head.pitch,-turn*.33-clamp(.19*bend,-.046,.046)-glance*.789-head.yaw,-.58*roll+head.roll,'YXZ')
+    look.set(-.065-(cab?.look??0)-pitch*.59-.04*Math.abs(glance)+head.pitch,-turn*.33-clamp(.19*bend,-.046,.046)-glance*.789-head.yaw,-.58*roll+head.roll,'YXZ')
     cam.quaternion.copy(root.quaternion).multiply(spin.setFromEuler(look))
     cam.updateMatrixWorld()
     u.eyePos.value.copy(cam.position)
   }
-  function reflect(renderer,scene,s,car,force=false){
+  // each: in every picture. (Eighteen a second were enough to see what comes, and yet it was the first thing one saw in the cabin: the road in the mirrors ran in steps.)
+  function reflect(renderer,scene,s,car,force=false,each=false){
     const time=u.clock.value
-    if(!force&&time>=rearAt&&time-rearAt<.054&&Math.abs(rearD-s.d)<5)return
+    if(!each&&!force&&time>=rearAt&&time-rearAt<.054&&Math.abs(rearD-s.d)<5)return
     const width=renderer.domElement?.width??0
-    const px=real&&machine.metal?width>=3600?2016:width>=1920?1344:672:real&&width>=2560?1344:force||width>=1920?672:width>=1100?504:336
+    const px=real&&machine.metal?width>=3600?each?1512:2016:width>=1920?1344:672:real&&width>=2560?1344:force||width>=1920?672:width>=1100?504:336
     if(rearMap.width!==px)rearMap.setSize(px,px*2/7)
-    rearCam.position.set(0,1.117,2.067).applyQuaternion(car.quaternion).add(car.position)
+    rearCam.position.set(0,active?.cab?active.cab.root[1]+active.cab.eye[1]+.12:1.117+.7*(cockpitFit(car.data.model)?.[0]??0),Math.max(2.067,(car.data.tail??0)-.3)).applyQuaternion(car.quaternion).add(car.position)
     rearCam.quaternion.copy(car.quaternion).multiply(spin.setFromEuler(backward))
     rearCam.updateMatrixWorld()
     const pass=u.passId.value
@@ -1211,8 +1341,12 @@ export async function loadCockpit(u){
     rearAt=time;rearD=s.d
   }
   const sunMap=new CabinLight(units,cockpitShaders.light,body,column,wheel,hands)
+  // After a hard blow: spent airbags, the mirror on the dash, glass on the sills, a warning on the screen of an electric car (sacco.js).
+  const sacco=real?new Sacco({root,column,wheel,body,trim,units,gauges,sunMap}):null
+  // (30 ms of sums: in a free moment, not in the picture in which somebody first sits down behind the wheel)
+  if(real&&typeof document!=='undefined')quando().then(()=>{units.hideMap.value??=makeHide()})
   const moveEye=camera=>units.cabinEye.value.copy(camera.position).sub(root.position).applyMatrix3(units.carInverse.value)
-  const api={root,depth,depthEnabled:false,screens:[gauges.dials,gauges.radio],pivot:column.position,selector:new T.Vector3(),moveEye,sunMap,update,reflect,imperial:false,hands:false,repair:weather.repair,impact:weather.impact}
+  const api={ruota:new T.Matrix4(),root,depth,depthEnabled:false,screens:[gauges.dials,gauges.radio],pivot:column.position,selector:new T.Vector3(),moveEye,sunMap,update,prepara,reflect,imperial:false,hands:false,repair(){weather.repair();sacco?.repair()},impact(hit){weather.impact(hit);sacco?.impact(hit)}}
   return api
 }
 

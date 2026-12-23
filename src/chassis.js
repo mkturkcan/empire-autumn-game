@@ -23,7 +23,7 @@ export const setup=[
     nose:2.215,tail:2.208,redline:7440,gears:[82,133,191,243,292],
     corner:10.1,aero:.000089,delivery:.235,spring:.873,brakes:.646,lock:.524,boost:.941},
   // Generated bodies. Dimensions match tools/garage.mjs.
-  {wb:2.72,radius:.352,front:.53,height:.5,inertia:1.72,drive:0,
+  {wb:2.72,radius:.36,front:.53,height:.5,inertia:1.72,drive:0,
     nose:2.38,tail:2.44,redline:7000,gears:[70,112,157,200,238,262],
     corner:11.4,aero:.000092,delivery:.142,spring:.93,brakes:.622,lock:.5,boost:.972},
   {wb:3.7,radius:.43,front:.56,height:.78,inertia:2.32,drive:.45,
@@ -31,11 +31,76 @@ export const setup=[
     corner:9.6,aero:.00003,delivery:.178,spring:.79,brakes:.662,lock:.52,boost:.962},
   {wb:3.02,radius:.382,front:.55,height:.66,inertia:2.05,drive:.45,
     nose:2.46,tail:2.47,redline:6400,gears:[66,106,150,192,232,262],
-    corner:10.8,aero:.00006,delivery:.158,spring:.86,brakes:.642,lock:.5,boost:.962}
+    corner:10.8,aero:.00006,delivery:.158,spring:.86,brakes:.642,lock:.5,boost:.962},
+  // The seven that came later: trooper, rally, volta, fast69, ridge, plow, bus. idle: rpm at rest (917 the others), stall: how far a full pedal takes a slipping
+  // clutch above that (2230), motor: an electric car, how hard it pulls at the most in m/s², regen: how hard it slows down by itself.
+  {wb:3.05,radius:.364,front:.54,height:.57,inertia:1.8,drive:.38,
+    nose:2.684,tail:2.517,redline:6200,gears:[58,94,136,180,220,250],
+    corner:11,aero:.00005,delivery:.13,spring:.92,brakes:.632,lock:.53,boost:.968},
+  {wb:2.56,radius:.325,front:.59,height:.49,inertia:1.42,drive:.48,
+    nose:2.07,tail:1.94,redline:7200,gears:[57,90,128,169,210,246],
+    corner:11.8,aero:.00009,delivery:.13,spring:1.05,brakes:.64,lock:.57,boost:.962},
+  {wb:2.93,radius:.356,front:.48,height:.44,inertia:1.76,drive:.44,
+    nose:2.42,tail:2.552,redline:16000,gears:[264],
+    corner:12,aero:.00005,delivery:.045,spring:1.02,brakes:.6,lock:.52,boost:1,motor:9.6,regen:1.5},
+  {wb:2.74,radius:.335,front:.56,height:.51,inertia:1.68,drive:0,
+    nose:2.352,tail:2.449,redline:5600,gears:[86,122,165,214],
+    corner:9.8,aero:0,delivery:.15,spring:.74,brakes:.67,lock:.5,boost:.955},
+  {wb:2.75,radius:.415,front:.52,height:.74,inertia:1.75,drive:.45,
+    nose:2.26,tail:2.33,redline:6200,gears:[38,62,92,124,156,184],
+    corner:9.4,aero:0,delivery:.19,spring:.76,brakes:.64,lock:.57,boost:.95},
+  {wb:4.3,radius:.515,front:.42,height:1.25,inertia:4.9,drive:.4,
+    nose:4.4,tail:3.8,redline:2400,gears:[12,19,28,40,55,73,92,112],
+    corner:8.4,aero:0,delivery:.42,spring:.72,brakes:.52,lock:.64,boost:.93,idle:640,stall:760},
+  {wb:5.92,radius:.52,front:.36,height:1.2,inertia:8.6,drive:0,
+    nose:5.46,tail:5.297,redline:2600,gears:[18,30,46,66,88,112],
+    corner:8.2,aero:0,delivery:.4,spring:.66,brakes:.5,lock:.76,boost:.93,idle:660,stall:820},
+  // Orchard truck, pumper, Goshawk, Linnet.
+  {wb:2.95,radius:.368,front:.55,height:.66,inertia:2,drive:0,
+    nose:2.33,tail:2.6,redline:3800,gears:[23,45,80,132],
+    corner:8.6,aero:0,delivery:.2,spring:.68,brakes:.7,lock:.62,boost:.945,idle:560,stall:1150},
+  {wb:4.07,radius:.48,front:.42,height:1.02,inertia:3.7,drive:0,
+    nose:3.2,tail:3.95,redline:3400,gears:[16,29,50,79,114],
+    corner:8.2,aero:0,delivery:.3,spring:.68,brakes:.55,lock:.66,boost:.94,idle:580,stall:1000},
+  {wb:2.7,radius:.355,front:.425,height:.41,inertia:1.52,drive:0,
+    nose:2.38,tail:2.4,redline:9000,gears:[106,150,196,244,292,338,384],
+    corner:13.4,aero:.00027,delivery:.05,spring:1.2,brakes:.6,lock:.43,boost:.975},
+  {wb:2.45,radius:.335,front:.52,height:.45,inertia:1.36,drive:0,
+    nose:2.14,tail:1.98,redline:7400,gears:[66,108,152,196,238,280],
+    corner:11.4,aero:.00004,delivery:.12,spring:.97,brakes:.63,lock:.55,boost:.958},
+  // Trillium, Shale, Keuka: one gear and a brake that feeds the battery. Then Trailside, 250 Crew, Highpeaks, and the Otsego, whose front wheels pull.
+  {wb:2.875,radius:.334,front:.47,height:.45,inertia:1.7,drive:0,
+    nose:2.303,tail:2.431,redline:17000,gears:[212],
+    corner:11,aero:.00003,delivery:.05,spring:1,brakes:.61,lock:.54,boost:1,motor:6.1,regen:1.7},
+  {wb:3.635,radius:.44,front:.5,height:.66,inertia:2.4,drive:.45,
+    nose:2.64,tail:3.04,redline:15000,gears:[196],
+    corner:9.8,aero:.00002,delivery:.055,spring:.92,brakes:.63,lock:.64,boost:1,motor:7.4,regen:1.5},
+  {wb:2.89,radius:.356,front:.49,height:.53,inertia:1.78,drive:.46,
+    nose:2.318,tail:2.489,redline:17000,gears:[214],
+    corner:10.7,aero:.00003,delivery:.05,spring:.96,brakes:.61,lock:.54,boost:1,motor:6.6,regen:1.7},
+  {wb:2.69,radius:.37,front:.58,height:.62,inertia:1.68,drive:.6,
+    nose:2.283,tail:2.341,redline:6600,gears:[46,76,108,144,180,220],
+    corner:9.6,aero:0,delivery:.17,spring:.86,brakes:.66,lock:.58,boost:.95},
+  {wb:3.693,radius:.419,front:.58,height:.8,inertia:2.6,drive:.4,
+    nose:2.805,tail:3.086,redline:5600,gears:[44,70,104,138,168,186],
+    corner:8.8,aero:0,delivery:.19,spring:.78,brakes:.64,lock:.57,boost:.955},
+  {wb:2.746,radius:.363,front:.57,height:.57,inertia:1.72,drive:.45,
+    nose:2.36,tail:2.515,redline:6100,gears:[50,82,116,154,194,226],
+    corner:10,aero:0,delivery:.16,spring:.86,brakes:.65,lock:.56,boost:.955},
+  {wb:2.824,radius:.335,front:.6,height:.5,inertia:1.72,drive:1,
+    nose:2.406,tail:2.52,redline:6600,gears:[56,92,130,170,208,240],
+    corner:10.3,aero:.00002,delivery:.15,spring:.9,brakes:.67,lock:.55,boost:.955},
+  // Breakneck: long and stiff, its weight almost evenly on both axles, eight short steps.
+  {wb:2.857,radius:.34,front:.53,height:.48,inertia:1.68,drive:0,
+    nose:2.301,tail:2.508,redline:7200,gears:[57,90,128,166,206,247,290,336],
+    corner:11.6,aero:.00006,delivery:.13,spring:1,brakes:.62,lock:.52,boost:.965}
 ]
+// How far a car reaches ahead or back of its middle, for the question whether anything stands near. (With 2.35 m for each of the first six the pickup, 2.9 m,
+// was a foot deep in the rail before it was noticed, and was thrown back two times a second.)
+export const mezzo=setup.map(c=>max(2.35,c.nose,c.tail))
 
 // Upshift torque interruption in s. The V8 automatics shift quickly.
-export const shiftTime=id=>[.151,.092,.243,.118,.134,.112][id]??.126
+export const shiftTime=id=>[.151,.092,.243,.118,.134,.112,.138,.2,.1,.31,.17,.42,.45,.44,.5,.07,.13,.1,.1,.1,.2,.2,.12,.17,.09][id]??.126
 export function setRatio(s,snap){
   const cfg=setup[s.carId]
   const gears=cfg.gears
@@ -61,17 +126,22 @@ export function setRatio(s,snap){
     // Cruise control, or a light foot for two seconds: the highest gear that still pulls, some 1600 to 2200 rpm, as every automatic does it. More pedal wants
     // more revs, a steep way down keeps a lower gear. A full pedal, events and the rivals (they have no s.fisica) go by the points of a fast driver.
     const calm=s.fisica!=null&&!s.racing&&!s.competing&&(s.autopilot||s.time-s.eager>2)
-    if(calm&&next>0){
-      const p=s.foot*s.foot,unit=speed*cfg.redline,down=1180+1250*p,up=1620+2900*p+(s.foot<.15?26000*max(0,-grade(s.d)-.03):0) // (foot: the pedal over the last seconds, so that it does not hunt)
+    const sliding=s.fisica&&s.drift>.3
+    if(calm&&next>0&&!sliding){
+      const p=s.foot*s.foot,unit=speed*cfg.redline,z=cfg.idle?.62:1,down=(1180+1250*p)*z,up=(1620+2900*p)*z+(s.foot<.15?26000*max(0,-grade(s.d)-.03)*z:0) // (z: a diesel) (foot: the pedal over the last seconds, so that it does not hunt)
       if(snap)while(next<gears.length&&unit/gears[next]>up)next++
       else if(next<gears.length&&(unit/gears[next-1]>.8*cfg.redline||s.fisica&&s.rpm>.86*cfg.redline&&unit/gears[next-1]>.6*cfg.redline))next++ // (never up to the red line, however much pedal)
       else if(s.time-s.geared>1.3&&s.throttle>.05&&next<gears.length&&unit/gears[next]>up)next++
       if(snap||s.time-s.geared>.6)while(next>1&&unit/gears[next-1]<down&&unit/gears[next-2]<.72*cfg.redline)next--
+    }else if(sliding&&next>0){ // (sliding on purpose the driven wheels turn half as fast again as the road goes by: the gear is chosen by the engine, and kept)
+      if(!snap&&next===s.gear&&next<gears.length&&s.shift<=0&&s.hand<.2&&s.time-s.geared>.3&&s.rpm>.92*cfg.redline&&speed>gears[next-1]*.45)next++
+      while(next>1&&speed<gears[next-2]*.62)next--
     }else{
-      const point=.819+.15*s.throttle
+      // (on snow a gear higher and earlier, or the wheels spin at the limiter for good: the old fastback never got beyond 54 mph)
+      const slick=s.fisica&&!cfg.idle?1-.2*(s.snow||0)*(1-(s.lamps||0)):1,point=(.819+.15*s.throttle)*slick
       while(next>0&&next<gears.length&&speed>gears[next-1]*point)next++
-      if(s.fisica&&!snap&&next>0&&next===s.gear&&next<gears.length&&s.shift<=0&&s.throttle>.4&&s.rpm>.96*cfg.redline&&speed>gears[next-1]*.8)next++ // (wheels under power turn faster than the road goes by)
-      while(next>1&&speed<gears[next-2]*(.585+.172*s.throttle))next--
+      if(s.fisica&&!snap&&next>0&&next===s.gear&&next<gears.length&&s.shift<=0&&s.throttle>.4&&s.rpm>.96*cfg.redline&&speed>gears[next-1]*.8*slick)next++ // (wheels under power turn faster than the road goes by)
+      while(next>1&&speed<gears[next-2]*(.585+.172*s.throttle)*slick)next--
     }
   }
   if(next!==s.gear&&(snap||next===-1||s.gear===-1||s.shift<=0)){
@@ -85,7 +155,7 @@ export function setRatio(s,snap){
     s.gear=next
     s.geared=s.time
   }
-  return speed/(s.gear===-1?48:gears[s.gear-1])*cfg.redline
+  return speed/(s.gear===-1?cfg.motor?gears[0]:48:gears[s.gear-1])*cfg.redline
 }
 
 // Longitudinal requests are accelerations before the combined-slip constraint.
@@ -105,14 +175,15 @@ function powertrain(s,cfg,dt){
   const brake=s.wrecked ? .845:back?(s.reverseHold<.39?max(.22,s.throttle):0):s.brake
   s.brakeLight=s.wrecked?1:back?(s.throttle>.18?s.throttle:0):s.brake
   s.reverseLight=back&&!s.wrecked?1:0
-  const idle=917+sin(8.7*s.time)*27+sin(14.5*s.time)*14+
-    s.engineDamage*(sin(31.3*s.time)*65+sin(11.9*s.time)*42)
-  const clutch=max(idle,idle+throttle*(2230+hand*2290)-speed*119)
+  const rest=cfg.motor?0:(cfg.idle??917)/917 // (an electric motor stands still when the car does)
+  const idle=rest*(917+sin(8.7*s.time)*27+sin(14.5*s.time)*14+
+    s.engineDamage*(sin(31.3*s.time)*65+sin(11.9*s.time)*42))
+  const clutch=cfg.motor?0:max(idle,idle+throttle*(cfg.stall??2230+hand*2290)-speed*119)
   // In a slide the driven wheels turn faster than the road goes by.
   const revFlare=s.tcs*210+hand*throttle*1248+(s.drift||0)*throttle*(1-hand)*(760+18*max(0,38-speed))
   const paddle=s.manual&&!s.autopilot&&!s.wrecked&&!back
   const match=paddle&&s.downshift&&s.shift>0?sin(Math.PI*s.shift/s.shiftLength):0
-  const rpm=s.wrecked?idle:clamp(max(clutch,coupled+revFlare+match*267),810,rev)
+  const rpm=s.wrecked?idle:clamp(max(clutch,coupled+(rest?revFlare*min(1,rest*rest)+match*267:0)),810*rest,rev)
   s.rpm=damp(s.rpm,rpm,s.shift>0?24:14,dt)
   const load=s.rpm/rev
   const opening=paddle?max(throttle*(1-smooth(.968,1.,max(load,coupled/rev))),match*.15)
@@ -128,7 +199,7 @@ function powertrain(s,cfg,dt){
   const over=s.over||0,draft=s.draft||0,top=s.car.speed+24*over+16*draft
   const coupledSpeed=cfg.gears[max(0,s.gear-1)]/3.6
   const demand=back?-s.driveLoad*5.31*smooth(11.9,10.43,speed):
-    s.driveLoad*power*torque/coupledSpeed*(1-.83*shiftCut)*smooth(top+2,top-5,s.kmh)*(1+.4*over)*(s.tune?.power??1)+
+    s.driveLoad*(cfg.motor?min(cfg.motor,power/max(1,speed)):power*torque/coupledSpeed)*(1-.83*shiftCut)*smooth(top+2,top-5,s.kmh)*(1+.4*over)*(s.tune?.power??1)+
     draft*throttle*smooth(17,42,speed)*.95
   const drag=(power/(s.car.speed/3.6)**3*speed*speed*.89+s.ride.wingDragN/s.car.weight)*(1-.44*draft)*(1-.2*over)
   const rolling=.129+.005*speed+s.ride.drag
@@ -136,7 +207,7 @@ function powertrain(s,cfg,dt){
   // lasts. Distorted panels continue to add drag until the car is repaired.
   const scrub=s.scrape*(.34+.076*speed+(.00083+.00126*s.grinding)*speed*speed)
   const bent=s.bodyWear*(.271+.000546*speed*speed)
-  const resist=drag+rolling+scrub+bent+(1-throttle)*(.373+.692*load)+hand*.29
+  const resist=drag+rolling+scrub+bent+(1-throttle)*(cfg.regen?.12+cfg.regen*smooth(0,7,speed):.373+.692*load)+hand*.29
   const force=s.wrecked?0:demand*(1-.839*brake)*(1-.454*s.engineDamage)
   const overrun=paddle?(1-throttle)*.511*load*load+smooth(1,1.049,coupled/rev)*1.71:0
   return [force,brake,resist+overrun]
@@ -201,14 +272,16 @@ export function resetChassis(s){
 // tyres (stepChassis), so the car slides wide when it is too fast. Only the
 // player's car does this (s.slides), rivals and the pilot never.
 const slideOf=[.4,.55]
-export function drifting(s,turn,gas,stop,speed,beta,k,limit,tour,dt){
+// foot: how much of the grip of the driven rear wheels full power takes at this speed (telaio.js); 0 the front wheels drive.
+export function drifting(s,turn,gas,stop,speed,beta,k,limit,tour,dt,foot=1){
   if(!s.slides||s.autopilot||s.wrecked||s.volo||s.gear<0){s.driftSide=0;s.drift=damp(s.drift,0,9,dt);return 0}
   const loose=s.tune?.drift||0,free=tour&&loose<.5?0:1
   if(!s.driftSide){
     const side=sign(turn)
     // Power alone breaks the rear loose only after the tyres have been at
     // their limit for a moment, so a fast bend is never a surprise.
-    const pushing=free&&gas>.9&&stop<.05&&abs(s.angle)>.94&&speed>8&&speed<47&&abs(s.ay)>limit*(.83-.1*loose)
+    // (And the key against a slide is there to end it, not to begin one the other way.)
+    const pushing=free&&gas>.9&&stop<.05&&abs(s.angle)>.94&&speed>8&&speed<47&&abs(s.ay)>limit*(.83-.1*loose)&&side*beta<.035&&foot>.35
     s.driftPush=pushing?s.driftPush+dt:0
     if(side&&speed>6.5&&(s.hand>.34&&abs(turn)>.2||s.driftPush>.5-.25*loose)){
       s.driftSide=side;s.driftAge=0;s.driftRest=0;s.driftLean=.55;s.driftPush=0
@@ -224,9 +297,11 @@ export function drifting(s,turn,gas,stop,speed,beta,k,limit,tour,dt){
     // hold a long slide.
     const bend=smooth(.0035,.011,k*side)
     s.driftRest=gas<.12&&s.hand<.3||lean<.12&&s.hand<.3&&(bend<.3||lean<-.3)?s.driftRest+dt:max(0,s.driftRest-3*dt)
-    const widest=slideOf[free]*(1+.12*loose+.1*(s.snow||0)),hold=s.driftLean,rest=.05+.18*bend
+    let widest=slideOf[free]*(1+.12*loose+.1*(s.snow||0))
+    if(s.fisica)widest=min(widest,setup[s.carId].lock-.05) // (beyond its opposite lock a car on four real tyres only spins)
+    const hold=s.driftLean,rest=.05+.18*bend
     const open=(hold>0?mix(rest,widest,hold):mix(rest,-.16,min(1,-hold*1.3)))*
-      (1-smooth(.1,.55,s.driftRest))*(.62+.38*max(gas,s.hand))+.09*s.hand*smooth(-.2,.4,hold)
+      (1-smooth(.1,.55,s.driftRest))*(.62+.38*max(gas,s.hand))*(foot?1:1-.7*gas*(1-smooth(.1,.5,s.hand)))+(s.fisica?0:.09)*s.hand*smooth(-.2,.4,hold)
     if(speed<4.6||s.driftAge>.4&&-beta*side<.05&&open<.1||s.driftAge>.3&&-beta*side<-.06)s.driftSide=0
     s.drift=damp(s.drift,1,s.driftAge<.4?15:9,dt)
     return -side*open

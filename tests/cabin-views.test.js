@@ -7,11 +7,13 @@ import {photoView,seatCamera,interiorFirst,photoCount} from '../src/photo-views.
 import {PhotoLens,stillSamples} from '../src/lens.js'
 import {Glance} from '../src/glance.js'
 import {Renderer} from '../src/renderer.js'
-import {OrbitGesture} from '../src/orbit.js'
+import {OrbitGesture,orbitCamera} from '../src/orbit.js'
 import {unpackCockpits} from '../src/cockpit.js'
 import {consoleTravel,clutchTravel} from '../src/cockpit-dials.js'
 import {setRatio} from '../src/chassis.js'
-import {roadPoint} from '../src/route.js'
+import {roadPoint,heading} from '../src/route.js'
+import {misure} from '../src/allestimento.js'
+import {lineup,rimessa} from '../src/motor.js'
 
 test('Cabin photo positions preserve the focus plane of all three steering columns on a banked road',async()=>{
   const data=gunzipSync(await readFile(new URL('../public/models/cockpit.bin',import.meta.url)))
@@ -49,6 +51,20 @@ test('Cabin photo positions preserve the focus plane of all three steering colum
   }
   assert(columns>=108)
   assert(max<1e-8,'Projected wheel drift '+max)
+})
+
+// Photo mode, the three views from outside: a school bus of 10.7 m stands in the picture as the sports car of 4.5 m does.
+test('Every vehicle of the garage lies whole in the outside views of the photo mode, on both sides of the road',()=>{
+  const cam=new PerspectiveCamera(38,1.55,.2,900),at=new Vector3(),v=new Vector3(),far=[]
+  for(const car of rimessa)for(let view=0;view<interiorFirst;view++)for(const l of [1.8,-1.73]){
+    assert(misure[car],lineup[car].name+' has no measures in src/allestimento.js')
+    const s={d:3140,l},pose=photoView(view,car,null,l),[nose,tail,,,half,high]=misure[car],a=heading(s.d);let edge=0,near=99
+    assert(pose.radius>=photoView(view,0,null,l).radius-1e-9&&(car||pose.radius<6.3))
+    roadPoint(s.d,l,0,at);orbitCamera(cam,s,at,pose);cam.updateProjectionMatrix();cam.updateMatrixWorld()
+    for(const z of [nose,tail])for(const x of [-half,half])for(const y of [0,high]){v.set(at.x+x*Math.cos(a)+z*Math.sin(a),at.y+y,at.z-x*Math.sin(a)+z*Math.cos(a));near=Math.min(near,v.distanceTo(cam.position));v.project(cam);edge=Math.max(edge,Math.abs(v.x),Math.abs(v.y))}
+    if(edge>1.3||edge<.7||near<2.6)far.push(lineup[car].name+' '+view+' '+l+' '+edge.toFixed(2)+' '+near.toFixed(1))
+  }
+  assert.deepEqual(far,[])
 })
 
 test('Pan limits apply only inside the car and gestures cannot move the eye through glass',()=>{

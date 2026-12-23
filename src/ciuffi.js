@@ -57,6 +57,12 @@ void main(){
   float tall=smoothstep(.16,.5,hc);vN=mix(1.,2.5,tall);
   col*=mix(vec3(1.),vec3(.9,.72,.74),tall);
   float vis=textureLod(mapE,uv,0.).g*cloudShade(P);
+#ifdef RULLO
+  // (On a slope along which the light runs every tuft stands in the shade of the one above it, and the ground is dark: tufts in full sun on it looked lit from within.)
+  vec4 gG=texelFetch(capM,ivec2(uv*frame.w),0);
+  vec3 mG=vec3(gG.b-8.*floor((gG.b+4.)*.125),0.,gG.a-4.*floor((gG.a+2.)*.25));mG.y=sqrt(max(1e-4,1.-dot(mG.xz,mG.xz)));
+  vis*=smoothstep(-.1,.5,dot(mG,sun)/max(.05,sun.y));
+#endif
   vec3 V=normalize(cameraPosition-P),amb=ambientLight(vec3(0.,1.,0.),P);
   // Upright blades: lit from above like the ground, and shining when the sun stands behind them.
   float through=pow(max(0.,-dot(V,sun)),3.);
@@ -98,7 +104,7 @@ export class Ciuffi{
   }
   update(cam,eye){
     const e=cam.matrixWorld.elements,S=this.seen
-    if(S.fov===cam.fov&&Math.abs(eye.x-S.x)+Math.abs(eye.z-S.z)<.4&&Math.abs(e[8]-S.a)+Math.abs(e[10]-S.b)<.009)return
+    if(Math.abs(S.fov-cam.fov)<.005*cam.fov&&Math.abs(eye.x-S.x)+Math.abs(eye.z-S.z)<.4&&Math.abs(e[8]-S.a)+Math.abs(e[10]-S.b)<.009)return
     S.fov=cam.fov;S.x=eye.x;S.z=eye.z;S.a=e[8];S.b=e[10]
     const fl=Math.max(.05,Math.hypot(e[8],e[10])),fx=-e[8]/fl,fz=-e[10]/fl,ta=Math.tan(cam.fov*Math.PI/360)*cam.aspect*1.06/Math.max(.3,fl),cc=1/Math.hypot(1,ta),sc=ta*cc,h=SIZE*.5
     const steep=Math.abs(e[9])>.55,t=this.tile.array;let n=0

@@ -60,6 +60,24 @@ export function sees(d,l,y,q){
   return true
 }
 
+// The post of a photo finish: behind the line, at the edge of the asphalt, low, with a free view of the last metres. me and him: where the two cars are as the
+// player crosses it. Of the places that see the line the one from which the two stand farthest apart. {post, aim, wide: angle over which both fit, rad}
+export function arrivo(me,him){
+  let best=null
+  const first=max(me.d,him.d),aim={d:(me.d+him.d)/2,l:(me.l+him.l)/2,y:.62}
+  for(const y of [1.05,1.55,2.2])for(const before of [8.5,10.5,13])for(const side of [1,-1]){
+    const d=first+before,l=side*(PAVE-.45),turn=q=>Math.atan2(l-q.l,d-q.d),mid=turn(aim)
+    if(d>LENGTH-4)continue
+    let half=.12
+    for(const q of [me,him])for(const u of [-2.4,2.4])for(const w of [-1,1])half=max(half,abs(Math.atan2(l-q.l-w,d-q.d-u)-mid))
+    let seen=0
+    for(const z of [0,-7,-15])for(const q of [me,him])if(sees(d,l,y,{d:q.d+z,l:q.l}))seen++
+    const score=seen-.6*(y-1.05)+4*min(.3,abs(turn(me)-turn(him)))-.05*before
+    if(!best||score>best.score)best={post:{d,l,y},aim,wide:clamp(2.3*half,.5,1.5),score}
+  }
+  return best
+}
+
 // at(t,i,out): pose of car i at second t of the film, car 0 is the player's.
 // One candidate per step, so that the search can be spread over many frames.
 // The result: {d,l,y,share}, share being the part of the shot with a clear view.

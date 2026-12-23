@@ -1,4 +1,5 @@
 import {climate} from './climate.js'
+import {servizio} from './servizio.js'
 import {stepCoat} from './patina.js'
 import {RailHistory} from './rails.js'
 import {resetRide} from './ride.js'
@@ -6,7 +7,7 @@ import {lineup} from './motor.js'
 import {clamp,heading,stageAt,STAGE,LENGTH,SPAN,real,sprints} from './route.js'
 import {setup,resetChassis,setRatio,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact,mechanicalDamage,WRECK_DELTA_V} from './contact.js'
-import {resetTraffic,updateTraffic,cruiseControls} from './traffic.js'
+import {resetTraffic,updateTraffic,cruiseControls,oltre} from './traffic.js'
 import {scoreRace,warm} from './race.js'
 import {fisica} from './fisica.js'
 
@@ -28,9 +29,12 @@ const emptyInput={throttle:0,brake:0,turn:0,hand:0}
 // Even a head-on encounter then advances about 20 cm per contact test.
 function subdivisions(s,dt){
   let speed=0
+  const long=oltre[s.carId]
   for(const other of s.nearby){
-    if(abs(other.d-s.d)>7.1)break
-    if(abs(other.l-s.l)>2.43+abs(sin(s.yaw))*2.3+abs(sin(other.yaw))*2.3)continue
+    const far=abs(other.d-s.d),more=oltre[other.variant??other.id]||0
+    if(far>10.1+long)break
+    if(far>7.1+long+more)continue
+    if(abs(other.l-s.l)>2.43+abs(sin(s.yaw))*(2.3+long)+abs(sin(other.yaw))*(2.3+more))continue
     speed=max(speed,abs(s.vel-other.sign*other.speed)+abs(s.lat)+abs(other.sideVel))
   }
   if(abs(s.l)>1.6)speed=max(speed,abs(s.lat)+abs(s.rot)*2.4)
@@ -75,7 +79,8 @@ export class Drive {
       this.contact=null
     }
     this.carId=i
-    if(this.competing&&this.race)this.race.player.carId=i
+    if(changed||this.lampade==null)servizio(this)
+    if(this.competing&&this.race&&!this.finished)this.race.player.carId=i // (a car picked after the finish did not drive this race)
     if(changed)resetRide(this)
     this.gear=1
     this.shift=0
@@ -121,22 +126,22 @@ export class Drive {
     this.pair?.resetCar()
     const penalty=this.racing&&this.started&&!this.wrecked?real?2:3:0
     this.penalty+=penalty
-    // Search backwards, never skip metres of the timed course. Stay in
-    // the forward lane and clear both wrecks and following traffic.
-    const l=(this.pair?.host?-1.786:1.786)*SPAN
-    let d=this.d
-    for(let i=0;i<21;i++){
-      const occupied=this.nearby.some(t=>{
-        if(!t.active||abs(t.l-l)>2.57)return false
-        const gap=(d-t.d)*t.sign
-        if(t.wrecked)return abs(gap)<18
-        return gap> -6.2&&gap<7.4+max(0,t.speed)*1.31
-      })
-      if(!occupied||d<=0)break
-      d=max(0,d-2.65)
-    }
     // Real roads: set back rolling, a crash costs seconds and not the flow.
     const speed=real&&!this.pair?clamp(this.vel,14,20):this.wrecked?0:clamp(this.vel,0,9)
+    // Search backwards, never skip metres of the timed course. Stay in the forward lane, with 18 m free in front and nobody behind who would be
+    // there within two seconds. Where the road is full (the start of a race) the place with the most room counts.
+    const l=(this.pair?.host?-1.786:1.786)*SPAN
+    const room=d=>this.nearby.reduce((least,t)=>{
+      if(!t.active||abs(t.l-l)>2.57+1.3*abs(sin(t.yaw||0)))return least // (a wreck across the road reaches further)
+      const ahead=t.d-d,v=max(0,t.wrecked?0:t.speed)*t.sign
+      return min(least,ahead>=0?ahead-18-max(0,speed-v)*(v<0?1.4:.6):-ahead-8-max(0,v-speed)*2)
+    },99)
+    let d=this.d,best=-Infinity
+    for(let i=0,at=d;i<24;i++,at=max(0,at-2.65)){
+      const free=room(at)
+      if(free>best){best=free;d=at}
+      if(free>=0||at<=0)break
+    }
     this.d=d
     this.l=l
     if(this.weather!=null)climate(this,this.weather,d)
@@ -148,6 +153,7 @@ export class Drive {
     this.nextPlan=0
     this.cruiseLane=l
     this.updateTraffic(0)
+    this.back=this.runTime // (for two seconds nobody goes by: pilota.js)
     this.event('recover',{penalty})
   }
   toggleCruise(){
@@ -298,7 +304,9 @@ export class Drive {
       if(!flying)stepChassis(this,control,h)
       this.updateTraffic(h)
       for(const other of this.nearby){
-        if(abs(other.d-this.d)>5.49)break
+        const far=abs(other.d-this.d),long=oltre[this.carId]
+        if(far>5.49+3+long)break // (they stand in order of distance; a school bus reaches further than the rest)
+        if(far>5.49+long+(oltre[other.variant??other.id]||0))continue
         if(!other.finished&&(!other.remote||this.pair?.solid))vehicleContact(this,other)
       }
       barrierContact(this)

@@ -3,6 +3,8 @@
 // What goes in is what the six roads ask for (temp/itch/requests.json, written by tools/itch-ask.mjs), strong machines and weak ones. Every texture exists twice:
 //   small   in the packs that everybody loads before the first metre (512 a side, the road 1024, atlases half size)
 //   fine    one file per map in f/, streams in behind the title and while driving (src/affina.js); weak machines never ask for it
+//   mid     the same for the strong Mac, which shows scans at half that side (src/leggero.js, small): its pages fetched 146 MB of big files for two roads and
+//           threw three points in four away. Made to come out no further from the original than the big file made smaller (itch-bagno.js, middle)
 // Converted pictures are kept in temp/itch/cache by source, size and recipe, so a second build takes seconds.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -10,6 +12,7 @@ import http from 'node:http'
 import os from 'node:os'
 import crypto from 'node:crypto'
 import {models as fleet} from '../src/fleet.js'
+import {rimessa} from '../src/motor.js'
 const root=path.resolve(import.meta.dirname,'..'),pub=path.join(root,'public'),work=path.join(root,'temp/itch'),cache=path.join(work,'cache'),site=path.join(work,'site')
 const t0=Date.now(),say=(...a)=>console.log(((Date.now()-t0)/1e3).toFixed(0).padStart(4)+' s ',...a),mb=n=>(n/1e6).toFixed(1)+' MB'
 export const ROADS=['ny23a','whiteface','ny86','ny9n','ny73','ny218']
@@ -28,14 +31,20 @@ for(const [key,{seen,uses:list}] of Object.entries(asked)){
     const map=weak?small1:uses,e=map.get(m[1])??map.set(m[1],new Map()).get(m[1]);e.set(kind+(kind==='image'?'/'+where.split('/').pop().split('.')[0]:''),Math.max(+size,e.get(kind)??0))
   }
 }
+// The side at which the strong Mac shows a scan: the largest that any of its programs asks for.
+const mac=new Map();for(const [key,{uses:list}] of Object.entries(asked))if(key.endsWith('@rich'))for(const u of list??[]){const [,where,size]=u.split(' '),id=/^scan\/tex\/([^/]+)\//.exec(where)?.[1];if(id)mac.set(id,Math.max(mac.get(id)??0,+size))}
 const there=f=>fs.existsSync(path.join(pub,f)),always=(f,roads=WHO)=>{if(there(f))users.set(f,new Set(roads))}
 // Files that a short visit does not touch, or that belong to every road by their name.
 for(const id of ROADS){for(const f of fs.readdirSync(path.join(pub,'real')))if(f.startsWith(id+'.')&&/\.(json|bin|png)$/.test(f))always('real/'+f,[id,id+'-']);for(const k of ['plate.jpg','card.jpg'])always(`real/${id}.${k}`)}
 for(const f of ['sound/Afterglow.mp3','sound/Highline.mp3'])always(f)
 // The cards of the featured drives (src/invito.js), the first thing on the page: they lie beside it, each on its own.
 for(const f of fs.readdirSync(path.join(pub,'invito')))always('invito/'+f)
-// The cars of the garage (the first of src/fleet.js) come when somebody chooses them.
-for(const [n,e] of fleet.entries())if(n<6)always(`models/${e.file}.car`)
+// The opening film (src/prologo.js), once it is there: two sizes, each on its own.
+if(there('intro'))for(const f of fs.readdirSync(path.join(pub,'intro')))if(/\.(mp4|webp)$/.test(f))always('intro/'+f)
+// The cars of the garage (src/motor.js, rimessa) come when somebody chooses them; the later ones have a light body as well, for traffic and mirrors.
+for(const n of rimessa){always(`models/${fleet[n].file}.car`);if(n>5)always(`models/${fleet[n].file}-lite.car`)}
+always('models/abitacolo.bin')
+for(const f of fs.readdirSync(path.join(pub,'models')))if(/^salotto-.+\.bin$/.test(f))always('models/'+f) // (the light in the rooms of the modern cars, src/salotti.js)
 for(const f of [...users.keys()])if(/^plates\//.test(f)||!there(f)||/\.gltf$/.test(f))users.delete(f)
 const files=[...users.keys()].sort()
 
@@ -56,7 +65,7 @@ const recipe={
   d:{goal:38,lo:.7,hi:.95}
 }
 const jobs=[],sheets={}
-const add=(name,src,kinds,{fine,small,level,width,flip,tall=1})=>{
+const add=(name,src,kinds,{fine,small,level,width,flip,tall=1,mid=0,ground=false})=>{
   const sheet=sheets[name]={},id=name.replace(/^(scan\/tex|scan\/model|surface|real)\//,(_,k)=>k==='scan/tex'?'':k==='scan/model'?'m-':k==='real'?'r-':'s-').replace(/\.\w+$/,'').replace(/[^\w-]/g,'_')
   if(flip===false)sheet.flip=0
   const list=[],keep=Object.fromEntries(Object.entries(src).map(([k,f])=>[k,'/public/'+f]))
@@ -69,6 +78,12 @@ const add=(name,src,kinds,{fine,small,level,width,flip,tall=1})=>{
       const spec={...r,size,...tier==='s'?{goal:r.goal-2,lo:Math.max(.4,r.lo-.15)}:{}}
       const key=crypto.createHash('sha1').update(JSON.stringify([VERSION,Object.values(src).map(stamp),width,level,spec])).digest('hex').slice(0,20)
       list.push({...spec,out:key+'.webp',tier,k});sheet[k][tier]=key+'.webp'
+      if(tier==='f'&&mid&&mid<fine){
+        const own=crypto.createHash('sha1').update(JSON.stringify(['middle 3',key,mid])).digest('hex').slice(0,20)+'.webp'
+        list.push({...r,size:mid,today:'/temp/itch/cache/'+key+'.webp',out:own,tier:'m',k});sheet[k].m=own;sheet[k].mid=mid
+        // (the light game reads the height of the ground, never its gloss and hollows: a file for the height alone)
+        if(r.planes?.length===3&&ground){const h=crypto.createHash('sha1').update(JSON.stringify(['middle 3',key,mid,'h'])).digest('hex').slice(0,20)+'.webp';list.push({...r,planes:[2],of:3,size:mid,today:'/temp/itch/cache/'+key+'.webp',out:h,tier:'h',k});sheet[k].h=h}
+      }
     }
   }
   jobs.push({name,id,src:keep,width,level,files:list,roads:new Set(Object.values(src).flatMap(f=>[...users.get(f)??[]]))});sheet.id=id
@@ -81,7 +96,7 @@ for(const id of sets){
   if(have.diff)kinds.c={from:'diff'}
   if(have.nor)kinds.n={from:'nor'}
   if(have.arm){kinds.a={pick:have.disp?[['arm',0],['arm',1],['disp',0]]:[['arm',0],['arm',1]]};kinds.a.planes=kinds.a.pick.map((_,i)=>i)}
-  add('scan/tex/'+id,src,kinds,{fine,small,width:fine,level:id==='roof_slates_03'||undefined})
+  add('scan/tex/'+id,src,kinds,{fine,small,width:fine,level:id==='roof_slates_03'||undefined,mid:mac.get(id),ground:layer>1024})
 }
 for(const id of models){
   const all=files.filter(f=>f.startsWith(`scan/model/${id}/textures/`)),of=re=>all.find(f=>re.test(f)),src={},kinds={}
@@ -114,7 +129,7 @@ if(missing.length){
     const name=decodeURIComponent(q.url.split('?')[0])
     if(q.method==='POST'&&name.startsWith('/out/')){const parts=[];q.on('data',c=>parts.push(c)).on('end',()=>{const f=path.join(cache,path.basename(name));fs.writeFileSync(f+'.part',Buffer.concat(parts));fs.renameSync(f+'.part',f);r.end('ok')});return}
     if(name==='/'){r.setHeader('Content-Type','text/html');return r.end(page)}
-    const f=path.join(root,name);if(!/^[\\/](public|tools)[\\/]/.test(f.slice(root.length))||!fs.existsSync(f)){r.statusCode=404;return r.end()}
+    const f=path.join(root,name);if(!/^[\\/](public|tools|temp[\\/]itch[\\/]cache)[\\/]/.test(f.slice(root.length))||!fs.existsSync(f)){r.statusCode=404;return r.end()}
     r.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':'application/octet-stream');fs.createReadStream(f).pipe(r)
   }).listen(0,'127.0.0.1')
   await new Promise(r=>srv.once('listening',r))
@@ -142,5 +157,5 @@ export {jobs,sheets,files,cache,site,work,root,pub,say,mb,size,note,sizeOf}
 if(process.argv.includes('--pictures')){
   const sum={};for(const j of jobs)for(const f of j.files){const g=j.name.split('/').slice(0,2).join('/').replace(/\/[^/]*\.\w+$/,'')+' '+f.k+' '+f.tier;(sum[g]??=[0,0])[0]++;sum[g][1]+=size(f.out)}
   for(const [k,[n,b]] of Object.entries(sum).sort())say(k.padEnd(18),String(n).padStart(4),mb(b))
-  say('small',mb(jobs.flatMap(j=>j.files).filter(f=>f.tier==='s').reduce((a,f)=>a+size(f.out),0)),'fine',mb(jobs.flatMap(j=>j.files).filter(f=>f.tier==='f').reduce((a,f)=>a+size(f.out),0)))
+  say('small',mb(jobs.flatMap(j=>j.files).filter(f=>f.tier==='s').reduce((a,f)=>a+size(f.out),0)),'fine',mb(jobs.flatMap(j=>j.files).filter(f=>f.tier==='f').reduce((a,f)=>a+size(f.out),0)),'mid',mb(jobs.flatMap(j=>j.files).filter(f=>/[mh]/.test(f.tier)).reduce((a,f)=>a+size(f.out),0)))
 }

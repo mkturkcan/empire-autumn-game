@@ -13,7 +13,7 @@
 //     film    a scene of tools/crash-scene.js as the film shows it: what=<name>, or its own keys with what=<kind>; traffic=0 with the
 //             traffic switched off before, as tools/film-stage.mjs does
 //     scena   no crash: lists the meshes that stand within r metres (40) of the road there
-//   keys: side -1|1, a angle in degrees, v m/s, u m/s, off m, car 0..8, gas 0..1, steer -1..1,
+//   keys: side -1|1, a angle in degrees, v m/s, u m/s, off m, car 0..12, gas 0..1, steer -1..1,
 //         cam side|game|front|top|far, t the moments in s after the first contact, split by /
 //         w weather, h height and r distance of the camera, name
 // Env: ROUTE, WIDTH, HEIGHT (default 1280x720), QUALITY (profile), PORT, QS, KEEP=1 keeps the single stills open in the list,
@@ -36,7 +36,7 @@ const parse=text=>{
   const [head,...rest]=text.split(','),[kind,d]=head.split('@'),t={kind,d:Number(d||0),text}
   for(const r of rest){const [k,v]=r.split('=');t[k]=k==='t'?v.split('/').map(Number):k==='cam'||k==='name'||k==='what'||k==='style'?v:Number(v)}
   t.t??=[0,.02,.04,.08,.14,.24,.4,.7,1.1,1.8,2.6,3.6]
-  t.name??=`${kind}${t.d}${t.a!=null?'-a'+t.a:''}${t.v!=null?'-v'+t.v:''}`
+  t.name??=`${kind}${t.d}${t.a!=null?'-a'+t.a:''}${t.v!=null?'-v'+t.v:''}${t.car>5?'-c'+t.car:''}`
   return t
 }
 // ---- What runs in the page ----
@@ -65,8 +65,10 @@ const AVVIA=async t=>{
       const side=t.side??(t.kind==='head'||t.kind==='tail'||t.kind==='side'?1:(t.l??1)<0?-1:1)
       const rad=Math.PI/180
       // Stream the place in, at rest, seen from where the crash happens.
+      if(t.car!=null&&t.car!==s.carId){s.finished=true;await app.select(t.car);s.finished=false} // (its body has to be loaded first)
       await window.still(t.d,t.style??'afternoon',0,null,1.38)
       if(t.car!=null)s.select(t.car)
+      if(t.phys)s.weather=t.w??3 // (phys=1: the tyres feel the weather too, not only the picture)
       ;(await import('/tools/crash-scene.js')).pronto?.(g)
       s.assist=t.assist??'tour'
       s.wetness=[1,1,0,0][t.w??3]??0
@@ -85,7 +87,7 @@ const AVVIA=async t=>{
         const o=await altra(v=>t.kind==='head'?v.sign<0:v.sign>0);if(!o)return {error:'no other car on this page'}
         s.d=t.d;s.l=t.l??(t.kind==='head'?-1.6:1.6)*T.SPAN;s.yaw=(t.a??0)*rad
         const u=t.u??(t.kind==='head'?18:6),close=s.vel+(t.kind==='head'?u:-u)
-        Object.assign(o,{active:true,d:t.d+4.7+close*.14,l:s.l+(t.off??.35),yaw:0,rot:0,speed:u,sideVel:0,wrecked:false})
+        Object.assign(o,{active:true,d:t.d+Math.max(4.7,nose+2.5)+close*.14,l:s.l+(t.off??.35),yaw:0,rot:0,speed:u,sideVel:0,wrecked:false})
         s.updateTraffic(0);target={d:t.d+3,l:s.l};lab.other=o
       }else if(t.kind==='side'){
         const o=await altra(v=>v.sign>0);if(!o)return {error:'no other car on this page'}
@@ -236,7 +238,7 @@ async function film(page,test,errors){
 }
 const amd=!!process.env.AMD,PORT=await port(),errors=[]
 if(amd)process.env.QUALITY??='1'
-const lab=amd?await (await import('./weak.mjs')).weak({size:viewport.width+'x'+viewport.height,road:process.env.ROUTE||'ny23a',qs:'test=1&samples=1&lite='+(process.env.LITE||0),ready:false}):null
+const lab=amd?await (await import('./weak.mjs')).weak({size:viewport.width+'x'+viewport.height,road:process.env.ROUTE||'ny23a',qs:'test=1&samples=1&lite='+(process.env.LITE||0)+(process.env.QS?'&'+process.env.QS:''),ready:false}):null
 const free=amd?()=>{}:await gpu('shared')
 const browser=amd?{close:()=>lab.close()}:await chrome({args:['--enable-gpu','--mute-audio','--use-angle=d3d11','--ignore-gpu-blocklist']})
 try{

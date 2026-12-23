@@ -3,6 +3,7 @@ import {lamps} from './lumi.js'
 import {real,CHUNK} from './route.js'
 import {lite} from './leggero.js'
 import {roadSpan} from './reflection-band.js'
+import {seats,fianchi} from './lamp-field.js'
 
 // Reflections in the wet road. The planar mirror (renderer.js mirror()) used
 // to redraw the whole roadside at almost display size, 2.2 ms at 4K. Nearly
@@ -135,6 +136,8 @@ ${lite?/*glsl*/`  // Beside the road nobody looks: one read where the ray points
 // before the car. The road shader (surface.js) draws a column for each: the
 // mirror map alone dilutes a lamp glass of a few pixels to nothing.
 export function wetLampUniforms(u){
+  // Each car's own lamps (lamp-field.js measures them on its body): with one place for all, the columns of a pickup stood beside the lamps that one saw in the same water.
+  u.lampSeats??={value:seats};u.lampSides??={value:fianchi}
   u.wetLampAt??={value:Array.from({length:8},()=>new T.Vector4())}
   u.wetLampTone??={value:Array.from({length:8},()=>new T.Vector3())}
   u.wetLampCount??={value:0}

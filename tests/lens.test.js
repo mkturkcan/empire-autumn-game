@@ -38,16 +38,16 @@ test('Aperture samples keep an off-axis focus plane registered at near and far r
   }
   assert(maxError<1e-9,'NDC focus error '+maxError+' in '+count+' samples')
 })
-test('Deep focus stays at eight subpixel taps, with no lens offset or geometry cost during driving',()=>{
+test('Deep focus gathers twenty-four subpixel taps at rest, with no lens offset or geometry cost during driving',()=>{
   const cam=new PerspectiveCamera(35,1.7,.1,6543)
   const car=new Group(),l=new PhotoLens()
   cam.position.set(-.325,2.14,6.886)
   const p=cam.position.clone()
   for(const orbit of [null,{}, {aperture:0}]){
     l.set(cam,car,orbit)
-    for(let i=0;i<8;i++){l.sample(cam,i);assert(cam.position.equals(p))}
-    assert.equal(stillSamples(orbit),8)
-    assert.equal(stillSamples(orbit,true),8)
+    for(let i=0;i<24;i++){l.sample(cam,i);assert(cam.position.equals(p))}
+    assert.equal(stillSamples(orbit),24)
+    assert.equal(stillSamples(orbit,true),24)
   }
   assert.equal(stillSamples({aperture:2}),16)
   assert.equal(stillSamples({aperture:2},true),24)

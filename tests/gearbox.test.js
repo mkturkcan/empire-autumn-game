@@ -16,7 +16,7 @@ for(let id=0;id<3;id++){
     const {s,events}=car(id)
     assert(!s.paddle(1))
     const {gears,redline}=setup[id]
-    for(let i=0;i<630;i++){
+    for(let i=0;i<(s.fisica?760:630);i++){ // (four wheels, a damp road: the oldest car needs 5.6 s)
       s.tick(open)
       assert(s.rpm<=redline&&s.kmh<gears[0]*1.055)
       assert.equal(s.gear,1)

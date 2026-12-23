@@ -36,6 +36,8 @@ for(const {n,t,a,b,c} of lati.values()){if(n>1)continue
 {
     const VICINO=22,griglia=new Map(),muri=new Map(),lastre=[],visti=new Set(),posti=new Map()
   const metti=(M,t,R=0)=>{const {A,B,C}=t;for(let i=floor((min(A[0],B[0],C[0])-R));i<=floor((max(A[0],B[0],C[0])+R));i++)for(let j=floor((min(A[2],B[2],C[2])-R));j<=floor((max(A[2],B[2],C[2])+R));j++){const k=i*65536+j;M.has(k)?M.get(k).push(t):M.set(k,[t])}}
+  // (a walk lies on the ground: the cast stone of a front, sills at 3 m and a cornice at 8, is of the same code and no slab. Dec 23)
+  const basso=(A,B,C)=>{const g=groundAt((A[0]+B[0]+C[0])/3,(A[2]+B[2]+C[2])/3);return g==null||(A[1]+B[1]+C[1])/3<g+1.6}
   const add=(A,B,C,kind)=>{
     const e=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],f=[C[0]-A[0],C[1]-A[1],C[2]-A[2]],n=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]],N=hypot(...n);if(N<1e-7)return
     const D=(B[2]-C[2])*(A[0]-C[0])+(C[0]-B[0])*(A[2]-C[2]),t={A,B,C,D,kind}
@@ -45,7 +47,7 @@ for(const {n,t,a,b,c} of lati.values()){if(n>1)continue
     const g=m.geometry;if(!g?.index||visti.has(g)||/far|smoke|Shrub/i.test(m.name))return;const info=g.attributes.info;if(!info)return;visti.add(g);m.updateWorldMatrix(true,false)
     const p=g.attributes.position,I=g.index
     for(let i=0;i<I.count;i+=3){const k=[0,1,2].map(j=>I.getX(i+j)),code=round(info.getX(k[0]));const [A,B,C]=k.map(q=>v.fromBufferAttribute(p,q).applyMatrix4(m.matrixWorld).toArray()),c=presso((A[0]+B[0]+C[0])/3,(A[2]+B[2]+C[2])/3)
-      if(c.dist<VICINO)add(A,B,C,(code===13||code===57)&&/detail/.test(m.name)&&c.dist<8.5?'slab':'other')}})
+      if(c.dist<VICINO)add(A,B,C,(code===13||code===57)&&/detail/.test(m.name)&&c.dist<8.5&&basso(A,B,C)?'slab':'other')}})
   for(let s=0;s<real.length;s+=CHUNK)corridor(s,{}).traverse(m=>{if(m.name!=='road')return;m.updateWorldMatrix(true,false);const p=m.geometry.attributes.position,I=m.geometry.index
     for(let i=0;i<I.count;i+=3)add(...[0,1,2].map(j=>v.fromBufferAttribute(p,I.getX(i+j)).applyMatrix4(m.matrixWorld).toArray()),'road')})
   const cima=(x,z,y,over=.3)=>{let s=null;for(const o of griglia.get(floor(x)*65536+floor(z))||[]){const h=quota(o,x,z);if(h!=null&&h<y+over&&h>y-.8&&(s==null||h>s))s=h}const g=groundAt(x,z);if(g!=null&&g<y+over&&(s==null||g>s))s=g;return s}

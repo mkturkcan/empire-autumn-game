@@ -253,6 +253,7 @@ export class AcousticCues{
   }
   shift(delta,p){
     const up=delta>0,id=p[29]
+    if(setup[id]?.motor)return // (one gear for everything)
     const len=up?shiftTime(id):.126
     const load=.36+.26*p[1]+.316*p[2]+.155*p[3]
     const pitch=(id===2?.883:id===1?1.124:1)*(.957+.087*this.rng())
@@ -456,6 +457,12 @@ export class AcousticCues{
       case 'blowout':this.blowout(data,state);break
       case 'recover':
         this.reset()
+        if(this.contacts.vetro&&this.contacts.tintinnio){
+          // The picture breaks along two cuts (taglio.js, rimette): glass, then air as the pieces give way.
+          this.contact('vetro',.2,0,-.35,1.22,-.55);this.contact('tintinnio',.12,.06,.3,1.16,.7);this.contact('thud',.2,0,0,.9)
+          this.play(480,3400,.3,.17,.09,-.5,.62,.1);this.play(2900,360,.44,.14,.25,.5,.7,.05)
+          break
+        }
         this.play(161,87,.312,.082)
         this.play(392,728,.418,.135,.008,0,.76,.023)
         break

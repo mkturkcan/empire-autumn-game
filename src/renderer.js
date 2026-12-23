@@ -11,12 +11,15 @@ import {collectLamps} from './lamp-field.js'
 import {PhotoLens} from './lens.js'
 import {orbitCamera,flipped} from './orbit.js'
 import {impactView} from './incident.js'
+import {varco} from './varco.js'
 import {colpo} from './colpo.js'
 import {BarrierMeshes} from './rail-repair.js'
 import {Lumi} from './lumi.js'
+import {lampeggia} from './servizio.js'
 import {LightRig,makeSky,common,surfaceFiles,fetchMaps,snapShadow,castDirection,rulla} from './light.js'
 import {Rullo} from './rullo.js'
 import {loadCockpit} from './cockpit.js'
+import {Prua} from './prua.js'
 import {habitatData,Nature} from './nature.js'
 import {loadCrinale} from './crinale.js'
 import {loadRealWater} from './real-water.js'
@@ -26,7 +29,7 @@ import {erigiLuoghi} from './real-luoghi.js'
 import {Sipario} from './sipario.js'
 import {erigiLontano,orizzonte} from './real-far.js'
 import {built as inland} from './vicinanza.js'
-import {loadMonti} from './monti.js'
+import {loadMonti,chiama} from './monti.js'
 import {loadBalze} from './strapiombo.js'
 import {loadLampGlass} from './lamp-glass.js'
 import {ondaData} from './onda.js'
@@ -37,7 +40,8 @@ import {reflectionBand} from './reflection-band.js'
 import {signage} from './signage.js'
 import {surfaceMaterials} from './surface.js'
 import {terraLieve} from './lieve.js'
-import {lite as leggera,rich,ricche,machine,filtro} from './leggero.js'
+import {lite as leggera,rich,ricche,machine,filtro,contorni} from './leggero.js'
+import {Contorni} from './contorni.js'
 import {dettaglio} from './dettaglio.js'
 import {largo} from './largo.js'
 import {Landscape} from './landscape.js'
@@ -50,23 +54,24 @@ import {Leaves} from './leaves.js'
 import {Rainfall} from './weather.js'
 import {Pioggia} from './pioggia.js'
 import {Riflessi} from './riflessi.js'
-import {specchietto} from './specchietto.js'
+import {specchietto,giro} from './specchietto.js'
 import {CrashFX} from './crash-fx.js'
 import {loadVillages} from './villages.js'
 import {SunCache,shadowTarget,bareShadow} from './sun-cache.js'
 import {scalo} from './sgombero.js'
-import {parco} from './parco.js'
-import {intero,scarta} from './risparmio.js'
+import {parco,fermo} from './parco.js'
+import {intero,scarta,liste} from './risparmio.js'
 import {intere,torna} from './pieno.js'
 import {capofila} from './capofila.js'
 import {Optics} from './optics.js'
 import {Graffio} from './graffio.js'
+import {Veli} from './velo.js'
 import {outputExtent} from './reconstruct.js'
 import {loadTunnels} from './tunnels.js'
 import {Rival} from './rival.js'
 import {loadForte} from './forte.js'
 import {loadPorto} from './porto.js'
-import {fleetKey,fetchFleet,fitView,models} from './fleet.js'
+import {fleetKey,fetchFleet,fitView,models,mano} from './fleet.js'
 import {loadCascata} from './cascata.js'
 import {loadObservatory} from './osservatorio.js'
 import {loadTiming} from './cronometro.js'
@@ -82,6 +87,7 @@ import {radici} from './radici.js'
 import {loadWings} from './wings.js'
 import {loadOche} from './oche.js'
 import {setCoat} from './patina.js'
+import {nevica,coltre} from './climate.js'
 import {Glance} from './glance.js'
 import {ripresa} from './ripresa.js'
 import {loadStella} from './stella.js'
@@ -91,7 +97,7 @@ import {loadBasin} from './basin.js'
 import {parkedCars} from './parked.js'
 import {realParked} from './real-parked.js'
 import {misura,trapasso} from './cambio.js'
-import {Convoglio,cerchi} from './sosta.js'
+import {Convoglio,cerchi,fondi} from './sosta.js'
 import {respiro,fette} from './primo.js'
 import {CHUNK,farHeight,roadPoint,heading,curve,grade,bank,clamp,smooth,blendAll,forests,mix,real} from './route.js'
 // Real routes have none of the fictional road's landmarks: the lake basin,
@@ -139,6 +145,7 @@ export class Renderer {
     // Until the warm-up is through: pictures reach their textures by a copy on the card.
     scalo(this.r.getContext())
     parco(this.r) // (fewer questions and calls per draw)
+    liste(this.r.getContext()) // (a Mac: a list of corners that changes stops nobody, risparmio.js)
     if(rich)this.finezza=dettaglio(this.r.getContext()) // (textures as fine as the finished picture, not as the scene below it)
     this.r.info.autoReset=false
     this.r.setClearColor(0x89949e) // (until the first picture: draw() sets the shade of the hour)
@@ -194,7 +201,7 @@ export class Renderer {
     const plan=profiles[index]??this.view,from=this.from||0
     this.landscape=new Landscape()
     this.landscape.configure(plan)
-    this.landscape.lanes=Infinity
+    this.landscape.lanes=Infinity;this.landscape.pair()
     this.landscape.warm(Math.floor(from/CHUNK))
     if(this.first)this.model(this.first).catch(()=>{}) // (on its way with the other files)
     let count=0
@@ -212,7 +219,7 @@ export class Renderer {
     this.rival=new Rival(this.scene,lite)
     this.trafficPool=new Map()
     this.localCars=[]
-    this.standby=lite.map(()=>[])
+    this.standby=Array.from(lite,()=>[])
     this.trafficLookup=t=>this.trafficPool.get(t)
     maps.signs={value:signage()}
     // Ground, bark and leaf atlases are seen at grazing angles along the
@@ -227,6 +234,12 @@ export class Renderer {
     this.u=this.rig.u
     this.u.trapasso=trapasso // (cambio.js: the dots of everything that dissolves move on with every frame)
     const cielo=this.rig.nubi?.prepare(this.r) // cloud noise, sky tables, programs
+    // The big rock faces, 40 m to 3 km from the road. In the light game they are painted while the houses are built, after the sky; behind everything
+    // else the start stood still for them, one to two seconds on a road that is new to the browser. (The full game paints for longer, with pauses
+    // in which nobody else may draw.)
+    chiama()
+    let pronti;const resto=new Promise(k=>{pronti=k}),balze=this.balze=loadBalze(this.u),facce=leggera&&balze?Promise.resolve(cielo).then(()=>balze.prepare(this.r,plan,resto)):null
+    facce?.catch(()=>{}) // (it is waited for below)
     await respiro('light')
     this.soil=new SoilView(this.u)
     this.sky=makeSky(this.u)
@@ -272,10 +285,9 @@ export class Renderer {
     if(realFar)this.scene.add(realFar)
     if(leggera)(orizzonte()??{}).camera=this.camera // (what the land hides: looked at anew as this one moves)
     await respiro('far land')
-    const monti=loadMonti(this.u) // the mountains beyond it, and Lake Placid
+    const monti=loadMonti(this.u,leggera?orizzonte():null) // the mountains beyond it, Lake Placid, and the map of what grows there
     if(monti)this.scene.add(monti.root)
     await respiro('mountains')
-    const balze=this.balze=loadBalze(this.u) // the big rock faces, 40 m to 3 km from the road
     if(balze)this.scene.add(balze.root)
     await respiro('rock faces')
     this.forte=forte
@@ -330,6 +342,7 @@ export class Renderer {
     // Root flares and roots of the near trees, laid on the ground map of the grass.
     this.radici=radici(this.u,this.erba)
     if(this.radici)this.scene.add(this.radici.root)
+    fermo(acqua?.root,this.nature.root,understory.root)
     await respiro('roots')
     this.shadowCamera=new T.OrthographicCamera(-55,55,33,-33,1,300)
     this.sunCache=new SunCache()
@@ -379,16 +392,18 @@ export class Renderer {
     if(lacquer)this.cubeCam.layers.enable(5) // passing cars show in the doors
     this.specchio=new Specchio()
     this.specchietto=specchietto() // (the light game: a dozen things in the mirrors instead of the whole roadside)
+    this.giro=giro() // (the full one: the same for the paint and for the driver's mirrors)
     this.data[0]=data
     await respiro('cameras')
     await Promise.all([cielo,monti?.ready])
-    await balze?.prepare(this.r,plan)
+    await respiro('sky');pronti();await(facce??balze?.prepare(this.r,plan));await respiro('faces')
     await this.changeCar(this.first||0) // (main.js: the car of the player at once, not the Verona first and that one after it)
+    await respiro('car')
     this.setupPost()
     this.resize()
-    this.watchGrid()
+    this.watchGrid();await respiro('passes')
     await Promise.race([this.landscape.settled(),new Promise(done=>setTimeout(done,8000))])
-    this.landscape.lanes=1
+    this.landscape.single();await respiro('ground')
     this.stream(from,true)
     notify()
   }
@@ -398,8 +413,15 @@ export class Renderer {
       .finally(()=>this.models.delete(id)))
     return this.models.get(id)
   }
+  // The light body of a car that does not come with the start (fleet.js, tardi). Asked for once; whoever needs it now goes without.
+  lieve(id){
+    if(this.trafficData[id])return Promise.resolve(this.trafficData[id])
+    const way=this.attese??=new Map()
+    if(!way.has(id))way.set(id,vehicleData(id,true).then(d=>this.convoglio?fondi(d):d).then(d=>this.trafficData[id]=d).finally(()=>way.delete(id)))
+    return way.get(id)
+  }
   async changeCar(id,tint=lineup[id].tint){
-    if(!this.data[id])await this.model(id)
+    if(!this.data[id]||!this.trafficData[id])await Promise.all([this.model(id),this.lieve(id)])
     prepareCoachView(this.data[id])
     this.crashes?.reset()
     this.cockpit?.repair?.()
@@ -421,7 +443,7 @@ export class Renderer {
       // cabin shader behind the outer skin. The bias accommodates independent
       // depth rounding in the colour program. Dented cars bypass this pass.
       const z=new T.Mesh(car.shell.geometry,new T.ShaderMaterial({
-        side:T.DoubleSide,colorWrite:false,uniforms:car.params,
+        side:T.DoubleSide,colorWrite:false,uniforms:car.params,defines:{...car.material.defines}, // (LITE decides which names its vertex text brings along)
         polygonOffset:true,polygonOffsetFactor:.23,polygonOffsetUnits:8,
         vertexShader:car.material.vertexShader,
         fragmentShader:'void main(){gl_FragColor=vec4(0.);}'
@@ -478,7 +500,7 @@ export class Renderer {
     this.width=Math.max(2,this.canvas.clientWidth);this.height=Math.max(2,this.canvas.clientHeight)
     const ratio=this.width/this.height
     const fit=scale=>screenScale(this.width,this.height,devicePixelRatio,scale,renderPixelCap(this.view,this.handheld,this.fine))
-    const factor=exportPixels?Math.min(4096/Math.max(this.width,this.height),Math.sqrt(exportPixels/(this.width*this.height))):fit(this.scale)
+    const factor=exportPixels?Math.min(4096/Math.max(this.width,this.height),Math.sqrt(exportPixels/(this.width*this.height))):fit(this.interi?this.view.scale||1:this.scale)
     const w=Math.max(2,Math.round(this.width*factor)),h=Math.max(2,Math.round(this.height*factor))
     this.camera.aspect=ratio
     this.camera.updateProjectionMatrix()
@@ -582,9 +604,10 @@ export class Renderer {
     }
   }
   setupPost(){
-    this.mainTarget=target(1,1,true)
+    this.mainTarget=target(1,1,true,false,contorni)
+    this.contorni=new Contorni(this)
     this.optics=new Optics(this.mainTarget,this.u)
-    this.graffio=new Graffio(this.u)
+    this.graffio=new Graffio(this.u);this.graffio.velo=new Veli(this.camera) // (crash-fx.js brings its own with the first blow, the mist of the wheels is there before)
     this.optics.cars=this.localCars // the resolve follows each of them (optics.js follow)
     this.motion=true
   }
@@ -599,9 +622,9 @@ export class Renderer {
     this.car.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
     setCoat(this.car.params,s)
     this.car.updateAero?.(s)
-    // The driver has swept his car. While it stands in falling snow a new cover grows, in some five minutes; driving off, the wind takes it.
+    // The driver has swept his car. While it stands in falling snow a new cover grows, driving off the wind takes it (climate.js). A new drive begins swept.
     if(this.u.snowCover?.value>.01&&this.u.playerPos)apri(this.u.playerPos.value.x,this.u.playerPos.value.z)
-    if(this.car.params.rest){const p=this.car.params.rest,t=s.time??0,dt=Math.min(.1,Math.max(0,t-(this.posata??t)));this.posata=t;p.value=Math.min(1,Math.max(0,p.value+dt*(Math.abs(vel??0)<2.2?(this.u.snowfall?.value??0)/300:-.12)))}
+    if(this.car.params.rest){const t=s.time??0,dt=t-(this.posata??t);this.posata=t;this.manto=dt<0?0:nevica(this.manto??0,Math.min(.1,dt),vel??0,this.u.snowfall?.value??0);this.car.params.rest.value=coltre(this.manto)}
     // A minute under October trees leaves a leaf or two on the roof and deck.
     premi(0,this.car.data,this.crashes?.player?.scocca,s.volo)
     if(this.car.params.leaves)this.car.params.leaves.value=Math.min(.075,(s.time??0)*.0011)*(1-(this.u.snowCover?.value??0))
@@ -643,11 +666,14 @@ export class Renderer {
   // menu is open (allestimento.js, allena), and waits for the next race.
   racer(t){
     if(!t.order||this.stable===null)return null
-    let car=(this.stable??=new Map()).get(t.name)
+    // (by driver and car: in snow somebody takes another one, race.js. A body that comes late is asked for, until then he is not drawn.)
+    const id=fleetKey(t),key=t.name+id
+    if(!this.trafficData[id]){this.lieve(id).catch(()=>{});return null}
+    let car=(this.stable??=new Map()).get(key)
     if(!car){
-      car=new Motor(this.trafficData[fleetKey(t)],this.u,common,t.tint)
+      car=new Motor(this.trafficData[id],this.u,common,t.tint)
       if(!car.material.fragmentShader.includes('disegno[')){this.stable=null;return null} // a paint program that knows no orders
-      vesti(car,t.order,t.id);this.stable.set(t.name,car)
+      vesti(car,t.order,t.id);this.stable.set(key,car)
     }
     return car
   }
@@ -679,8 +705,9 @@ export class Renderer {
       }
       if(!car){
         const index=fleetKey(t)
+        if(!partner&&!this.trafficData[index]){this.lieve(index).catch(()=>{});continue}
         car=partner||this.racer(t)||this.standby[index].pop()||new Motor(this.trafficData[index],this.u,common,t.tint)
-        if(!car.ordine)car.setPaint(t.tint)
+        if(!car.ordine)car.setPaint(t.tint,mano(index,t.tint))
         car.traverse(o=>o.layers.set(5))
         this.scene.add(car)
         cars.set(t,car)
@@ -741,7 +768,7 @@ export class Renderer {
     const cam=this.camera,aspect=cam.aspect
     const v=fitView(this.car?.data?.model,this.camIndex,defaultViews[this.camIndex])
     const glance=this.look.enabled&&!orbit
-    const cutaway=!orbit&&!glance&&impactView(s)
+    const cutaway=!orbit&&!glance&&varco(this,s,impactView(s)) // (a place from where one sees the car, whatever grows there)
     this.incident=!!cutaway
     if(cutaway)orbit=cutaway
     const seated=orbit?.seat?orbit:null
@@ -760,6 +787,7 @@ export class Renderer {
     this.u.eyePos.value.copy(cam.position)
     this.car.visible=!driving&&(!!orbit||glance||this.camIndex<3)
     this.cockpit.root.visible=driving
+    ;(this.prua??=new Prua(this.scene)).update(this.car,driving) // (a car that came after the first six shows its own bonnet through the screen)
     if(driving){
       this.cockpit.update(s,cam,this.car,seated,glance?this.look.angle:0)
       // (the dials go to the card now: at their first use, in the middle of the scene, a Mac has to put away the whole picture and fetch it back)
@@ -857,11 +885,23 @@ export class Renderer {
     // refused those draws, so they were missing from the paint's reflections.
     const own=this.u.probe.value
     this.u.probe.value=this.noProbe??=new T.WebGLCubeRenderTarget(4).texture
-    const few=this.specchietto,draw=run=>few?few.paint(this,cube.position,run):run(this.scene)
+    const few=this.specchietto??(this.specchio.on?this.giro:null),draw=run=>few?few.paint(this,cube.position,run):run(this.scene)
     if(this.force||Math.abs(this.probeMark-d)>10){
       draw(scene=>this.specchio.all(this.r,scene,cube)) // colour and distance (specchio.js)
       for(const p of taken)p.copy(cube.position)
       this.nextFace=0
+    }else if(this.glides){
+      // The strong machine of the light game: in every picture every side that the paint shows, as it is now. (One in turn, eight pictures for a round: however
+      // well its things glide along, a rail or a trunk close by jumped with each new one, and one saw that the car mirrors slower than the road runs.)
+      // From the seat it is only the bonnet, and there the sky above and what comes; the others one after another, as all do while nothing moves.
+      cube.updateMatrixWorld()
+      const n=this.nextFace++,a=-Math.sin(heading(d)),b=Math.cos(heading(d)),seat=this.camIndex>1&&!this.look.enabled&&!this.incident,faces=[]
+      for(const [k,x,z] of [[2,0,0],[0,1,0],[1,-1,0],[4,0,1],[5,0,-1]])if(this.probeMark!==d&&(k===2||!seat||x*a+z*b<-.38))faces.push(k)
+      const turn=seat||!faces.length?[2,0,4,1,5,3][n%6]:n%4?-1:3
+      if(turn>=0&&!faces.includes(turn))faces.push(turn)
+      if(faces.length)draw(scene=>this.specchio.sheet(this.r,scene,cube,faces))
+      for(const k of faces)taken[k].copy(cube.position)
+      this.nextFace%=120
     }else{
       // Roof and rear window show the face above (2) all the time, in the middle of the picture: refreshed every sixth frame, its crowns
       // jumped. So it comes every second frame with the locked (Cinematic) preset and three times in eight below it, the others in turn.
@@ -933,9 +973,10 @@ export class Renderer {
     if(this.cockpit.root.visible&&this.lens.radius)this.cockpit.moveEye(this.camera)
     this.u.eyePos.value.copy(this.camera.position)
     this.optics.expose(this.camera,this.car,s.time,false,true,false,sample,this.lens)
+    this.contorni.begin(true)
     this.r.setRenderTarget(this.mainTarget)
     intere(this) // (a Mac: ground and rock that stand whole)
-    try{this.r.render(this.scene,this.camera)}finally{torna()}
+    try{this.r.render(this.scene,this.camera)}finally{torna();this.contorni.end()}
     this.graffio.draw(this.r,this.optics,this.mainTarget)
     this.optics.finish(this.r)
   }
@@ -1003,6 +1044,7 @@ export class Renderer {
       this.lumi.update(this.r,this.rig.baked,at,this.u.playerDir.value,farHeight)
       this.lumi.beams(this.car,.55*this.u.lampsOn.value)
       this.lumi.car(this.r,this.reflector,this.lumiAt.set(at.x,at.y+.6,at.z),this.u.sun.value,sunny)
+      lampeggia(this,s,orbit?0:Math.min(.1,Math.max(0,time-(this.lampedAt??time))));this.lampedAt=time
     }
     const around=!!orbit||this.look.enabled||this.incident||this.turned(d)
     this.crinale.update(d,this.view,around)
@@ -1055,13 +1097,13 @@ export class Renderer {
       this.look.cut||this.incident!==this.wasIncident||this.camIndex>=2&&this.look.enabled!==this.wasLooking
     const skip=this.scale<.932&&!reframe&&!orbit&&time>0
     const moving=this.adaptive&&skip&&this.scale<.842&&this.interleave!==false
-    const schedule=reflectionSchedule(this.frame,skip,moving&&!(rich&&this.specchietto),!!request, // (a strong machine of the light game: road and paint in turns, one in each frame)
+    // (the light game on a strong machine: all of them in every picture; the full one from High up as long as it draws every point of the screen)
+    const glides=this.glides=!!(this.specchio.on&&(rich?this.specchietto:this.giro&&!skip))
+    const schedule=reflectionSchedule(this.frame,skip&&!glides,moving&&!glides,!!request,
       Math.abs(this.mirrorMark-d),Math.abs(s.yaw-this.mirrorYaw),Math.abs(this.probeMark-d),
       this.frame-this.roadFrame,this.frame-this.paintFrame)
     // Cinematic draws a cube face per frame, but not on top of another refresh.
-    // The light game on a strong machine, too: a turn in two pictures left each side of the car waiting for a quarter of a second.
-    const glides=rich&&this.specchietto&&this.specchio.on
-    if(this.force||(this.view.locked||glides?(!this.busy||this.frame-this.paintFrame>2)&&(!glides||Math.abs(this.probeMark-d)>.1):schedule&2)){
+    if(this.force||glides||(this.view.locked?!this.busy||this.frame-this.paintFrame>2:schedule&2)){
       this.reflections(d)
       this.paintFrame=this.frame
     }
@@ -1076,20 +1118,27 @@ export class Renderer {
     this.wasLooking=this.look.enabled
     this.wasIncident=this.incident
     if(this.cockpit.root.visible){
-      this.visible(d,165,102)
+      const few=this.specchietto??this.giro
+      this.visible(d,few?this.view.back:165,102) // (the short list takes what it wants of them)
       this.nature.selectPass(1)
-      const few=this.specchietto
-      this.cockpit.reflect(this.r,few?cam=>few.rear(this,cam):this.scene,s,this.car,reframe);few?.back()
+      this.cockpit.reflect(this.r,few?cam=>few.rear(this,cam):this.scene,s,this.car,reframe,rich||!!this.giro);few?.back()
       // Auto's zero is a request for the adaptive atlas, not unlit trim.
       const sunWidth=this.view.shadow||this.shadowTex?.width||0
       this.cockpit.sunMap.update(this.r,moving&&!this.view.locked?Math.min(2048,sunWidth):sunWidth,!!orbit,reframe,moving)
     }
     this.nature.selectPass(0)
     this.acqua?.update(this)
+    // A cut leaves the picture without a past, and two thirds of the points alone are soft. So a strong Mac draws the first one after it (another seat, a look back) with
+    // every point of the screen, and two after a jump of the car (put back on the road, a start: they are made behind closed blades). One longer picture where everything changes at once.
+    const interi=rich&&this.adaptive&&!still&&!orbit&&this.scale<.93?reframe?this.force?2:1:Math.max(0,(this.interi||0)-1):0,other=!interi===!!this.interi
+    this.interi=interi
+    if(other){this.resize();this.finezza?.(this.sceneHeight/this.canvas.height,still?-1:0)}
+    this.optics.posto=this.cockpit
     this.optics.expose(this.camera,this.car,time,reframe,still||!!orbit&&!film||time===0,this.motion,0,this.lens)
     this.prevView=this.camIndex
     this.force=false
     this.visible(d,around?this.view.back:74,this.view.ahead)
+    this.contorni.begin(still||!!orbit)
     this.r.setRenderTarget(this.mainTarget)
     const restore=beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
     const cover=this.car.cover
@@ -1107,6 +1156,7 @@ export class Renderer {
     }finally{
       torna()
       if(whole)this.r.autoClear=true
+      this.contorni.end()
       if(combined)this.bands.end()
       restore?.()
       if(cover)cover.visible=false

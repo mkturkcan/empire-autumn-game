@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {Vector3} from 'three'
 import {vehicleData} from '../src/motor.js'
-import {fetchFleet,localVehicles} from '../src/fleet.js'
+import {fetchFleet,indexOf,localVehicles} from '../src/fleet.js'
 import {contactFrame,DentSolver} from '../src/damage-core.js'
+import {sameArray} from './uguale.mjs'
 
 // The decoder reads the real STR1 exports locally. No scene, graphics
 // context, browser or server is needed to exercise these contracts.
@@ -14,8 +15,8 @@ async function workshop(){
   try{return await fetchFleet(vehicleData)}
   finally{globalThis.fetch=original}
 }
-// The original Viaggio bodies follow the six player cars in the catalog.
-const models=await workshop(),local=models.slice(6,9)
+// The original Viaggio bodies, wherever they stand in the catalog.
+const models=await workshop(),local=['3','4','5'].map(f=>models[indexOf(f)])
 const packet=i=>readFile(new URL('../public/models/'+i+'-lite.car',import.meta.url))
 const near=(x,y,tol)=>assert.ok(Math.abs(x-y)<tol,x+' differs from '+y)
 
@@ -23,7 +24,7 @@ test('Each Viaggio pack keeps the matching chassis header, unique mesh, name and
   assert.equal(local.length,3)
   for(const [id,m] of local.entries()){
     const src=models[id],bytes=await packet(id+3),donor=await packet(id)
-    assert.equal(m.variant,id+6)
+    assert.equal(m.variant,indexOf(String(id+3)))
     assert.equal(m.label,localVehicles[id])
     assert.equal(m.id,id)
     assert.ok(m.lite&&!m.calipers)
@@ -191,7 +192,7 @@ test('Independent frontal and rear impacts deform each new shell without changin
       assert.ok(solver.position.every(Number.isFinite))
       assert.ok(solver.crease.every(Number.isFinite))
       assert.notDeepEqual(solver.normal,normal.array)
-      assert.deepEqual(position.array,pristine)
+      sameArray(position.array,pristine)
     }
   }
 })

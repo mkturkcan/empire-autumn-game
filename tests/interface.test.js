@@ -453,7 +453,7 @@ test('The photo camera keeps its aperture and subject while cycling views',()=>{
   key('KeyC')
   assert.equal(a.menu.orbit.focus,1)
   assert.equal(a.menu.orbit.aperture,1)
-  assert(a.menu.orbit.azimuth<-.1)
+  assert(a.menu.orbit.azimuth*(a.state.l<0?-1:1)>.1) // (from the side of the road where there is room for the lens: photo-views.js)
   key('KeyF');key('KeyF')
   assert.equal(a.menu.orbit.aperture,0)
   key('KeyP')
@@ -479,6 +479,22 @@ test('A critical hit uses the free-drive camera, can be skipped, and respects re
   await a.menu.act('settings');await a.menu.act('set-cinematic');a.menu.close()
   assert(!a.prefs.cinematic)
   s.impact(22,-1);assert(!s.incident)
+})
+
+test('R sets the car back in a drive, not at the lights of a race, not after the finish, and says what happened',async()=>{
+  const a=app(),s=a.state;a.prefs.imperial=true
+  s.reset(3837);s.started=true;s.time=4;s.vel=23;s.bodyWear=.4
+  a.action('recover');assert(s.vel>0&&!s.bodyWear)
+  assert.equal(a.segno(),'<span>Repaired</span>')
+  s.vel=33.08;s.impact(22,1);assert(s.wrecked);assert.match(a.segno(),/<b>74<\/b><span>mph<small>Impact/)
+  a.prefs.imperial=false;assert.match(a.segno(),/<b>119<\/b><span>km\/h/)
+  s.finished=true;a.action('recover');assert(s.wrecked,'after the finish nothing moves')
+  s.finished=false;a.action('recover');assert(!s.wrecked);assert.equal(a.segno(),'<span>Repaired</span>','a crash is told once')
+  s.vel=33;s.impact(22,1);a.restart(0,'race');s.time=9;assert.equal(a.segno(),'<span>Repaired</span>','nothing from the drive before');s.time=0
+  assert(s.race&&s.countdown>0);const d=s.d,left=s.countdown;s.wrecked=true
+  a.action('recover');assert(s.wrecked&&s.d===d&&s.countdown===left,'the lights are still on')
+  s.countdown=0;s.started=true;s.time=3;a.action('recover');assert(!s.wrecked)
+  await new Promise(r=>setTimeout(r,20)) // (what goes wrong in the cut would come out here)
 })
 
 test('Every scenic start opens a real point on the uninterrupted road and preserves the current car',async()=>{
@@ -523,7 +539,10 @@ test('The race grid, event locks, standings and transition to free drive work wi
   const a=app(),s=a.state,m=a.menu,h=a.hud
   key('Escape')
   const rows=()=>[...document.querySelectorAll('.places tbody tr')]
-  assert(m.root.querySelector('[data-action="race"]'))
+  // The pause of a free drive names where one can go from here; the races over the whole road stand with the others on the page Races.
+  const list=()=>[...m.root.querySelectorAll('.stack .row')].map(b=>b.dataset.action)
+  assert.deepEqual(list().filter(n=>n!=='lobby'&&n!=='bookmark'),['resume','routes','garage','route','photo','settings','controls','restart'])
+  await m.act('routes');for(const n of ['race','trial'])assert(list().includes(n),n)
   await m.act('race')
   assert.equal(rows().length,6)
   assert.match(rows()[5].textContent,/You/)
@@ -677,4 +696,14 @@ test('The puncture indicator locates all four corners, separates the warning fro
   h.update(s,426,60)
   assert.equal(button.hidden,true)
   assert.equal(button.hasAttribute('aria-label'),false)
+})
+test('What the graphics driver refused is named under the graphics, only when it happened, and not to be tried again in a race',async()=>{
+  const {preferenceRows,helpOf,groups}=await import('../src/settings.js'),labels={quality:['Auto'],frameLimit:['Display']}
+  const make=(less,state={})=>preferenceRows({prefs:{quality:0,frameLimit:0},state,reducedMotion:{matches:false}},labels,0,less)
+  assert(!make([]).includes('riprova'))
+  const some=make(['houses','cars']);assert(some.includes('Simpler shading: houses, cars<')&&some.includes('Try again')&&!/riprova" aria-disabled/.test(some))
+  assert(some.indexOf('set-quality')<some.indexOf('riprova')&&some.indexOf('riprova')<some.indexOf('set-dynamic'))
+  assert(make(['houses','cars','trees','ground','road','water','snow']).includes('Simpler shading: houses, cars, trees + 4<'))
+  for(const state of [{racing:true},{competing:true},{pair:true}])assert(/riprova" aria-disabled="true"/.test(make(['cars'],state)))
+  assert(helpOf(0,'riprova').length>40);groups.forEach(([,rows],g)=>rows.forEach(([key,,help])=>assert.equal(helpOf(g,'set-'+key),help)))
 })

@@ -8,7 +8,7 @@ import {PAVE,SPAN,bridges,clamp,mix,noise,ranges,real,smooth} from './route.js'
 const {abs,exp,max,min}=Math
 // Nominal speed at which a *deep* film starts to lift an unloaded tread.
 // The wide track rubber clears water less readily than the narrower tyres.
-const skimStart=[33,30.5,34,32,36.5,34.5]
+const skimStart=[33,30.5,34,32,36.5,34.5,33,34,31.5,35.5,35.5,46,45,35,43,29.5,33.5,33.5,37,34,34,38.5,34,33,33.5]
 
 // Match the STR1 hub coordinates and the additional 34 mm wet tread offset
 // in contact-trails. These positions are relative to the body origin, which
@@ -16,7 +16,13 @@ const skimStart=[33,30.5,34,32,36.5,34.5]
 const patches=[
   [.842,-1.202,1.338], [.885,-1.317,1.453], [.823,-1.177,1.313],
   // Generated bodies (tools/garage.mjs headers).
-  [.8252,-1.3,1.42], [.89,-1.95,1.75], [.9027,-1.5,1.52]
+  [.816,-1.3,1.42], [.880,-1.95,1.75], [.842,-1.5,1.52],
+  // Trooper, Kestrel, Volta, Stallion 69, Ridgeback, plow and bus (of a pair the middle)
+  [.806,-1.56,1.49], [.785,-1.28,1.28], [.835,-1.5,1.43], [.765,-1.36,1.38], [.8,-1.4,1.35], [.965,-2.25,2.05], [.975,-4.02,1.9],
+  // Orchard truck, pumper, Goshawk, Linnet
+  [.765,-1.5,1.45], [.8825,-2.15,1.92], [.835,-1.36,1.34], [.785,-1.28,1.17],
+  // Trillium, Shale, Keuka, Trailside, 250 Crew, Highpeaks, Otsego, Breakneck
+  [.792,-1.44,1.435], [.86,-1.815,1.82], [.822,-1.445,1.445], [.803,-1.345,1.345], [.862,-1.8465,1.8465], [.791,-1.373,1.373], [.803,-1.412,1.412], [.8,-1.4285,1.4285]
 ].map(([hub,f,r])=>({x:Math.fround(hub)+.034,f:Math.fround(f),r:Math.fround(r)}))
 
 function wheel(x,z){
@@ -99,7 +105,8 @@ function seam(before,d,bridge){
 // Exclude the static side load itself, so turning on uniform asphalt won't
 // steer the car again just because the outside suspension is compressed.
 function split(left,right,total){
-  return 2*left.load*right.load*(left.grip-right.grip)/((left.load+right.load)*total)
+  const whole=(left.load+right.load)*total
+  return whole>0?2*left.load*right.load*(left.grip-right.grip)/whole:0 // (both wheels in the air after a blow: 0/0)
 }
 
 // Called at the physics rate, once per substep. wheel.load is a fraction
@@ -162,7 +169,8 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g,loads=null){
     // tracks, compacted slush between them and packed snow at the berm.
     if(s.snow&&!loads)w.grip-=s.snow*(1-s.lamps)*(.15+.33*(1-Math.exp(-(((abs(lane-1.97)-.82)/.33)**2)))+.1*w.shoulder)
     if(loads)suolo(s,w,lane,verge,loose,speed,load/((i<2?cfg.front:1-cfg.front)*.5),bridge?1:0)
-    w.drag=filmDrag*w.film+.076*speed*w.shoulder+.176*w.skim
+    // (Standing water some mm deep holds a tyre back with about 350 N at 30 m/s, Gengenbach; the older model takes a fifth of it.)
+    w.drag=filmDrag*w.film*(loads?1+3.5*w.film:1)+.076*speed*w.shoulder+.176*w.skim
     if(verge){
       // The verge itself is firm: it costs grip and speed, not the race. The
       // further out, the softer the ground.

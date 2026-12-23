@@ -19,7 +19,9 @@ export const joints={A:unit(Math.cos(strike),.13,Math.sin(strike)),B:unit(-Math.
 // still rock beside such a place; until: where that ends; beds: level courses,
 // not joint sets.
 export const STONE={
-  ny218:{from:1.12,edge:.8},
+  // (cut: on this side of the road the whole bank was blasted out of the bedrock. The survey, with ten metres between two of its points, draws such a cut as a
+  // rounded slope, and rilievo.js set its knobs on it: dunes with a picture of rock. Within five metres above the road what rises like this is rock)
+  ny218:{from:1.12,edge:.8,cut:{1:.5}},
   ny23a:{from:.86,edge:.69,beds:true},
   // (low: stretches [from, to, side, rise] where flatter cuts are bare rock too. The
   // knolls beside the road below the summit stood there as smooth as dunes)
@@ -28,8 +30,10 @@ export const STONE={
   ny86:{from:1.05,edge:.78},
   ny9n:{from:1.05,edge:.78}
 }[routeName]
+export const tagliata=s=>STONE?.cut?.[s>0?1:-1]?1:0 // was this side blasted all along? (rilievo.js puts no knobs of its own on it)
 // The rise per metre from which the bank on side s breaks as rock at station d.
-export const stoneFrom=(d,s)=>{let f=STONE?.from??99;for(const [a,b,side,low] of STONE?.low??[])if(s*side>0)f=mix(f,low,smooth(a-30,a,d)*(1-smooth(b,b+30,d)));return f}
+export const stoneFrom=(d,s,h=99)=>{let f=STONE?.from??99;const c=h<8&&STONE?.cut?.[s>0?1:-1]&&!(apron(d-8,s)>.02||apron(d,s)>.02||apron(d+8,s)>.02)&&STONE.cut[s>0?1:-1]; // (none beside a pull-off, where the hill was cleared away)
+  if(c)f=mix(c,f,smooth(4.6,8,h));for(const [a,b,side,low] of STONE?.low??[])if(s*side>0)f=mix(f,low,smooth(a-30,a,d)*(1-smooth(b,b+30,d)));return f}
 // The foot of a wall at the shoulder, the last blocks up the slope.
 export const FOOT=max(5.6,PAVE+2.3)
 export const REACH=38
@@ -47,7 +51,7 @@ export function bank(start,s){
   if(banks.size>60)banks.clear()
   const Y=new Float32Array(N*K),alt=new Float32Array(N),foot=new Float32Array(N),tall=new Float32Array(N),low=new Float32Array(N),wet=onRiver?new Uint8Array(N):null;let steep=0,top=-1e9
   for(let r=0;r<N;r++){
-    const d=start+(r-BACK)*STEP,o=r*K,edge=stoneFrom(d,s)*STONE.edge/STONE.from
+    const d=start+(r-BACK)*STEP,o=r*K,edge=stoneFrom(d,s)*STONE.edge/STONE.from,near=stoneFrom(d,s,0)*STONE.edge/STONE.from
     foot[r]=FOOT+(pullOffs.length?apron(d,s):0)
     let y=alt[r]=altitude(d)-GROUND,k0=0
     // Where a river runs below the road, the bank across it stands in the water:
@@ -59,7 +63,7 @@ export function bank(start,s){
       if(w>=0&&w<K-10){wet[r]=1;alt[r]=lv-.25;y=lv-2.4;k0=w+1;for(let k=0;k<k0;k++)Y[o+k]=y}
     }
     for(let k=k0;k<K;k++){const g=realHeight(d,s*(FOOT+k*DA));y=max(y,g);Y[o+k]=y;if(y<alt[r]+1&&g<alt[r]-1.2)low[r]=1}
-    for(let k=k0+3;k<K;k++)if((Y[o+k]-Y[o+k-3])/(3*DA)>edge&&Y[o+k]>alt[r]+1.6){steep++;top=max(top,Y[o+k])}
+    for(let k=k0+3;k<K;k++)if((Y[o+k]-Y[o+k-3])/(3*DA)>(Y[o+k]<alt[r]+6?near:edge)&&Y[o+k]>alt[r]+1.6){steep++;top=max(top,Y[o+k])}
     if(Y[o]>alt[r]+2){steep++;top=max(top,Y[o])} // (cut off right at the shoulder)
   }
   // (no wall where the river comes in or leaves: the two profiles do not meet)
@@ -83,14 +87,14 @@ function sieve(B){
   // (its heights are the same half metres in every chunk, or two would not agree at their seam)
   const lo=floor(2*min(...B.alt)-2)/2,M=ceil((B.top+4-lo)/.5)+3,m=new Uint8Array(N*M),t=new Float32Array(N*M),core=new Uint8Array(N*M);B.lo=lo;B.M=M
   for(let r=0;r<N;r++){
-    const u=B.start+(r-BACK)*STEP,from=stoneFrom(u,B.s)-.12;let last=-99
+    const u=B.start+(r-BACK)*STEP,above=stoneFrom(u,B.s)-.12,near=stoneFrom(u,B.s,0)-.12;let last=-99
     // (at the very edge of the road every bank is steep: that says nothing)
-    for(let k=0;k<M;k++){const o=r*M+k;t[o]=steepness(B,u,lo+k*.5);if(t[o]>from&&lo+k*.5>B.alt[r]+1.6){for(let i=max(0,last+1,k-12);i<=k;i++)core[o-k+i]=1;last=k}else if(k-last<=12)core[o]=1}
+    for(let k=0;k<M;k++){const o=r*M+k,from=near<above?mix(near,above,smooth(4.6,8,lo+k*.5-B.alt[r])):above;t[o]=steepness(B,u,lo+k*.5);if(t[o]>from&&lo+k*.5>B.alt[r]+1.6){for(let i=max(0,last+1,k-12);i<=k;i++)core[o-k+i]=1;last=k}else if(k-last<=12)core[o]=1}
   }
   for(let r=0;r<N;r++){
-    const u=B.start+(r-BACK)*STEP,from=stoneFrom(u,B.s),edge=from*STONE.edge/STONE.from,ra=max(0,r-3),rb=min(N-1,r+3)
+    const u=B.start+(r-BACK)*STEP,above=stoneFrom(u,B.s),near=stoneFrom(u,B.s,0),ra=max(0,r-3),rb=min(N-1,r+3)
     for(let k=0;k<M;k++){
-      const o=r*M+k;if(t[o]<edge)continue
+      const o=r*M+k,from=near<above?mix(near,above,smooth(4.6,8,lo+k*.5-B.alt[r])):above,edge=from*STONE.edge/STONE.from;if(t[o]<edge)continue
       if(t[o]>mix(edge,from-.12,smooth(8,15,lo+k*.5-B.alt[r])))for(let i=ra;i<=rb;i++)if(core[i*M+k]){m[o]=1;break}
     }
   }

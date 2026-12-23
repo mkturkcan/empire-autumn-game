@@ -19,9 +19,11 @@ import {ventoGLSL} from './vento.js'
 import {culvertSites,bocca} from './road.js'
 import {lampioni,pali,tipoRail,corsa,muro,marciapiedi} from './luoghi-dati.js'
 import {cordoli} from './cordoli.js'
-import {ingombro,buche} from './real-yard.js'
+import {ingombro,buche,bandiera as drappo} from './real-yard.js'
 import {aiuole,coperto,at,sty,tr,iron,steel,glow,tube,tornio,foglio,ritaglio,riga,usura,hash,tavolo,granturco,zucca,SERIF,SANS} from './real-luoghi.js'
 import {footAt} from './parete.js'
+import {paese,metti} from './paese.js'
+import {trasformatore} from './suppellettili.js'
 import {cartelli,comune,civico,oscura,nascosto,recintato,ruba,cupola,cresta,nomeVia,lama,fermo,tergo,legno,fuso,stendardo,mappa,registro} from './cartelli-ny.js'
 
 const TAU=Math.PI*2,WHITE=[.76,.75,.71]
@@ -29,7 +31,7 @@ export function* arredo(Q){ // (in pieces: primo.js)
   Q.wires=[];Q.registro=[];Q.cavi=[]
   for(const f of [linea,lampade,incroci,cassette,tigri,luoghiAperti]){f(Q);yield}
   if(real.id==='ny218')leeGate(Q)
-  tombini(Q);yield;funi(Q);yield;yield* cordoli(Q);if(Q.cavi.length)Q.wires.push(...fili(Q,Q.cavi))
+  tombini(Q);yield;funi(Q);yield;yield* cordoli(Q);yield* paese(Q);if(Q.cavi.length)Q.wires.push(...fili(Q,Q.cavi))
 }
 
 // ---- the pole line, where luoghi-dati.js has set the poles
@@ -63,27 +65,25 @@ function tratta(Q,line,ph,W,wood){
     const a=line[Math.max(0,i-1)],b=line[Math.min(n-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,m=Math.hypot(dx,dz)||1,H=k=>hash(p.d*.37+k*1.7,k),town=!!ranges(p.d,towns,30)
     // t along the line, n across it, toward the road
     const tx=dx/m,tz=dz/m,s=p.l>0?1:-1,F=frame(p.x,p.z,tx,tz,tz*s*(1),-tx*s);p.F=F;p.town=town
-    const c=Q.cell(p.x,p.z),X=Q.near(p.x,p.z),y=p.y,t=y+p.h,lean=.012*(H(1)-.5),M=c.D,P=sty(L.BARN,wood.map(v=>v*(.8+.4*H(2))),{g:y,e:t,seed:H(3)*255|0}),top=[p.x+lean*p.h,t,p.z+lean*p.h*.6]
+    const c=Q.cell(p.x,p.z),X=Q.near(p.x,p.z),y=p.y,t=y+p.h,lean=.012*(H(1)-.5),M=c.D,P=sty(C.PALO,(H(2)<.35?[.27,.255,.235]:H(2)<.78?[.21,.178,.148]:[.13,.097,.071]).map(v=>v*(.85+.3*H(5))),{g:y,e:t,seed:H(3)*240|0}),top=[p.x+lean*p.h,t,p.z+lean*p.h*.6]
     p.t=t;if(posato(p.x,p.z,-.1,1)&&!marciapiedi.some(w=>w[1]===s&&w[0]<=p.d+.6&&w[0]+w[4]>=p.d-.6))pozzetto(c.G,p.x,p.z,H(9))
-    tube(M,[p.x,y-.4,p.z],top,.165,.105,9,P);tornio(M,top[0],top[2],[[.105,t],[.09,t+.03],[0,t+.05]],8,P)
+    tube(M,[p.x,y-.4,p.z],top,.165,.105,14,P);tornio(M,top[0],top[2],[[.105,t],[.09,t+.03],[0,t+.05]],8,P)
     tube(c.F,[p.x,y-.4,p.z],top,.17,.12,4,P)
     // hardware: pole top pin, crossarm on V braces, porcelain
     const arm=t-.42,I=(o,h)=>{const q=at(F,0,o,0);tornio(X,q[0],q[2],[[.02,h],[.07,h+.14],[.052,h+.24],[0,h+.29]],5,tr(H(4)<.6?[.2,.11,.07]:[.4,.42,.43]))}
     p.pr=ph===3?[[-1.08,arm+.33],[0,t+.32],[1.08,arm+.33]]:[[0,t+.32]]
     I(0,t+.03)
-    if(ph===3){box(M,F,-.06,.05,-1.22,1.22,arm-.06,arm+.06,sty(L.BARN,[.7,.62,.54],{seed:7}),'fblrtd');box(c.F,F,-.06,.06,-1.22,1.22,arm-.06,arm+.06,P,'lrtd')
+    if(ph===3){box(M,F,-.06,.05,-1.22,1.22,arm-.06,arm+.06,sty(C.PALO,[.26,.235,.205],{seed:p.d%97|0,paint:1}),'fblrtd');box(c.F,F,-.06,.06,-1.22,1.22,arm-.06,arm+.06,P,'lrtd')
       for(const e of [-1,1]){beam(M,at(F,.08,e*.62,arm-.05),at(F,.08,e*.1,arm-.68),.035,steel,.012);I(e*1.08,arm+.05)}}
     p.nu=[[.16,t-1.75]];box(X,F,-.05,.05,.1,.2,t-1.8,t-1.7,tr([.4,.42,.43]),'fblrtd')
     const can=town?i%3===1:i%6===2
-    if(can){const o=.46,q=at(F,.0,o,0);tornio(M,q[0],q[2],[[0,t-3],[.2,t-3],[.225,t-2.96],[.225,t-2.12],[.24,t-2.1],[.2,t-2.04],[0,t-2.02]],12,tr([.36,.38,.385]));tornio(c.F,q[0],q[2],[[.225,t-3],[.225,t-2.05],[0,t-2.05]],5,tr([.36,.38,.385]))
-      box(X,F,-.05,.05,.1,.26,t-2.35,t-2.2,steel,'fblrtd');box(X,F,-.05,.05,.1,.26,t-2.9,t-2.75,steel,'fblrtd')
-      for(const e of [-.09,.09]){const r=at(F,e,o,0);tornio(X,r[0],r[2],[[.03,t-2.03],[.05,t-1.98],[.03,t-1.93],[.05,t-1.88],[.015,t-1.8]],7,tr([.2,.11,.07]))}
-      const f=at(F,-.3,.3,0);tube(X,[f[0],arm-.28,f[2]],[f[0],arm-.02,f[2]],.03,.03,6,tr([.35,.33,.3]));beam(X,at(F,0,.1,t-1.05),at(F,.25,o,t-1.05),.05,steel)}
+    if(can){const o=.46,q=at(F,.0,o,0);trasformatore({M,X,Y:X.Y},Q.kit3??={...Q.k,tube,tornio},F,0,0,t-3,{r:.135,seed:p.d%229|0,atl:Q.atlas,cima:2.62,giu:3.2});tornio(c.F,q[0],q[2],[[.225,t-3],[.225,t-2.05],[0,t-2.05]],5,tr([.36,.38,.385]))
+    }
     // cable and telephone: strand, a splice case now and then
     const yc=Math.max(y,p.r-.1)+p.su;p.yc=yc
     p.co=[[.17,yc+6.25],[.17,yc+5.8]];for(const [o,h] of p.co)box(X,F,-.04,.04,.12,o+.03,h-.05,h+.06,steel,'fblrtd')
     if(H(7)<.3){const a_=at(F,.6,.17,0),b_=at(F,1.15,.17,0);tube(X,[a_[0],yc+5.72,a_[2]],[b_[0],yc+5.7,b_[2]],.075,.075,8,tr([.03,.03,.03]))}
-    box(X,F,-.05,.05,.15,.16,y+1.75,y+1.9,tr([.6,.6,.57]),'f');for(let q=0;q<3;q++)box(X,F,-.012,.012,.13,.17,y+2.2+q*.02,y+2.21+q*.02,steel,'f')
+    box(X,F,-.024,.024,.15,.163,y+1.74,y+1.88,tr([.44,.45,.45]),'fblrt');for(let q=0;q<3;q++)box(X,F,-.012,.012,.13,.17,y+2.2+q*.02,y+2.21+q*.02,steel,'f')
     // cobra-head street light toward the road in the villages
     if(town&&i%2===0){const r=2.3,a0=at(F,0,.1,y+7.7),a1=at(F,0,r*.55,y+8.35),a2=at(F,0,r,y+8.45);beam(M,a0,a1,.055,steel);beam(M,a1,a2,.055,steel);const G=F;box(M,G,-.13,.13,r-.05,r+.62,y+8.38,y+8.53,tr([.42,.43,.44]),'fblrt');box(M,G,-.1,.1,r+.1,r+.52,y+8.355,y+8.38,glow,'fblrd');const e=at(F,0,r+.3,0);Q.luci.push({x:e[0],y:y+8.35,z:e[2],k:'stradale'})
       // a small flag on a staff, as Main Streets have them
@@ -154,8 +154,8 @@ function scende(Q,p,W,X,H){
     serviti.add(f);n++
   }
 }
-function bandierina(X,a,b,h){const S=sty(C.FLAG,[1,1,1],{seed:h*7|0}),dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l,p=t=>a.map((v,i)=>v+(b[i]-v)*t),q0=p(.28),q1=p(.98)
-  for(const s of [-1,1]){const o=s*.004;X.face([[q1[0]+nx*o,q1[1],q1[2]+nz*o],[q1[0]+nx*o,q1[1]-1.15,q1[2]+nz*o],[q0[0]+nx*o,q0[1]-.95,q0[2]+nz*o],[q0[0]+nx*o,q0[1],q0[2]+nz*o]],[0,.8,1.52,.8,1.52,0,0,0],S,[nx*s,0,nz*s])}}
+// (hoisted along the upper part of the staff, it hangs down and swings)
+function bandierina(X,a,b,h){const p=t=>a.map((v,i)=>v+(b[i]-v)*t);drappo(X,p(.28),p(.98),[.12,-1,.06],1.3,sty(C.FLAG,[1,1,1],{seed:h*7|0}),h)}
 
 // ---- conductors: ribbons turned to the eye in the vertex shader, never
 // thinner than a pixel; what is thinner fades instead of breaking up
@@ -197,14 +197,12 @@ function lampade(Q){
   const grn=tr([.022,.04,.03]),glb=sty(C.LAMP,[1,1,1])
   for(const [d,s,x,y,z] of lampioni){
     const c=Q.cell(x,z),X=Q.near(x,z),M=c.D,h=hash(d,s+3)
-    tornio(M,x,z,[[.21,y],[.21,y+.07],[.17,y+.13],[.15,y+.42],[.1,y+.55],[.075,y+.62],[.06,y+2],[.052,y+3.35],[.085,y+3.4],[.05,y+3.48],[.11,y+3.6],[.13,y+3.68]],10,grn)
-    tornio(M,x,z,[[.12,y+3.68],[.2,y+3.86],[.215,y+4.02],[.18,y+4.2],[.1,y+4.34]],10,glb);tornio(M,x,z,[[.115,y+4.32],[.09,y+4.4],[.03,y+4.46],[.03,y+4.52],[0,y+4.58]],8,grn)
     tube(c.F,[x,y,z],[x,y+3.7,z],.08,.06,4,grn);tornio(c.F,x,z,[[.12,y+3.68],[.21,y+4],[.05,y+4.45]],5,glb)
     Q.luci.push({x,y:y+4,z,k:'lampione'})
-    const a=heading(d),R=frame(x,z,Math.cos(a)*s,Math.sin(a)*s,Math.sin(a),-Math.cos(a)),B=frame(x,z,Math.cos(a)*s,Math.sin(a)*s,-Math.sin(a),Math.cos(a)),n=comune?.find(v=>d<v[0])
+    const a=heading(d),R=frame(x,z,Math.cos(a)*s,Math.sin(a)*s,Math.sin(a),-Math.cos(a)),n=comune?.find(v=>d<v[0]);let banner=null
     // (no banner in front of a shop's own sign)
-    if(n&&h<.7&&!Q.messi.some(m=>m[2]&&Math.hypot(m[0]-x,m[1]-z)<10)){const r=Q.atlas.put('ban'+(h<.35)+n[1],.6,1.35,stendardo(n,h<.35),190)
-      for(const e of [y+1.95,y+3.3])box(X,R,.05,.78,-.01,.01,e-.01,e+.01,grn,'fbtd');foglio(M,R,.12,.72,.004,y+1.95,y+3.3,r);foglio(M,B,.12,.72,.004,y+1.95,y+3.3,r)}
+    if(n&&h<.7&&!Q.messi.some(m=>m[2]&&Math.hypot(m[0]-x,m[1]-z)<10)){const r=Q.atlas.put('ban'+(h<.35)+n[1],.6,1.35,stendardo(n,h<.35),190);banner=[r,r]}
+    metti(Q,'lampione',{d,s,x,z,y,F:R},{banner,cesto:hash(d,s+8)<.55?1:0,col:[.022,.04,.03]},.3)
     if(h>.62){granturco(X,x,y,z,h);for(let i=0;i<2;i++){const q=at(R,.3-.7*i,.32*(i?-1:1),0);zucca(X,q[0],y,q[2],.15+.05*hash(d,i),hash(d,i+4))}}
   }
 }
@@ -253,14 +251,14 @@ function incroci(Q){
     if(d-last<130)continue
     const s=hash(d,2)<.5?-1:1,l=s*(PAVE+1.15+(rientro(d,s)?.42:0)),p=roadPoint(d,l,0);if(!Q.free(p.x,p.z,.6)||suVia(p.x,p.z)||posato(p.x,p.z)||apron(d,s)>.1||ingombro(p.x,p.z,1.4)||signAt(2*Math.round(d/2)))continue
     const y=groundAt(p.x,p.z);if(y==null)continue;last=d
-    idrante(Q.near(p.x,p.z),p.x,y,p.z,heading(d)+(s>0?Math.PI:0),hash(d,5)<.55?[.4,.035,.025]:[.62,.42,.03])
+    const a=heading(d);metti(Q,'idrante',{d,s,x:p.x,z:p.z,y,F:frame(p.x,p.z,Math.sin(a),-Math.cos(a),-s*Math.cos(a),-s*Math.sin(a))},{},.4)
   }
   // slim steel delineators on the outside of sharper bends, clear of rails
   for(let d=60;d<real.length-60;d+=22){
     const k=curve(d);if(Math.abs(k)<.0052||ranges(d,towns,20)||ranges(d,bridges,14))continue
     const s=k>0?-1:1;if(railKind(d,s)||apron(d,s)>.1||[-2,0,2].some(t=>signAt(2*Math.round(d/2)+t)?.side===s))continue
-    const l=s*(PAVE+.95),p=roadPoint(d,l,0),y=terrainHeight(d,l),X=Q.near(p.x,p.z),a=heading(d);if(!Q.free(p.x,p.z,.3)||suVia(p.x,p.z)||posato(p.x,p.z))continue
-    const F=frame(p.x,p.z,Math.cos(a),Math.sin(a),-Math.sin(a),Math.cos(a));box(X,F,-.028,.028,-.012,.012,y-.2,y+1.22,tr([.2,.21,.2]),'fblrt');box(X,F,-.04,.04,.012,.02,y+1.06,y+1.2,tr(s>0?[.85,.83,.75]:[.8,.45,.04]),'fblrtd');box(X,F,-.04,.04,-.02,-.012,y+1.06,y+1.2,tr([.8,.45,.04]),'fblrtd')
+    const l=s*(PAVE+.95),p=roadPoint(d,l,0),y=terrainHeight(d,l),a=heading(d);if(!Q.free(p.x,p.z,.3)||suVia(p.x,p.z)||posato(p.x,p.z))continue
+    metti(Q,'delineatore',{d,s,x:p.x,z:p.z,y,F:frame(p.x,p.z,s*Math.cos(a),s*Math.sin(a),-s*Math.sin(a),s*Math.cos(a))},{tipo:hash(Math.floor(d/400),27)<.7?0:1},.15) // (white to those who have it on their right, amber to the others)
   }
 }
 const offRoute=(x,z)=>{const q=presso(x,z);return q.dist>PAVE+1.3+apron(q.d,Math.sign(q.l))} // (the road is wider where a lot or a street joins it)
@@ -273,15 +271,13 @@ function ottagono(M,F,y,k,r,retro){
   const a=k*.4142,U=v=>(v/k+1)/2,R=F.tx*F.nz-F.tz*F.nx>0,uv=(r,v,u,h)=>[v?r[0]+(r[2]-r[0])*U(u):r[2]-(r[2]-r[0])*U(u),32*(r[1]+(r[3]-r[1])*U(h))],q=(n,o,r,l)=>M.face(n.map(([u,h])=>at(F,u,o,y+h)),n.flatMap(([u,h])=>uv(r,R===l>0,u,h)),S,[F.nx*l,0,F.nz*l],0,0)
   const three=[[[-k,-a],[k,-a],[k,a],[-k,a]],[[-k,a],[k,a],[a,k],[-a,k]],[[-a,-k],[a,-k],[k,-a],[-k,-a]]],S=sty(C.SIGN,[.5,.5,.5]);for(const t of three){q(t,0,r,1);q(t,-.004,retro,-1)}
 }
-function idrante(X,x,y,z,a,col){
-  const S=tr(col),W=tr([.6,.6,.57]),F=frame(x,z,Math.cos(a),Math.sin(a));tornio(X,x,z,[[.17,y-.05],[.17,y+.05],[.115,y+.08],[.11,y+.52],[.15,y+.54],[.15,y+.58]],10,S);tornio(X,x,z,[[.15,y+.58],[.13,y+.67],[.07,y+.74],[.035,y+.76],[.035,y+.82],[0,y+.82]],10,W)
-  for(const [u,o,r] of [[1,0,.055],[-1,0,.055],[0,1,.075]]){const p=at(F,u*.1,o*.1,y+.42),q=at(F,u*.21,o*.21,y+.42),e=at(F,u*.225,o*.225,y+.42);tube(X,p,q,r,r,8,S);tube(X,q,e,r*1.15,r*1.15,8,W);tube(X,e,at(F,u*.24,o*.24,y+.42),r*1.15,0,8,W)}
-  tube(X,[x+.24,y-.1,z+.1],[x+.24,y+1.5,z+.1],.008,.008,4,tr([.5,.05,.03]))
-}
 
 // ---- rural mailboxes: the arched box on a post at the shoulder, door to
 // the road, one for every house outside the villages
 function cassette(Q){
+  // at the drives of the houses that have one (real-buildings.js looked for the place)
+  const presi=new Set(),numero=(d,s,n=1)=>{let v=civico(d,s);if(v==null)return v;const m=[0,1,2].slice(0,n);while(m.some(i=>presi.has(v+2*i)))v+=2;for(const i of m)presi.add(v+2*i);return v} // (no number twice)
+  for(const [d,s,x,z,y,nx,nz] of buche.posti){const n=numero(d,s);metti(Q,'cassetteRurali',{d,s,x,z,y,F:frame(x,z,-nz,nx,nx,nz)},{n:1,numeri:n==null?undefined:[n]},.35)}
   const used=[]
   for(const f of real.footprints||[]){
     if(f.luogo||/shed|hut|roof|garage|carport|ruins|veranda|pavilion|barn|industrial|school|church/.test(f.kind||''))continue
@@ -290,16 +286,11 @@ function cassette(Q){
     const c0=roadPoint(e.d,0,0),c1=roadPoint(e.d,1,0),s=(cx-c0.x)*(c1.x-c0.x)+(cz-c0.z)*(c1.z-c0.z)>0?1:-1
     if(buche.some(b=>b*s>0&&Math.abs(b*s-e.d)<16))continue // it has one at its drive
     for(const o of [7,11,-7,15,-12]){
-      const d=e.d+o,l=s*(PAVE+1.12),p=roadPoint(d,l,0);if(used.some(u=>Math.abs(u-d)<9)||railKind(d,s)||apron(d,s)>.1||!Q.free(p.x,p.z,.4)||suVia(p.x,p.z)||posato(p.x,p.z)||[-2,0,2].some(t=>signAt(2*Math.round(d/2)+t)?.side===s))continue
+      const d=e.d+o,quante=hash(e.d,9),l=s*(PAVE+1.12),p=roadPoint(d,l,0);if(used.some(u=>Math.abs(u-d)<9)||railKind(d,s)||apron(d,s)>.1||!Q.free(p.x,p.z,.4)||suVia(p.x,p.z)||posato(p.x,p.z)||[-2,0,2].some(t=>signAt(2*Math.round(d/2)+t)?.side===s))continue
       const y=groundAt(p.x,p.z);if(y==null||Math.abs(y-p.y)>.7)continue
-      used.push(d);Q.bassi.push([p.x,p.z,.3]);const X=Q.near(p.x,p.z),a=heading(d),F=frame(p.x,p.z,Math.sin(a),-Math.cos(a),-s*Math.cos(a),-s*Math.sin(a)),h=hash(d,9),col=[[.03,.03,.032],[.5,.51,.5],[.62,.61,.57],[.05,.09,.16],[.05,.1,.06]][Math.floor(h*5)],S=tr(col),y0=Math.max(y,p.y-.1)+1.02,w=.095,z0=-.24,z1=.27,H=.12
-      box(X,F,-.05,.05,-.05,.05,y-.3,y0-.02,sty(L.LUMBER,[.5,.42,.33],{seed:h*200|0}),'fblr');box(X,F,-.06,.06,-.22,.22,y0-.03,y0,sty(L.LUMBER,[.5,.42,.33]),'fblrtd')
-      box(X,F,-w,w,z0,z1,y0,y0+H,S,'fblr')
-      S.neve=y0+H+w*1.05;const v=(t,o)=>at(F,Math.cos(t)*w,o,y0+H+Math.sin(t)*w*1.05),n=7;for(let i=0;i<n;i++){const t0=Math.PI*i/n,t1=Math.PI*(i+1)/n,m=(t0+t1)/2;X.face([v(t0,z0),v(t0,z1),v(t1,z1),v(t1,z0)],[0,0,.5,0,.5,.04,0,.04],S,[F.tx*Math.cos(m),Math.sin(m),F.tz*Math.cos(m)]);for(const [o,g] of [[z0,-1],[z1,1]])X.face([at(F,0,o,y0+H),v(t0,o),v(t1,o)],[0,0,.1,0,.1,.1],S,[F.nx*g,0,F.nz*g])}
-      box(X,F,w,w+.012,.02,.05,y0+.04,y0+(h<.25?.3:.1),tr([.45,.04,.03]),'fblrt');if(h>=.25)box(X,F,w,w+.012,-.12,.05,y0+.07,y0+.1,tr([.45,.04,.03]),'fblrt')
-      const num=civico(d,s);if(num==null)break
-      const r=Q.atlas.put('n'+num,.3,.09,(g,W,H_)=>{riga(g,String(num),SANS,W/2,H_/2,W*.95,H_*.95,h<.2||h>=.6?'#e9e6da':'#1b1b1b')},150)
-      foglio(X,frame(...at(F,w+.013,0,0).filter((_,i)=>i!==1),F.nx,F.nz,F.tx,F.tz),-.2,.0,0,y0+.015,y0+.075,r,sty(C.SIGN,col))
+      used.push(d);Q.bassi.push([p.x,p.z,.3]);const a=heading(d),F=frame(p.x,p.z,Math.sin(a),-Math.cos(a),-s*Math.cos(a),-s*Math.sin(a)),n=quante<.68?1:quante<.88?2:3,num=numero(d,s,n),y0=Math.max(y,p.y-.12)
+      metti(Q,'cassetteRurali',{d,s,x:p.x,z:p.z,y:y0,F},{n,numeri:num==null?undefined:[0,1,2].map(i=>num+2*i)},.4)
+      if(y0-y>.08)for(const u of n<2?[0]:[-.3*(.36*n-.04),.3*(.36*n-.04)])box(Q.near(p.x,p.z),F,u-.04,u+.04,-.04,.04,y-.3,y0+.02,sty(L.LUMBER,[.36,.37,.33],{seed:(d|0)%200}),'fblr')
       break
     }
   }
@@ -334,8 +325,8 @@ function funi(Q){
     const c=corsa(d,s);if(visti.has(c))continue;visti.add(c)
     const [a,b]=c,V=(q,l,h)=>{const p=roadPoint(q,s*l,h);return [p.x,p.y,p.z]}
     if(t==='w'){ // the end that meets the traffic of its lane
-      const e=s>0?a-.34:b+.34,h=heading(e),p=roadPoint(e,s*(RAIL+.12+1.4*apron(e,s)),0),F=frame(p.x,p.z,Math.cos(h),Math.sin(h),-s*Math.sin(h),s*Math.cos(h)),M=Q.cell(p.x,p.z).D
-      if(e>4&&e<real.length-4){const y=groundAt(p.x,p.z)??p.y;foglio(M,F,-.17,.17,.02,p.y+.43,p.y+.83,strisce(Q,true,.34,.4));box(M,F,-.18,.18,-.16,.015,p.y+.42,p.y+.84,zinco,'fblrtd');box(M,F,-.07,.07,-.31,-.16,y-.5,p.y+.8,sty(L.LUMBER,[.42,.33,.24]),'fblrt')} // on a post of its own
+      const e=s>0?a-.34:b+.34,h=heading(e),p=roadPoint(e,s*(RAIL+.12+1.4*apron(e,s)),0),F=frame(p.x,p.z,Math.cos(h),Math.sin(h),-s*Math.sin(h),s*Math.cos(h))
+      if(e>4&&e<real.length-4)metti(Q,'testata',{d:e,s,x:p.x,z:p.z,y:p.y,F},{via:-s,giu:Math.min(p.y-.04,groundAt(p.x,p.z)??p.y)},.2) // on a post of its own
       continue}
     const n=Math.max(2,Math.round((b-a-10)/4)),posti=[];for(let i=0;i<=n;i++)posti.push(a+5+(b-a-10)*i/n)
     posti.forEach((q,i)=>{const p=roadPoint(q,s*(RAIL+.02),0),h=heading(q),y=Math.min(p.y,groundAt(p.x,p.z)??p.y),F=frame(p.x,p.z,Math.sin(h),-Math.cos(h),-s*Math.cos(h),-s*Math.sin(h)),M=Q.cell(p.x,p.z).D,X=Q.near(p.x,p.z)

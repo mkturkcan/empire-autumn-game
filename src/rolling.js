@@ -1,6 +1,6 @@
 import {Vector2,Vector4} from 'three'
 import {machining} from './machining.js'
-import {wheelDonor,wheelScale,modelOf,shapes} from './fleet.js'
+import {wheelDonor,wheelScale,modelOf,shapes,segnoOf} from './fleet.js'
 
 // Rim bead, casing half width and repeated spoke groups, measured on the
 // six Blender wheel masters. The three front tyres use a radial scale.
@@ -41,7 +41,7 @@ export function attachRolling(car){
   const alignment=new Vector4(0,0,0,-1),motion=new Vector2(),glow=new Vector4(0,0,0,0)
   params.wheelAlignment={value:alignment}
   params.wheelMotion={value:motion}
-  params.wheelFinish={value:new Vector4(lip,data.radius,width,id)}
+  params.wheelFinish={value:new Vector4(lip,data.radius,width,segnoOf(id))}
   if(!data.lite)params.wheelWell={value:new Vector4(data.front,data.rear,data.frontRadius,data.offset)}
   params.rotorGlow={value:glow}
   // Colour of the ordered rim and caliper in the blur, w switches it on; third the
@@ -129,24 +129,7 @@ vec3 rollingSurface(vec3 c,int m,vec3 ambient,vec3 reflection,float shade){
   // Contact shade and arch shade stay vertical as the tyre spins.
   float h=vWheel.y/radius;
   float cavity=(.54+.46*smoothstep(-1.,-.51,h))*(1.-.24*smoothstep(.42,.95,h));
-  if(m==6||(m==3&&r>lip)){
-  #ifdef LITE
-    float wall=smoothstep(.79*width,.968*width,vLocal.x);
-    float radial=r-lip;
-    float outer=(radius-lip)*.663;
-    float bead=inkBand(radial,.011,.0022,aa);
-    float seam=inkBand(radial,outer,.0015,aa)-.7*inkBand(radial,outer-.0033,.0013,aa);
-    float typeMark=float(m==3&&r<radius-.019);
-    float wet=sat(.71*damp+.67*rain);
-    vec3 gum=ambient*(.027+.019*wall)+reflection*(.009+.037*wet*wall);
-    c+=gum;
-    c+=ambient*detail*wall*(.064*bead+.038*seam);
-    c=mix(c,ambient*(.166-.065*vWheel.x)+gum,typeMark*.86);
-  #else
-    c=radialTyre(c,m,ambient,reflection,shade,r,aa);
-    cavity*=.66+.34*smoothstep(-1.,-.78,h);
-  #endif
-  }else{
+  if(m==6||(m==3&&r>lip))cavity=1.;else{ // (rubber has had all of that before the light: gomma in pneumatici.js)
   #ifdef LITE
     // Radial wear stays fixed on a revolving, machined steel track.
     float disc=float(m==17&&vLocal.x<.051);

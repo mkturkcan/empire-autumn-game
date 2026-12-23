@@ -28,6 +28,15 @@ export function polvere(fx,at,base,n,along,up,kind,strength,count,wall=false){
     c.gravity=-.12;c.drag=2.3;c.kind='polvere';if(wall)piano(c,at,n)
   }
 }
+// Glass dust: what is left of a pane or a lamp when the dice are out of it. A few small white puffs, thrown out with them, gone in less than a second.
+export function polline(fx,at,base,n,count,opacity,wide){
+  const r=fx.rng;count=Math.ceil(count*(fx.quota??1))
+  for(let i=0;i<count&&fx.plumes.active.length<fx.plumes.capacity-8;i++){
+    p.copy(at);p.x+=(r()-.5)*wide;p.y+=(r()-.5)*.3;p.z+=(r()-.5)*wide
+    v.copy(base).multiplyScalar(.45+.2*r()).addScaledVector(n,.5+1.4*r());v.y+=.3+.7*r()
+    const c=fx.cloud(p,v,.2+.26*r(),.45+.45*r(),0,-3,opacity*(.6+.6*r()),false,r()*.03);c.gravity=.4;c.drag=3.1;c.kind='polvere'
+  }
+}
 // The face of a rail or a wall through the point at, n into it: dust thins out towards it.
 function piano(c,at,n){c.piano=true;c.qx=-n.x;c.qz=-n.z;c.qa=Math.atan2(-n.z,-n.x);c.qo=at.x*c.qx+at.z*c.qz}
 function dietro(e,k){return w.copy(e.v).multiplyScalar(k)}
@@ -51,6 +60,7 @@ export function schianto(fx,e,hit,f,dv,otherE){
     q.butta(time,'vernice',6+30*force,p,.8,w.copy(otherE.v).multiplyScalar(.45),1.6+5*force,1+2.4*force,o,g.up,lacca(c))
     q.butta(time,'lente',10+50*force,p,.9,w.copy(otherE.v).multiplyScalar(.5),2.2+6*force,1.6+3*force,o,g.up,abs(otherE.contact.nz)>.4?otherE.contact.pz<0?[chiaro,ambra]:[rosso,rosso,ambra]:[chiaro,nero])
   }
+  if(dv>6.5&&end>.4&&!hit.ground)polline(fx,e.p,e.v,n,1+3*force,.1+.12*force,.9)
   if(what==='pietra'){
     lancia('pietra',14+80*force,.5,dietro(e,.3),2+5*force,1.6+3.4*force,sasso)
     polvere(fx,e.p,e.v,n,along,u,-2.2,force,round(2+7*force),true)

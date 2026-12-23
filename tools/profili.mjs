@@ -1,9 +1,11 @@
-// The side view of each of the six cars as outlines (paint, glass, dark parts, lamps, light and shade on the sheet), traced from its model:
+// The side view of each car as outlines (paint, glass, dark parts, lamps, light and shade on the sheet), traced from its model:
 //   node tools/profili.mjs        writes src/profili.js (run it again after a change of public/models)
 import fs from 'node:fs'
-const files=['0','1','2','coupe','hauler','summit'],STEP=.005,TOL=.006,{abs,min,max,round,hypot,floor,ceil}=Math
+// (the order of `lineup`; a car whose model is not there yet stays empty, one with the small model only is traced from that)
+const files=['0','1','2','coupe','hauler','summit','trooper','rally','volta','fast69','ridge','plow','bus','farm','fire','hyper','roadster','trillium','shale','keuka','suv','crew','wagon','berlina','breakneck'],STEP=.005,TOL=.006,{abs,min,max,round,hypot,floor,ceil}=Math
+const model=file=>['public/models/'+file+'.car','public/models/'+file+'-lite.car'].find(f=>fs.existsSync(f))
 const read=file=>{
-  const b=fs.readFileSync('public/models/'+file+'.car'),buf=b.buffer.slice(b.byteOffset,b.byteOffset+b.length),magic=new Uint32Array(buf,0,1)[0]
+  const b=fs.readFileSync(model(file)),buf=b.buffer.slice(b.byteOffset,b.byteOffset+b.length),magic=new Uint32Array(buf,0,1)[0]
   const [offset,radius,frontRadius,rear,front,tail]=new Float32Array(buf,4,6);let p=28,unit=1/12000
   if(magic===0x32525453){unit*=new Float32Array(buf,28,1)[0];p=32}
   const [n,i]=new Uint32Array(buf,p,2);p+=8
@@ -35,6 +37,7 @@ const trace=(W,H,on,least)=>{
 }
 const out=[]
 for(const file of files){
+  if(!model(file)){out.push(null);console.log(file,'has no model yet');continue}
   const {v,idx,n,unit,radius,frontRadius,rear,front}=read(file)
   let z0=9,z1=-9,y0=9,y1=-9
   for(let k=0;k<n;k++){const y=v[8*k+1]*unit,z=v[8*k+2]*unit;z0=min(z0,z);z1=max(z1,z);y0=min(y0,y);y1=max(y1,y)}
@@ -56,5 +59,6 @@ for(const file of files){
   out.push(o)
   console.log(file,'length',o.w,'height',o.h,'wheels',JSON.stringify(o.wheels),'bytes',JSON.stringify(o).length,'cells of glass',label.filter(m=>m===1).length)
 }
-fs.writeFileSync('src/profili.js','// The six cars seen from the side, nose to the left, in cm: traced from their models by tools/profili.mjs. Do not edit by hand.\nexport const profili='+JSON.stringify(out).replace(/"(\w+)":/g,'$1:').replace(/"/g,"'").replace(/\},\{/g,'},\n{')+'\n')
-console.log('src/profili.js',fs.statSync('src/profili.js').size)
+const to=process.argv[2]||'src/profili.js'
+fs.writeFileSync(to,'// The cars seen from the side, nose to the left, in cm: traced from their models by tools/profili.mjs. Do not edit by hand.\nexport const profili='+JSON.stringify(out).replace(/"(\w+)":/g,'$1:').replace(/"/g,"'").replace(/\},(?=\{|null)/g,'},\n')+'\n')
+console.log(to,fs.statSync(to).size)

@@ -321,3 +321,102 @@ vec3 bottega(vec2 o,vec2 E,float id,float n,float tipo,vec2 u,vec2 s_,float base
   return c;
 }
 `
+// The light game on a strong Mac takes these parts as they are, and a shorter room round them (real-casa.js, corto): its shops all showed the same brown shelves.
+export const roba=vetrina.slice(vetrina.indexOf('// shop colours'),vetrina.indexOf('float linea('))
+export const negozio=/* glsl */`// One room behind the whole front. o, E, id, n, u, s_, base, amb, sera, px0, inv as in bottega(); sole: the sun on the pane.
+vec3 negozio(vec2 o,vec2 E,float id,float n,vec2 u,vec2 s_,float base,vec3 amb,vec3 sole,float sera,float px0,float inv){
+  if(n<.5)n=1.+floor(fract(id*7.31)*3.99);
+  float kind=n<4.5?n:n<6.5?1.:n<8.5?2.:n<10.5?3.:n<14.5?4.:1.+floor(fract(id*7.31)*3.99),ey=abs(E.y)<1e-3?1e-3:E.y;
+  bool eat=kind<1.5,wear=!eat&&kind<2.5,art=kind>2.5&&kind<3.5,scena=base>.25&&base<1.9&&(n<13.5||n>14.5);
+  float zd=4.2+2.2*id,top=max(3.3,base+s_.y+.3),zf=((ey<0.?0.:top)-o.y)/ey,z=min(zd,zf),spot=0.,sill=base-.03,zs=(sill-o.y)/ey;vec2 q=o+E*z;
+  vec3 wood=mix(vec3(.26,.16,.085),vec3(.44,.38,.3),step(.5,fract(id*5.7))),c=fract(id*3.1)<.4?vec3(.5,.46,.38):fract(id*3.1)<.7?vec3(.32,.36,.33):vec3(.37,.27,.2);
+  if(zf<zd){
+    if(ey<0.)c=vec3(.22,.14,.08)*(.72+.3*h12(vec2(floor(q.x/.13),id)))*mix(step(.05,fract(q.x/.13)),1.,sat(px0*12.));
+    else{c=vec3(.36,.35,.32);spot=step(length(vec2((fract(q.x/1.5+id)-.5)*1.5,(fract(z/1.7)-.5)*1.7)),.11);}
+  }
+  int last=int((scena?3.5:1.5)+min(.4,base*.1)); // (a run-time number on purpose, as there)
+  for(int i=0;i<=last;i++){
+    float f=float(i),zz=i==0?zd:i==1?2.5+.35*id:1.76-.36*f;
+    if(i==2&&ey<0.&&zs<1.2&&zs<z){z=zs;spot=0.;c=mix(wood,tinta(fract(id*23.)),.6)*.8;}
+    if(zz>z+.001)continue;
+    float px=px0*(1.+zz*inv),B=i==0?1.3:i==1?2.25:n<3.5||n>6.5&&n<7.5?.9:n>4.5&&n<6.5?1.3:n>7.5&&n<8.5||n>12.5&&n<13.5?.5:.62;
+    vec2 a=o+E*zz;float s=a.x/B+id*(5.+1.7*f),b=floor(s),x=(fract(s)-.5)*B,ax=abs(x),y=a.y,h=h12(vec2(b+f*13.,id*57.)),j=fract(h*13.7),w=B*.5,hi=.3;
+    int what=0;vec2 p=vec2(x+w,y),r=vec2(b+f*19.,id*23.);vec4 m=vec4(0.);
+    if(i==0){
+      if(eat){ // boarded to the chair rail, a menu board, pictures
+        if(y<1.05)m=vec4(wood*(.62+.38*step(.07,fract(a.x*8.)))*(1.+.5*step(1.,y)),1.);
+        else if(h<.42){if(ax<.52&&abs(y-1.95)<.36){float l=floor(y/.075),t=fract(y/.075);m=vec4(vec3(.02,.024,.022)+.26*step(.35,t)*step(t,.72)*step(ax,.14+.26*h12(vec2(l,b)))*(1.-sat(px*40.)),1.);}}
+        else{what=4;p=vec2(x,y-1.8-.12*j);}
+      }else if(wear&&h<.62){float up=step(1.18,y);what=3;p.y=mix(1.1,2.12,up)-y;r.x=b+up*31.+id*17.;c*=.6;}
+      else if(art&&(h>.3||y>1.6+.5*j)){what=4;p=vec2(x,y-1.62-.2*(j-.5));}
+      else if(y<1.55+.22*floor(4.*j))what=2;
+      if(what==4)r=vec2(.22+.24*j,.2+.2*fract(j*7.));
+    }else if(i==1){
+      if(h<.22||y>2.)continue;
+      w=mix(.5,.8,j);p.x=x+w;
+      if(eat){ // a small table on one leg, a chair on each side
+        float t=(ax-.72)/.19,au=abs(t);
+        if(ax<.38&&abs(y-.73)<.02)m=vec4(wood*1.15,1.);
+        else if(y<.71&&ax<.03||y<.035&&ax<.22)m=vec4(vec3(.03),1.);
+        else if(y>=.75&&ax<.3){what=1;p=vec2(x+.3,y-.75);hi=.15;}
+        else if(au<1.)m=y>.46?vec4(wood*.45,y<.9+.03*(1.-t*t)?max(step(.8,au),max(step(.82,y),step(abs(fract(t*1.5)-.5),.13))):0.):y>.41?vec4(wood*.6,1.):vec4(wood*.32,step(.83,au));
+      }else if(ax<w){
+        if(wear){if(y<1.487){if(w-ax<.025)m=vec4(vec3(.16),1.);else{what=3;p.y=1.46-y;r.x=b+id*31.+f;}}}
+        else if(j<.5){ // a table with a cloth, the goods on it
+          if(y>.79){what=1;p.y=y-.79;hi=.34;}else m=y>.75?vec4(wood*1.1,1.):vec4(tinta(fract(h*41.))*(.55+.3*sin(x*38.+2.*sin(x*7.))),step(.06,y));
+        }else if(y<mix(1.,1.5,fract(j*9.)))what=2;
+      }
+    }else{ // in the window: things before, on blocks behind
+      y-=sill;bool av=i==3;float k=fract(h*23.7);if(y<0.||y>1.5||h<.2)continue;
+      if(n<1.5){ // a half curtain on a brass rod
+        if(!av)continue;float modo=fract(id*13.7);
+        if(abs(y-.72)<.009)m=vec4(.34,.24,.08,1.);else if(y<.72)m=vec4((modo<.35?vec3(.52,.49,.42):modo<.65?vec3(.4,.07,.05)*step(.5,fract(a.x*7.))+vec3(.16,.14,.12):vec3(.1,.17,.12))*(.78+.22*sin(a.x*52.+2.*sin(a.x*9.))),.96);
+      }else if(n<2.5||n>6.5&&n<7.5){if(av){what=5;p=vec2(x,y)*1.45;px*=1.45;r.x=k<.2?k:.5+.4*k;}else{what=6;p=vec2(x,y);r.x=k;}}
+      else if(n<3.5){if(av)continue; // easels
+        r=vec2(.25+.12*j,.19+.11*fract(j*7.));p=vec2(x,y-.42-r.y);
+        if(abs(p.x)<r.x&&abs(p.y)<r.y)what=4;else m=vec4(wood*.45,max(step(abs(ax-(1.24-y)*.2),.013)*step(y,1.2),step(abs(y-.4),.014)*step(ax,.27)));
+      }else if(n>4.5&&n<6.5){if(!av)continue; // the backs of the benches
+        m=vec4((id<.4?vec3(.24,.035,.03):id<.7?vec3(.05,.1,.08):vec3(.2,.11,.06))*(.6+.4*abs(sin(x/B*12.566)))*(1.+.6*step(.4,y)),step(y,.43)*step(ax,B*.47));
+      }else if(n>7.5&&n<8.5||n>12.5&&n<13.5){if(!av||h<.45)continue; // a plant in its pot
+        float H=.34+.4*j,R=.07+.04*h;
+        if(y<.17)m=vec4((j<.6?vec3(.33,.15,.08):vec3(.42,.41,.38))*tondo(x/R),step(ax,R*(.72+.28*y/.17)));
+        else{vec2 v=vec2(x,y-.17-H*.5),g=vec2(x*(1.+.8*(y-.17)),y)/.052;g.x+=.5*mod(floor(g.y),2.);float t=h12(floor(g)+b*7.),e=length(v/vec2(.1+.1*h,H*.56));vec2 fo=(fract(g)-.5)*mat2(.8,.6,-.6,.8);
+          m=vec4(mix(vec3(.035,.075,.022),vec3(.09,.15,.045),t)*(.6+.6*(fo.y+.5)),step(e,.72+.4*t)*max(step(length(fo*vec2(1.,1.9)),.52),step(e,.5)*.8));}
+      }else if(av){what=5;p=vec2(x,y);r.x=n>14.5?.26*k:k;} // October: pumpkins
+      else{float su=.14+.16*floor(2.6*j);if(y<su)m=vec4(mix(wood,tinta(fract(h*41.)),.5)*(.6+.4*step(.03,su-y)),1.);else{what=1;p.y=y-su;hi=.42;}}
+    }
+    if(what==1||what==2){
+      vec2 g=p,v=r;float pitch=1.,side=0.;
+      if(what==2){pitch=mix(.23,.45,h12(r+.37));g.y-=.1;float l=floor(g.y/pitch);side=max(1.-step(.028,p.x)*step(p.x,2.*w-.028),step(g.y,0.));g.y-=l*pitch;hi=pitch-.028;side=max(side,step(hi,g.y));v=vec2(r.x*7.+l,r.y*13.+l*2.3);}
+      m=merce(vec2(g.x-.03,g.y),hi-.03,v,px);
+      if(what==2)m=vec4(mix(mix(wood*.14,m.rgb,m.a)*(.34+.66*smoothstep(0.,.6*pitch,hi-g.y)),wood*(.55+.5*step(hi,g.y)),side),1.);
+    }else if(what==3)m=abiti(p,r.x,px);
+    else if(what==4)m=vec4(quadro(c,p,r,j),1.);
+    else if(what==5)m=oggetto(p,r.x,px);
+    else if(what==6)m=busto(p,r.x,px);
+    c=mix(c,m.rgb,sat(m.a));if(m.a>.5){z=zz;spot=0.;}
+  }
+  q=o+E*z;
+  vec3 warm=mix(vec3(1.,.72,.42),vec3(1.,.87,.68),fract(id*11.3));
+  c*=amb*(n>5.5&&n<6.5?.24:.62)/(1.+.75*z*z)+sole*.4*smoothstep(1.5,.5,z)+warm*(.055+.367*sera)*(.86+.14*cos(6.2832*(q.x/1.35+id))*smoothstep(.9,2.6,q.y))*mix(.42,1.,smoothstep(.1,1.6,q.y))*(1.-.35*smoothstep(2.2,3.2,q.y));
+  c+=warm*spot*(.14+1.6*sera);
+  // lamps hanging over the counter
+  vec2 lp=o+E*1.45;lp=vec2((fract(lp.x/1.35+id+.5)-.5)*1.35,lp.y-top+.95);
+  if(z>1.44&&(fract(id*17.9)<.7||n>4.5&&n<6.5)){
+    if(abs(lp.x)<.004+px0&&lp.y>.1)c=vec3(.01);
+    if(lp.y>-.02&&lp.y<.13&&abs(lp.x)<.13-.75*lp.y)c=lp.y<.012?warm*(.3+1.8*sera):vec3(.02,.022,.02)+warm*.05*sera;
+    c+=warm*(.015+.2*sera)*exp(-9.*length(lp*vec2(1.,1.3)));}
+  // on the pane itself: a frosted band, blinds, brown paper
+  float alto=s_.y-u.y,k=h12(vec2(floor((o.x-u.x)*.7+.5),id*43.));vec4 m=vec4(0.);
+  if(s_.y>1.){
+    if(n>7.5&&n<8.5){float t=s_.y*.55-u.y;if(t>0.&&abs(t-.045)>.009)m=vec4(.5,.52,.5,.72);}
+    else if(n>12.5&&n<13.5){if(alto<s_.y*(k<.3?.1:k<.7?.4:.8))m=vec4(vec3(.5,.49,.45)*mix(.55+.45*smoothstep(.1,.45,abs(fract(u.y/.05)-.2)),.85,sat(px0*40.)),.97);}
+    else if(n>13.5&&n<14.5&&u.y<s_.y*(.86+.05*k))m=vec4(vec3(.31,.225,.13)*(.95+.05*sin(u.y*9.+3.*sin(u.x*4.+k*9.)))*(1.-.3*step(abs(fract(u.x/.9+k)-.5),.004)),1.);
+  }
+  c=mix(c,m.rgb*(amb*.6+sole*.5+warm*.2*sera),m.a);
+  if(n>14.5||n<1.5&&id<.5){ // a string of small bulbs round the pane
+    float e=min(min(u.x,s_.x-u.x),alto),t=(alto<=e+.0001?u.x:u.y)/.12,l=length(vec2((fract(t)-.5)*.12,e-.09-.012*sin(t*2.6)));
+    c+=vec3(1.,.55,.2)*(.12+1.5*sera)*(smoothstep(.013+px0,.004,l)+.07*exp(-30.*l));}
+  return c;
+}
+`

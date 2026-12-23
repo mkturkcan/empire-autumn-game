@@ -27,7 +27,7 @@ import {shadowTarget,bareShadow} from './sun-cache.js'
 import {castDirection} from './light.js'
 import {posa,POSED} from './sassi-posa.js'
 import {G} from './sassi-forme.js'
-import {nearBuilding} from './scatter.js'
+import {nearBuilding,CESPO} from './scatter.js'
 
 const {min,max,abs,floor,ceil,hypot,round}=Math
 export const NX=16,NY=10,TOP=2200,DEEP=2400 // tiles of a map; metres over the sea at depth 0, and down to depth 1
@@ -38,6 +38,7 @@ export const LEVELS=[{name:'contact',wide:112,ahead:26,home:[.8,.7],most:10},{na
 const BEYOND={name:'beyond',i:1,wide:896,ahead:215,home:[.84,.74],most:4}
 const CONTACT=1,MAIN=2,WIDE=4,EVERY=7
 const FOOT=5 // metres of a tree that the contact map holds: one more than the main map leaves to it (light.js, mappe())
+const OVER=4.5 // and of one that stands lower than the road: so much over the road, for there its crown is what shades it close by
 const PACK=64 // trees drawn together
 const STONE=.4,BLOCK=.9 // metres: smaller stones have no shadow of their own; from here on the main map knows them too
 
@@ -54,6 +55,18 @@ function melt(spots,P,fine){
   if(!idx.length)return null
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(new Uint32Array(idx),1))
   const o=new T.Mesh(g);o.name='parked';o.updateMatrixWorld(true);return o
+}
+// A shrub (cespo.js) as a solid thing: every second one of its boughs (chioma-base.js card(): six corners, three where the twig begins and three at its end) with a
+// ragged rim, eleven points and ten triangles each. No picture of leaves is read for it.
+const RIM=[[.5,.5],[.5,0],[.86,.16],[.66,.36],[1,.6],[.72,.74],[.5,1],[.2,.8],[0,.55],[.36,.4],[.1,.2]]
+function fronde(g){
+  const p=g.attributes.position,kind=g.attributes.info,out=[];let v=0;if(!kind)return out
+  while(v<p.count&&kind.getX(v)<1.5)v++
+  for(let i=0;v+6<=p.count;v+=6,i++)if(!(i&1))for(const [x,y] of RIM){
+    const h=x<.5?0:1,f=2*x-h
+    for(let e=0;e<3;e++){const q=(r,c)=>p.getComponent(v+3*r+c,e),lo=q(0,h)+(q(0,h+1)-q(0,h))*f,hi=q(1,h)+(q(1,h+1)-q(1,h))*f;out.push(lo+(hi-lo)*y)}
+  }
+  return out
 }
 // Work space for sorting.
 const CELL=7 // metres: a cell of the plane across the sun, as wide as a tile of the contact map
@@ -91,7 +104,7 @@ export class Rullo{
     for(const l of this.levels){r.setRenderTarget(bareShadow(r,l.map));r.clear()}
     r.setRenderTarget(back)
     this.casters=[];this.jobs=[];this.hits=[]
-    this.ground=new Map();this.woods=new Map();this.heaps=new Map();this.town={list:[]}
+    this.ground=new Map();this.woods=new Map();this.heaps=new Map();this.hedges=new Map();this.town={list:[]}
     this.st=new Int32Array(4096);this.by=new Int32Array(4096);this.ct=new Int32Array(4096) // the runs of a lot: first corner, the same in bytes, how many
     this.multi=r.extensions?.get('WEBGL_multi_draw')||null
     this.white=new T.InstancedBufferAttribute(new Float32Array(3*PACK).fill(1),3)
@@ -126,7 +139,8 @@ export class Rullo{
     for(const l of this.levels)l.void=true
     // A step of a map that lies straight across the rays is stretched on the road, by seven at sunrise: the 3 cm of the contact map became saw teeth a hand long on
     // the shadow of every wall. So the lower the sun, the flatter its tiles. What they lose in reach lies far off along the light and high over the road.
-    if(!this.lone)this.levels[0].tall=this.levels[0].tile*min(1,max(.36,s.y/.4))
+    // (Under such a sun its window reaches higher over the road than below it: the rock beside the road stands there. home: rows come in slowly then, a narrow margin does.)
+    if(!this.lone){const [l]=this.levels;l.tall=l.tile*min(1,max(.4,s.y/.4));l.lift=s.y<.3?4:2.5;l.home=[.8,s.y<.3?.8:.7]}
     // (the land and the woods lie in the order of the old plane: gather() asks for them again. The others are measured anew when they are needed.)
     for(const m of [this.ground,this.woods]){for(const e of m.values())this.drop(e);m.clear()}
     for(const q of this.casters)if(!q.gone){q.box=null;q.sa=q.c.dot(x);q.sb=q.c.dot(y)}
@@ -155,11 +169,15 @@ export class Rullo{
       const n={group,list:[]};this.ground.set(k,n);this.jobs.push([n,this.stretch(group,n)])
     }
     if(this.ground.size>g.chunks.size)for(const [k,e] of this.ground)if(!g.chunks.has(k)){this.drop(e);this.ground.delete(k)}
-    const blocks=g.nature.filare.blocks;this.solo=g.nature.mat?.uniforms.soloCarte
+    const blocks=g.nature.filare.blocks,own=g.nature.mat?.uniforms,crown=own?.treeline?.value;this.solo=own?.soloCarte
+    // (The picture of the crowns may come after the first tiles, and the empty one that stands there until then lets no tree cast anything, vegetation.js
+    // farTrees(). Those tiles counted as finished: a first drive without the shadows of the trees, seen on Dec 22. All of the maps anew in this very picture,
+    // as after a jump: the trees appear in it as well. Lot by lot their shadows came in for one or two seconds, and stood still while something else was heavy.)
+    if(crown!==this.crown){this.crown=crown;if(this.woods.size)for(const l of this.levels)l.void=true}
     for(const [k,b] of blocks){
       const e=this.woods.get(k);if(e?.raw===b.raw&&e.mesh===b.mesh)continue
       if(e)this.drop(e)
-      const n={raw:b.raw,mesh:b.mesh,list:[]};this.woods.set(k,n);if(b.mesh.total)this.jobs.push([n,this.wood(b.mesh,g,n)])
+      const n={raw:b.raw,mesh:b.mesh,list:[]};this.woods.set(k,n);if(b.mesh.total)this.jobs.push([n,this.wood(b.mesh,g,n,k)])
     }
     if(this.woods.size>blocks.size)for(const [k,e] of this.woods)if(!blocks.has(k)){this.drop(e);this.woods.delete(k)}
     // Houses, places, parked cars: they stand from the start. (Not told by the number of things in the scene: whole cars come and go all the time,
@@ -171,7 +189,8 @@ export class Rullo{
   // What is new gets sorted, a slice a frame. all: to the end, a whole map is about to be drawn.
   work(all){
     const t=performance.now()
-    if(!all&&!this.jobs.length){const q=this.soon();if(q)this.jobs.push([q,this.size(q)])}
+    // (asked in every eighth picture, and in the next one again as long as there was something: it goes through all casters and all levels)
+    if(!all&&!this.jobs.length&&(this.more||(this.turns=(this.turns??0)+1)%8===0)){const q=this.soon();this.more=!!q;if(q)this.jobs.push([q,this.size(q)])}
     while(this.jobs.length){
       const [e,job]=this.jobs[0]
       if(e.gone||job.next().done)this.jobs.shift()
@@ -251,8 +270,10 @@ export class Rullo{
     const s=this.solido(o,bits,0,q,1,this.land);s.from=from;s.box=s.foot=box;this.whole(s);return s
   }
   // A block of trees as cards (filare.js), in small packs that stand close together.
-  *wood(m,g,e){
+  *wood(m,g,e,k){
     const M=m.instanceMatrix.array,n=m.total,{x:ax,z:az}=this.ax,{x:bx,y:by,z:bz}=this.ay
+    // the road's height beside a tree
+    const way=Array.from({length:21},(_,i)=>roadPoint((k+.15*i-1)*CHUNK)),level=(x,z)=>{let y=0,l=1e18;for(const p of way){const w=(p.x-x)**2+(p.z-z)**2;if(w<l){l=w;y=p.y}}return y}
     room(n)
     for(let k=0;k<n;k++){const o=16*k,X=M[o+12],Z=M[o+14];face[k]=k;cell[2*k]=floor((ax*X+az*Z)/(2*CELL));cell[2*k+1]=floor((bx*X+by*M[o+13]+bz*Z)/(2*CELL))}
     const [order]=reihe(n);yield
@@ -260,9 +281,9 @@ export class Rullo{
       const many=min(PACK,n-i),A=new Float32Array(16*many),box=empty(1),foot=empty(1)
       for(let k=0;k<many;k++){
         const f=16*order[i+k],o=16*k;for(let j=0;j<16;j++)A[o+j]=M[f+j]
-        const X=A[o+12],Y=A[o+13],Z=A[o+14],a=ax*X+az*Z,h=bx*X+by*Y+bz*Z,w=.62*abs(A[o])+abs(A[o+4])+abs(A[o+6])+1.2,lo=h-(A[o+10]*1.1+1.5)*by,tall=A[o+5]*1.22+1.5
+        const X=A[o+12],Y=A[o+13],Z=A[o+14],low=level(X,Z)+OVER-Y,a=ax*X+az*Z,h=bx*X+by*Y+bz*Z,w=.62*abs(A[o])+abs(A[o+4])+abs(A[o+6])+1.2,lo=h-(A[o+10]*1.1+1.5)*by,tall=A[o+5]*1.22+1.5
         grow(box,0,a-w,lo);grow(box,0,a+w,lo);grow(box,0,a-w,h+tall*by);grow(box,0,a+w,h+tall*by)
-        const up=h+min(tall,FOOT+.5)*by;grow(foot,0,a-w,lo);grow(foot,0,a+w,lo);grow(foot,0,a-w,up);grow(foot,0,a+w,up)
+        const up=h+min(tall,(low<A[o+5]+4?max(FOOT,low):FOOT)+1.5)*by;grow(foot,0,a-w,lo);grow(foot,0,a+w,lo);grow(foot,0,a-w,up);grow(foot,0,a+w,up)
       }
       const c=new T.InstancedMesh(m.geometry,g.nature.depth,1);c.instanceMatrix=new T.InstancedBufferAttribute(A,16);c.instanceColor=this.white;c.count=many;c.name='wood'
       this.join(this.thing(c,EVERY,m.boundingSphere,{inst:true,full:many,each:m.geometry.index.count/3,box,foot,all:box}),e)
@@ -310,6 +331,37 @@ export class Rullo{
       break // (one stretch at a time)
     }
     for(const [k,e] of this.heaps)if(k<c-3||k>c+4){this.drop(e);this.heaps.delete(k)}
+  }
+  // The shrubs of the wood's edge, in the same way. now: a whole map is about to be drawn, after a jump: all stretches at once, or they would come in one by one.
+  thickets(g,now){
+    const S=g.nature.brush&&g.nature.sets[14];if(!S||!now&&(this.pace=(this.pace??0)+1)%6)return
+    const c=floor(this.d/CHUNK),raws=g.landscape.grove
+    for(let k=c-1;k<=c+2;k++){
+      const raw=raws.has(k)?g.landscape.get('grove',k):null,e=this.hedges.get(k)
+      if(!raw||e?.raw===raw)continue
+      if(e)this.drop(e)
+      const n={raw,list:[]};this.hedges.set(k,n);this.jobs.push([n,this.hedge(raw,[14,24,25].map(i=>g.nature.sets[i]?.geometry??S.geometry),k,n)])
+      if(!now)break
+    }
+    for(const [k,e] of this.hedges)if(k<c-3||k>c+4){this.drop(e);this.hedges.delete(k)}
+  }
+  *hedge(raw,geometry,k,e){
+    const found=[];for(let o=0;o<raw.length;o+=20)if(raw[o+19]>=CESPO&&raw[o+19]<CESPO+3)found.push(o)
+    if(!found.length)return
+    const a=roadPoint(k*CHUNK),b=roadPoint((k+1)*CHUNK),dx=b.x-a.x,dz=b.z-a.z,far=o=>raw[o+12]*dx+raw[o+14]*dz;found.sort((a,b)=>far(a)-far(b))
+    // (its three forms have three geometries: nature.js, sets 14, 24, 25)
+    const A=this.fronds??=geometry.map(fronde),R=RIM.length;if(!A[0].length)return
+    let all=0;for(const o of found)all+=A[raw[o+19]-CESPO].length
+    const pos=new Float32Array(all),idx=new Uint32Array((R-1)*all/R);let v=0,t=0,i=0
+    for(const o of found){
+      const from=v,F=A[raw[o+19]-CESPO]
+      for(let f=0;f<F.length;f+=3,v++)for(let e=0;e<3;e++)pos[3*v+e]=raw[o+12+e]+raw[o+e]*F[f]+raw[o+4+e]*F[f+1]+raw[o+8+e]*F[f+2]
+      for(let c=from;c<v;c+=R)for(let q=1;q<R;q++){idx[t++]=c;idx[t++]=c+q;idx[t++]=c+q%(R-1)+1}
+      if(++i%16===0)yield
+    }
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(idx,1))
+    const m=new T.Mesh(g);m.name='shrubs'
+    this.join(this.solido(m,CONTACT|MAIN,0,g,2),e)
   }
   // Each stone with every eighth row of its shape, as it is seen from some metres off (sassi.js), all of a stretch in one mesh: the blocks first, then the
   // small ones, both along the road.
@@ -372,7 +424,7 @@ export class Rullo{
   // ---- which tiles ----
   // Where the window of a level lies now. Tiles that come in hold another place yet: they are void until they are drawn.
   place(l,d){
-    const p=roadPoint(d+l.ahead,0,l.i?6:2.5,at),t=l.tile
+    const p=roadPoint(d+l.ahead,0,l.lift??(l.i?6:2.5),at),t=l.tile
     l.cx=p.dot(this.ax);l.cy=p.dot(this.ay)
     const i0=round(l.cx/t-NX/2),j0=round(l.cy/l.tall-NY/2)
     if(!l.void&&i0===l.i0&&j0===l.j0)return
@@ -392,7 +444,8 @@ export class Rullo{
     if(!this.s||dir.distanceToSquared(this.sun)>1e-8)this.turn(dir)
     this.gather(g)
     for(const l of this.levels)this.place(l,d)
-    this.work(all||this.levels.some(l=>l.void))
+    const now=all||this.levels.some(l=>l.void)
+    this.thickets(g,now);this.work(now)
     let n=0
     const back=r.getRenderTarget(),auto=r.autoClear
     for(const l of this.levels)if(l.void){this.choose(l,l.i0,l.j0,NX,NY);this.draw(r,l,l.i0,l.j0,NX,NY);l.void=false;n++;this.epoch++}
@@ -459,12 +512,20 @@ export class Rullo{
     m.viewport.set(X,Y,ni*l.px,nj*l.px);m.scissor.copy(m.viewport);m.scissorTest=true
     this.scene.children=this.hits
     this.u.taglio.value=l.i?1e4:FOOT
+    if(!l.i)this.plane(x0+w/2,y0+h/2)
     // (The fine map of the full game casts near crowns from their meshes and leaves out their cards, nature.js selectPass(): here every tree is a card.)
     const solo=this.solo,was=solo?.value;if(solo)solo.value=1
     r.autoClear=true
     r.setRenderTarget(m);r.render(this.scene,c)
     if(solo)solo.value=was
     for(let b=j;b<j+nj;b++)for(let a=i;a<i+ni;a++)l.mark[mod(a-l.b0,NX)+NX*mod(b-l.b1,NY)]=0
+  }
+  // The road as a plane, there where it comes nearest to this place of the map.
+  plane(a,b){
+    let s=0,least=1e18
+    for(let q=this.d-90;q<this.d+130;q+=5){const p=roadPoint(q,0,0,at),w=(p.dot(this.ax)-a)**2+(p.dot(this.ay)-b)**2;if(w<least){least=w;s=q}}
+    const p=roadPoint(s-8),q=roadPoint(s+8),x=q.x-p.x,z=q.z-p.z,g=(q.y-p.y)/(x*x+z*z)
+    this.u.suolo.value.set(g*x,g*z,p.y-g*(x*p.x+z*p.z)+OVER)
   }
   // Tell the programs where everything lies. The windows of all levels are the same plane, so one projection does: main window 0…1, and from there
   // a factor and a shift into each texture.

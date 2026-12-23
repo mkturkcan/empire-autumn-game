@@ -5,6 +5,7 @@ import {Ground} from '../src/crash-road.js'
 import {MotionField,pointVelocity} from '../src/crash-bodies.js'
 import {advance,ballistic,chipVertices,integrate,release,support} from '../src/debris.js'
 import {bank,curve,grade,heading,roadPoint} from '../src/route.js'
+import {models} from '../src/fleet.js'
 
 const V=Vector3
 function close(value,goal,eps=1e-6){
@@ -255,9 +256,10 @@ test('Estate, crossover and van use their taller roof and bonnet instead of the 
   const state={d:0,vel:0}
   const field=new MotionField()
   // Catalog indices of the original estate, crossover and van.
-  for(const [id,roof,lip] of [[6,1.473,.76],[7,1.647,.891],[8,1.742,.873]]){
+  const at=models.findIndex(m=>m.file==='3')
+  for(const [id,roof,lip] of [[at,1.473,.76],[at+1,1.647,.891],[at+2,1.742,.873]]){
     const car=body()
-    for(const config of [{variant:id,id:id-6},{id}]){
+    for(const config of [{variant:id,id:id-at},{id}]){
       car.data=config
       field.sample(car,state,null,.016)
       const p={p:new V(0,roof-.18,.436),v:new V(0,-29,0),radiusHit:.01}

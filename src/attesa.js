@@ -23,6 +23,8 @@ export function creep({p,s,v,top},t){
 // will be done when the jobs in hand are (4 % more when nothing is said).
 // Never back, and never 100 % before report(1).
 let one=null
+// When each stage of this start began (ms): avvio.js keeps the last few starts for check.html.
+export const passi=[]
 export function attesa(root,label,offline,now=()=>performance.now()/1e3){
   if(!pacco)return misura(root,label,offline,now)
   if(one)return one
@@ -40,7 +42,7 @@ export function attesa(root,label,offline,now=()=>performance.now()/1e3){
     if(stato.failed||stato.broken)label.textContent=say()
   }
   ascolta(()=>{news();const t=now();if(t-heard<.12&&!stato.failed&&!stato.done)return;heard=t;show();if(!still())push(mix(own),say())})
-  return one=(amount,stage,next)=>{news();own=amount;text=stage;if(still())return;push(amount>=1?1:min(.99,mix(amount)),amount>=1?stage:say(),next==null?undefined:mix(next));show()}
+  return one=(amount,stage,next)=>{news();if(stage!==text)passi.push([Math.round(performance.now()),stage]);own=amount;text=stage;if(still())return;push(amount>=1?1:min(.99,mix(amount)),amount>=1?stage:say(),next==null?undefined:mix(next));show()}
 }
 function misura(root,label,offline,now){
   // The offline copy has unpacked its files before the engine starts.

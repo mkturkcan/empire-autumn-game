@@ -1,8 +1,10 @@
 import * as T from 'three'
 import {heading,roadPoint,LENGTH,clamp,mix,smooth,stageAt,sections,finishName,bridges,tunnels,real} from './route.js'
 import {label} from './instrument-type.js'
+import {avvisa} from './sacco.js'
 import {extent,routeScale} from './chart-extent.js'
 import {north,crisp} from './carta.js'
+import {schermi} from './schermi.js'
 
 const {PI,sin,cos,round,max,min,abs}=Math
 const TAU=2*PI, left=PI*.716, right=PI*2.284
@@ -10,17 +12,20 @@ const white='#edece7',steel='#afb7ba',orange='#ffb551',red='#ff442b',aqua='#76d4
 const sideSweep=[PI*1.122,PI*1.878]
 export const auxiliarySweep=[PI*.852,PI*2.15]
 const distanceUnit=imperial=>imperial?.621371192:1
+// How far the rev dial goes: to 8,000 (or 9,000 on the long scale of base 1); a diesel's to 3,000, that of an electric motor to 18,000.
+export const giri=(s,full=8000)=>s.maxRPM<3200?3000:s.maxRPM<4000?4000:s.maxRPM>12000?18000:full
 const scaleSpeed=(s,imperial)=>(s.kmh??Math.abs(s.vel)*3.6)*distanceUnit(imperial)
 
 // The numeric and mechanical dials use the same physical range. The split
 // thermal instruments show the hotter rotor on each axle, not elapsed time.
-export function mechanicalReadings(s,imperial,out){
+export function mechanicalReadings(s,imperial,out,file=''){
+  const own=quadri[file]?.needles;if(own)return own(s,imperial,out)
   const wheels=s.ride?.wheels
   const front=max(wheels?.[0]?.rotorC??0,wheels?.[1]?.rotorC??0)
   const rear=max(wheels?.[2]?.rotorC??0,wheels?.[3]?.rotorC??0)
   const temp=deg=>sideSweep[0]+(sideSweep[1]-sideSweep[0])*clamp(imperial?(deg*1.8+32)/1800:deg/900,0,1)
   return out.set(
-    left+(right-left)*clamp(s.rpm/8000,0,1),
+    left+(right-left)*clamp(s.rpm/giri(s),0,1),
     left+(right-left)*clamp(scaleSpeed(s,imperial)/(imperial?180:300),0,1),
     temp(front),temp(rear)
   )
@@ -200,6 +205,7 @@ function engravings(){
     label(c,v,0,0,v.length>1?witness?39:32:57,white,570,'center',i<4?'wide':'',82)
     c.restore()
   })
+  'PRND'.split('').forEach((v,i)=>label(c,v,48+96*i,720,62,white,600)) // (cells 56 to 59: the selector of a salotto)
   for(let i=0;i<3;i++){
     const x=48+96*i,y=624
     if(i===0){
@@ -220,7 +226,7 @@ function engravings(){
         line(c,x+inner*cos(a),y+inner*sin(a),x+44*cos(a),y+44*sin(a),white,j%4===0?2:1)
         if(j%4===0)label(c,i===1?j*6.25:(j-8)/4,x+27*cos(a),y+27*sin(a),11.7,white,540,'center','classic')
       }
-      label(c,i===1?'Load %':'Lat. g',x,y+20.5,11.5,white,500)
+      label(c,i===1?'Load %':'Lat. g',x,y+31.5,10.5,white,500) // (between the ends of the scale: higher up it ran into the 100)
     }
   }
   for(let i=51;i<=52;i++)pictogram(c,i,48+96*(i%8),624)
@@ -296,7 +302,8 @@ function lamps(c,s,id,headlights){
 }
 function corsaPlate(c,imperial,limit){
   c.fillStyle='#070809';c.fillRect(0,0,960,360)
-  graduations(c,480,180,158,8,8,5,limit/8000,white)
+  const top=giri({maxRPM:limit})/1e3
+  graduations(c,480,180,158,top,top<8?3:8,top<8?10:5,limit/1e3/top,white)
   graduations(c,180,180,108,imperial?180:300,6,imperial?3:5,0,white)
   graduations(c,780,180,108,imperial?1800:900,3,5,.76,white,false,sideSweep)
   const speedUnit=imperial?'mph':'km/h'
@@ -311,10 +318,9 @@ function corsaPlate(c,imperial,limit){
   label(c,imperial?'Front °F':'Front °C',780,149,16,steel,480)
   label(c,imperial?'mi left':'km left',780,249,17,steel,470)
 }
-function corsa(c,s,v,g,leftDist,headlights){
-  const load=clamp(s.driveLoad??s.throttle??0,0,1)
+function corsa(c,s,v,g,leftDist,headlights,load){
   const hot=s.rpm>s.maxRPM*.92
-  label(c,round(load*100)+'%',180,221,28,white,524,'center','',71)
+  const p=round(load*100),tre=p>99;label(c,p+'%',180,tre?214:221,tre?22.4:28,white,524,'center','',71) // (three digits ran into the 180 of the scale)
   label(c,leftDist.toFixed(1),780,221,29,white,524,'center','',75)
   label(c,v,480,182,82,'#fbf8ef',537,'center','',148)
   label(c,g,480,103,30,hot?red:'#f5c995',591)
@@ -327,7 +333,7 @@ const revStart=PI*1.33,revSpan=PI*.34,revX=477,revY=489,revRadius=430
 function trackPlate(c,imperial,limit){
   c.fillStyle=gradient(c,0,0,0,360,[[0,'#1b2025'],[.47,'#06080a'],[1,'#0d1013']])
   c.fillRect(0,0,960,360)
-  const end=revStart+revSpan,redline=clamp(limit/9000,.79,1)
+  const top=giri({maxRPM:limit},9000)/1e3,end=revStart+revSpan,redline=clamp(limit/1e3/top,.79,1)
   const mark=revStart+revSpan*redline*.927
   arc(c,revX,revY,revRadius,revStart,end,'#292f34',11.4)
   arc(c,revX,revY,revRadius+6,revStart,mark,'#868e97',1.68)
@@ -339,7 +345,7 @@ function trackPlate(c,imperial,limit){
     const r=revRadius+(major?21:11.5)
     const col=i>=32?red:major?white:'#889197'
     line(c,revX+r*cos(a),revY+r*sin(a),revX+(revRadius+6)*cos(a),revY+(revRadius+6)*sin(a),col,major?3.46:1.55)
-    if(major)label(c,i*.25,revX+398*cos(a),revY+398*sin(a),27,col,535,'center','race')
+    if(major)label(c,i*top/36,revX+398*cos(a),revY+398*sin(a),27,col,535,'center','race')
   }
   label(c,imperial?'mph':'km/h',614,168,22,'#ced4d6',507)
   // The caliper faces the axle being read. Both sensors report the
@@ -387,7 +393,7 @@ function sectorRibbon(c,s){
   arc(c,x,y,2.4,0,TAU,'#f9d1ac',0,true)
 }
 function falco(c,s,v,g,leftDist,imperial,headlights){
-  const p=clamp(s.rpm/9000,0,1),hot=s.rpm/s.maxRPM>.927
+  const p=clamp(s.rpm/giri(s,9000),0,1),hot=s.rpm/s.maxRPM>.927
   const stop=revStart+revSpan*p
   const tone=hot?red:white
   arc(c,revX,revY,revRadius,revStart,stop,tone,9.2)
@@ -610,6 +616,109 @@ function plot(c,s,imperial,track,atlas){
 }
 // Backplates and engravings are drawn once. Needles and readouts share a single
 // upload near 30 Hz, plus immediate shifts and beam changes. Navigation is 8 Hz.
+// ---- The later cars with dials of their own (by their file in fleet.js): needles, where the four needles stand; plate, what is printed; live, what changes.
+const turn=(t,[a,b]=[left,right])=>a+(b-a)*clamp(t,0,1)
+const fuel=s=>.8-.3*s.d/LENGTH,oil=s=>.24+.55*clamp((s.rpm-500)/(.62*s.maxRPM),0,1),heat=s=>.52+.05*clamp(s.driveLoad||0,0,1)
+const charge=s=>.52+.16*clamp((s.rpm-900)/1500,0,1)-(s.lamps>.12?.09:0) // (with the lamps on it gives current at idle)
+const top=(imperial,m,k)=>imperial?m:k
+// A small gauge with words in place of figures, its needle a pointer of the interior or (at) a line drawn here.
+function gauge(c,x,y,r,words,name,tint,at=null,ticks=8){
+  if(at==null||at===false){
+    face(c,x,y,r,true)
+    for(let i=0;i<=ticks;i++){const a=turn(i/ticks,sideSweep),major=i%(ticks/2)===0,q=major?.76:.84;line(c,x+cos(a)*r*.93,y+sin(a)*r*.93,x+cos(a)*r*q,y+sin(a)*r*q,tint,major?2.6:1.4)}
+    words.forEach((w,i)=>{const a=turn(words.length>1?i/(words.length-1):.5,sideSweep);label(c,w,x+cos(a)*r*.56,y+sin(a)*r*.56,r*.21,tint,540,'center','classic',r*.5)})
+    label(c,name,x,y+r*.42,r*.2,tint,500,'center','wide',r*1.2)
+  }else{const a=turn(at,sideSweep);line(c,x,y,x+cos(a)*r*.86,y+sin(a)*r*.86,'#e2572b',3);arc(c,x,y,r*.1,0,TAU,'#2c2924',0,true)}
+}
+const ring=(c,x,y,r,light,dark)=>{arc(c,x,y,r+4,0,TAU,dark,8);arc(c,x,y-.8,r+4,PI*1.05,PI*1.95,light,3.4);arc(c,x,y+.6,r+5.5,PI*.12,PI*.88,light,1.5)}
+// The truck and the pumper: speed to 80, oil and water, fuel, current. No rev counter, as in 1950.
+const camion=(tint,light,dark,ground)=>({
+  needles:(s,imperial,out)=>out.set(turn(oil(s)),turn(scaleSpeed(s,imperial)/top(imperial,80,130)),turn(fuel(s),sideSweep),turn(charge(s),sideSweep)),
+  plate(c,imperial){
+    c.fillStyle=ground;c.fillRect(0,0,960,360)
+    graduations(c,329,180,137,top(imperial,80,130),top(imperial,8,13),top(imperial,5,2),0,tint,true)
+    label(c,imperial?'MPH':'KM/H',329,150,17,tint,500,'center','wide')
+    graduations(c,631,180,137,60,6,5,0,tint,true)
+    label(c,'OIL',631,137,18,tint,520,'center','wide');label(c,'LBS',631,158,12.5,tint,470,'center','wide')
+    gauge(c,631,262,44,['C','H'],'WATER',tint,null,6)
+    gauge(c,94,180,71,['E','1/2','F'],'FUEL',tint);gauge(c,866,180,71,['-','0','+'],'AMPS',tint)
+    for(const [x,r] of [[329,137],[631,137],[94,71],[866,71]])ring(c,x,180,r,light,dark)
+    box(c,329-59,266,118,34,'#3b3428',3);box(c,329-57,268,114,30,'#050505',2) // (below the figures 0 and 80)
+  },
+  live(c,s,v,g,left_,imperial,headlights){
+    gauge(c,631,262,44,[],'',tint,heat(s))
+    // The odometer counts on from what the old thing has behind it; the last drum shows tenths.
+    const n=Math.floor((61384+s.d*.001)*distanceUnit(imperial)*10)
+    for(let i=0;i<6;i++){const last=i===5,x=329-47.5+19*i;box(c,x-8.6,269.5,17.2,27,last?'#d9cfb4':'#191713',1);label(c,Math.floor(n/10**(5-i))%10,x,283.5,20,last?'#1a1511':'#efe4c6',560,'center','classic',15)}
+    lamps(c,s,2,headlights)
+  }
+})
+// Twelve cylinders on one screen: the revs in the middle with the gear, the speed on the left, the road ahead on the right.
+const dodici={
+  plate(c,imperial){
+    c.fillStyle=gradient(c,0,0,0,360,[[0,'#0d1013'],[.5,'#050607'],[1,'#0b0c0e']]);c.fillRect(0,0,960,360)
+    graduations(c,480,180,166,10,10,5,.9457,white) // (red from 8.7)
+    arc(c,480,180,169,left,right,'#c9a227',2.2);label(c,'x1000',480,300,15,steel,480)
+    label(c,imperial?'mph':'km/h',176,214,23,'#ced4d6',507)
+    line(c,60,240,292,240,'#3a4147',1.4)
+  },
+  live(c,s,v,g,left_,imperial,headlights){
+    const hot=s.rpm/s.maxRPM>.93,a=turn(s.rpm/10000),tone=hot?red:white
+    arc(c,480,180,148,left,a,hot?red:'#c9a227',5)
+    line(c,480+cos(a)*84,180+sin(a)*84,480+cos(a)*157,180+sin(a)*157,tone,6.4)
+    label(c,g,480,178,118,tone,732,'center','race',110)
+    label(c,v,176,140,112,white,590,'center','race',225)
+    const w=s.ride?.wheels,peak=i=>max(w?.[i]?.rotorC??0,w?.[i+1]?.rotorC??0),deg=t=>round(imperial?t*1.8+32:t)+(imperial?'°F':'°C')
+    label(c,'F '+deg(peak(0)),62,264,21,'#c4cace',520,'left','',104);label(c,'R '+deg(peak(2)),292,264,21,'#c4cace',520,'right','',104)
+    label(c,left_.toFixed(1)+(imperial?' mi':' km'),778,318,22,steel,502,'center','',125)
+    sectorRibbon(c,s);lamps(c,s,1,headlights)
+  }
+}
+// The open two-seater: white figures, two dials in thin chrome, water and oil beside them.
+const linnet={
+  needles:(s,imperial,out)=>out.set(turn(s.rpm/8000),turn(scaleSpeed(s,imperial)/top(imperial,180,300)),turn(heat(s),sideSweep),turn(oil(s),sideSweep)),
+  plate(c,imperial){
+    c.fillStyle='#0b0b0c';c.fillRect(0,0,960,360)
+    graduations(c,329,180,137,top(imperial,180,300),top(imperial,9,10),5,0,'#f2f0e6',true)
+    graduations(c,631,180,137,8,8,5,.951,'#f2f0e6',true) // (red from 7.0)
+    label(c,imperial?'mph':'km/h',329,142,19,'#f2f0e6',481);label(c,'rpm ×1000',631,142,16.3,'#f2f0e6',466,'center','classic')
+    gauge(c,94,180,71,['C','H'],'WATER','#f2f0e6');gauge(c,866,180,71,['0','30','60'],'OIL','#f2f0e6')
+    for(const [x,r] of [[329,137],[631,137],[94,71],[866,71]])ring(c,x,180,r,'#dfe2e3','#4a4d50')
+    for(const [x,w] of [[329,82],[631,43]]){box(c,x-w*.5-2,234,w+4,50,'#3d4043',3.3);box(c,x-w*.5,237,w,45,'#0a0a0b',1.3)}
+  },
+  live(c,s,v,g,left_,imperial,headlights){strale(c,s,v,g,headlights)}
+}
+// Plow and school bus: white on black as in the trucks of today, in the frame of the first interior. Speed in the middle, revs on the left, the air of both brake
+// circuits on the right (two needles), four small ones between them. No figure that counts up: whoever drives fifteen tons looks at a needle.
+const minori=[[305,64,['0','40','80'],'OIL PSI',oil],[655,64,['C','','H'],'WATER',heat],[305,296,['E','1/2','F'],'FUEL',fuel],[655,296,['11','','16'],'VOLTS',charge]]
+const autocarro=spia=>({
+  needles(s,imperial,out){const air=121-15*clamp(s.brake||0,0,1);return out.set(turn(scaleSpeed(s,imperial)/top(imperial,90,140)),turn(s.rpm/3000),turn(air/150),turn((air-7)/150))},
+  plate(c,imperial,limit=2400){
+    c.fillStyle='#08090a';c.fillRect(0,0,960,360)
+    graduations(c,480,180,158,top(imperial,90,140),top(imperial,9,7),top(imperial,5,4),0,white)
+    graduations(c,180,180,108,30,6,5,limit/3000,white)
+    graduations(c,780,180,108,150,5,5,0,white)
+    label(c,imperial?'MPH':'KM/H',480,226,21,'#d0d5d4',500,'center','wide');label(c,'RPM',180,212,14,steel,480,'center','wide');label(c,'×100',180,229,12,steel,480);label(c,'AIR',780,212,14,steel,480,'center','wide');label(c,'PSI',780,229,12,steel,480,'center','wide')
+    box(c,459,96,42,36,'#343b3c',6);box(c,460.2,97.2,39.6,33.6,'#0a0c0d',5)
+    box(c,480-54,284,108,27,'#343b3c',4);box(c,480-52.8,285.2,105.6,24.6,'#0b100e',3)
+    for(const [x,y,words,name] of minori){
+      face(c,x,y,42);arc(c,x,y,42.6,0,TAU,'#3b4144',1.5)
+      for(let i=0;i<=8;i++){const a=turn(i/8,sideSweep),q=i%4?.84:.72;line(c,x+cos(a)*39,y+sin(a)*39,x+cos(a)*42*q,y+sin(a)*42*q,white,i%4?1.4:2.4)}
+      words.forEach((w,i)=>{if(w){const a=turn(i/2,sideSweep);label(c,w,x+cos(a)*20.5,y+sin(a)*20.5+(i===1?2:0),11,white,540,'center','',24)}})
+      label(c,name,x,y+22,10.5,steel,520,'center','wide',62)
+    }
+  },
+  live(c,s,v,g,left_,imperial,headlights){
+    const n=(212806+s.d*.001)*distanceUnit(imperial),a=turn(scaleSpeed(s,imperial)/top(imperial,90,140))
+    label(c,n.toFixed(1),480,298,18,'#cfe0d2',540,'center','',98)
+    label(c,s.gear<0?'R':s.gear?spia==='BEACON'?s.gear:'D':'N',480,114,25,'#f5c995',591)
+    if(s.lampade>.02||spia==='BEACON')label(c,spia,480,148,13,spia==='BEACON'?orange:red,600,'center','wide',92)
+    for(const [x,y,,,q] of minori){const b=turn(q(s),sideSweep);line(c,x-cos(b)*7,y-sin(b)*7,x+cos(b)*31,y+sin(b)*31,'#ff5a36',2.6);arc(c,x,y,4.4,0,TAU,'#23282a',0,true)}
+    line(c,480-cos(a)*24,180-sin(a)*24,480+cos(a)*126,180+sin(a)*126,'#ff5a36',5);arc(c,480,180,13,0,TAU,'#1d2224',0,true);arc(c,480,180,13,0,TAU,'#3d4447',1.6)
+    lamps(c,s,0,headlights)
+  }
+})
+const quadri={plow:autocarro('BEACON'),bus:autocarro('STOP ARM'),farm:camion('#f0e4c4','#d8d4c8','#55524a','#2a2c27'),fire:camion('#f6efdc','#e8c877','#6b5423','#2b0a08'),hyper:dodici,roadster:linnet,...schermi}
 export function makeInstruments(atlas=null){
   const base=sheet(960,360),live=sheet(960,360),fine=real?crisp:1,aux=sheet(512*fine,256*fine)
   // The map of a real road has thin lines and small names: more pixels, about
@@ -620,36 +729,48 @@ export function makeInstruments(atlas=null){
   const stamps=engravings()
   dials.anisotropy=2
   radio.anisotropy=2
-  let previous=-1,units=false,lastTime=-1,lastMap=-1,lastD=-100
-  let lastGear,lastBeam
-  function update(s,id,imperial,headlights=s.lamps){
+  let previous=-1,units=false,full=0,maker='',lastTime=-1,lastMap=-1,lastD=-100
+  let lastGear,lastBeam,lastLoad=-1,load=0,speed=0
+  function update(s,id,imperial,headlights=s.lamps,file=''){
+    const own=quadri[file]
     const t=s.time??0
-    const reset=previous!==id||units!==imperial||t<lastTime||Math.abs(lastD-s.d)>20
+    const reset=previous!==id||full!==s.maxRPM||maker!==file||units!==imperial||t<lastTime||Math.abs(lastD-s.d)>20
     if(reset){
-      previous=id;units=imperial
-      ;[corsaPlate,trackPlate,stralePlate][id](base,imperial,s.maxRPM)
+      previous=id;units=imperial;full=s.maxRPM;maker=file // (several cars share an interior, but not the numbers of the rev counter)
+      if(own)own.plate(base,imperial,s.maxRPM)
+      else [corsaPlate,trackPlate,stralePlate][id](base,imperial,s.maxRPM)
     }
     const beam=headlights>.12
     if(reset||t-lastTime>=.032||s.gear!==lastGear||beam!==lastBeam){
-      const v=round(scaleSpeed(s,imperial))
+      // Figures that can be read: the load four times a second, the speed a new number only when the old one is wrong by more than half (it flickered at a steady pace).
+      if(reset||t-lastLoad>=.25){load=clamp(s.driveLoad??s.throttle??0,0,1);lastLoad=t}
+      const now=scaleSpeed(s,imperial);if(reset||abs(now-speed)>.6)speed=round(now)
+      const v=speed
       const g=s.gear<0?'R':s.gear||'N'
       const remaining=max(0,LENGTH-s.d)*.001*distanceUnit(imperial)
       live.drawImage(base.canvas,0,0)
-      if(id===0)corsa(live,s,v,g,remaining,headlights)
+      if(own)own.live(live,s,v,g,remaining,imperial,headlights)
+      else if(id===0)corsa(live,s,v,g,remaining,headlights,load)
       else if(id===1)falco(live,s,v,g,remaining,imperial,headlights)
       else strale(live,s,v,g,headlights)
+      if(all.avviso)avvisa(live,all.avviso) // (an electric car after a crash)
       dials.needsUpdate=true
       lastTime=t
       lastD=s.d
       lastGear=s.gear
       lastBeam=beam
     }
-    if(reset||t-lastMap>=.122){
-      if(id===2)tripCounter(aux,s,imperial)
+    if(reset||t-lastMap>=.122||own?.mappa&&own.notte!==beam){ // (the lamps go on: paper turns dark)
+      if(own)own.notte=beam
+      // (the map of a salotto fills most of a big screen: its canvas grows, and the texture is made anew)
+      const alta=round((real&&own?.alta||256)*fine);if(aux.canvas.height!==alta){aux.canvas.height=alta;aux.setTransform(fine,0,0,fine,0,0);radio.dispose()}
+      if(real&&own?.mappa)own.mappa(aux,s,imperial,atlas,headlights)
+      else if(id===2)tripCounter(aux,s,imperial)
       else plot(aux,s,imperial,id===1,atlas)
       radio.needsUpdate=true
       lastMap=t
     }
   }
-  return {dials,radio,stamps,update}
+  const all={dials,radio,stamps,avviso:'',update}
+  return all
 }

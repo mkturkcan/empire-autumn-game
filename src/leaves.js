@@ -293,8 +293,8 @@ export class Leaves{
     }
     const strength=d>this.last&&t>this.time&&!s.wrecked?
       smooth(8,31,s.vel)*(1-.59*s.wetness)*(1-smooth(.075,.43,s.rain))*(1+.9*(s.drift||0)):0 // sideways it sweeps them up
-    if(calm)this.settle(s,station,strength)
-    const cell=floor(station/stride),span=s.snow||calm?-6:5
+    const own=calm&&!this.loose;if(own)this.settle(s,station,strength);else if(calm)this.calm.visible=false
+    const cell=floor(station/stride),span=s.snow||own?-6:5
     for(let j=cell-5;j<=cell+span;j++){
       const list=this.litter[(j%nLitter+nLitter)%nLitter]
       if(list.id!==j)fillLitter(list,j,this.stream)

@@ -111,6 +111,11 @@ vec3 biNormal(sampler2D t,Plane p,vec3 n,float k){
 void main(){
   vec3 Vtint=mix(vec3(dot(Vcolor,vec3(.333))),Vcolor,.25);
   vec3 n=safeNorm(N);
+  // The ledge geometry carries the bedding; snap ledge facets hard.
+  vec3 facet=safeNorm(cross(dFdx(P),dFdy(P)));
+  if(dot(facet,n)<0.)facet=-facet;
+  if(passId<.5)n=safeNorm(mix(n,facet,smoothstep(.93,.75,dot(facet,n))*keep));
+  float sh=surfaceLight(passId>.5?P:P+n*(.02+.04*(1.-dot(n,sun))),n); // (once: in snow it was asked for twice, and in mirrors in a third place, each with the whole reading of the sun maps)
   float alpine=highPass(P);
   float cat=catskillBelt(P);
   if(passId>.5){
@@ -120,17 +125,13 @@ void main(){
     vec3 rock=mix(wc,vec3(.1,.13,.06),smoothstep(.55,.85,n.y)*forest*.6);
     rock*=sat(.131+.95*vMode.y)*vMode.z;
     if(alpine>.04)rock=mix(rock,firn(.5,.52),snowDepth(P,n,alpine,.5,.054));
-    rock*=ambientLight(n,P)+keyLight*(sat(dot(n,sun))+.071)*surfaceLight(P,n);
+    rock*=ambientLight(n,P)+keyLight*(sat(dot(n,sun))+.071)*sh;
     gl_FragColor=vec4(aerial(rock*Vtint,P),1.);
     return;
   }
   vec3 view=safeNorm(cameraPosition-P);
   float dist=length(P-cameraPosition);
   vec4 foot=groundContact(P);
-  // The ledge geometry carries the bedding; snap ledge facets hard.
-  vec3 facet=safeNorm(cross(dFdx(P),dFdy(P)));
-  if(dot(facet,n)<0.)facet=-facet;
-  n=safeNorm(mix(n,facet,smoothstep(.93,.75,dot(facet,n))*keep));
   float wall=length(n.xz);
 
   // Scanned rock: ~3.2 m a tile on the faces, plus a 4x larger tile that
@@ -184,12 +185,10 @@ void main(){
   float litter=foot.w*smoothstep(.3,.7,n.y)*(1.-smoothstep(.04,.22,foot.x))*forest*(1.-snowCover);
   albedo=mix(albedo,vec3(.2,.14,.08)*(.8+.4*clump),litter*.7);
   float snow=snowField(P,n,alpine,lum,.054,.6*clump+.4*lum);
-  vec3 col=mix(albedo*(1.-.263*snow),firn(lum,surfaceLight(P,n)),snow);
+  vec3 col=mix(albedo*(1.-.263*snow),firn(lum,sh),snow);
   nr=safeNorm(mix(nr,n,snow*.7+litter*.5));
 
   // Lighting: scanned AO and roughness drive diffuse and the wet lobe.
-  float bias=.02+.04*(1.-dot(n,sun));
-  float sh=surfaceLight(P+n*bias,n);
   float diff=sat(dot(nr,sun))*smoothstep(-.216,.056,dot(n,sun));
   float rough=mix(arm.g,.25,wet*.8);
   float spec=pow(sat(dot(nr,safeNorm(sun+view))),mix(60.,8.,rough));

@@ -4,13 +4,15 @@ import {crownMesh,relaxSprays} from './nature-lod.js'
 import {binary} from './asset.js'
 import {profiles} from './fidelity.js'
 import {CHUNK,roadPoint,heading,real} from './route.js'
-import {STRIDE} from './scatter.js'
+import {STRIDE,CESPO} from './scatter.js'
+import {rich} from './leggero.js'
 import {plantMaterials} from './vegetation.js'
 import {cartaMaterial} from './carte.js'
 import {rockMaterials} from './roccia.js'
 import {arbor,scanConifers} from './arbor.js'
 import {chioma as chiomaVecchia} from './chioma.js'
 import {chioma as chiomaNuova} from './chioma2.js'
+import {cespo} from './cespo.js'
 import {prova} from './prova.js'
 import {dirada} from './conifere.js'
 import {parti} from './spartito.js'
@@ -23,7 +25,7 @@ import {Pietra} from './pietra.js'
 import {Argine} from './argine.js'
 import {StoneView} from './stone-view.js'
 import {GroveView,fit} from './grove-view.js'
-import {OLTRE} from './cambio.js'
+import {OLTRE,POCO,piccoli} from './cambio.js'
 import {Controluce} from './controluce.js'
 import {Filare} from './filare.js'
 import {Massi} from './masso.js'
@@ -121,8 +123,10 @@ export class Nature {
     this.landscape=landscape
     Object.assign(this,plantMaterials(u))
     Object.assign(this,rockMaterials(this.mat.uniforms))
-    for(let i=11;i<=17;i++)geos.push(growth(i))
-    geos.push(...geos.slice(0,5).map(crownMesh),meadowGeometry())
+    // (the brush of the wood's edge takes the place of the crossed cards that no real road draws any more; ?cespugli=0 without it)
+    this.brush=rich&&!!real&&!/[?&]cespugli=0/.test(globalThis.location?.search??'')
+    for(let i=11;i<=17;i++)geos.push(i===14&&this.brush?cespo():growth(i))
+    geos.push(...geos.slice(0,5).map(crownMesh),meadowGeometry(),...this.brush?[cespo(1),cespo(2)]:[]) // (24, 25: the other two forms of a shrub)
     this.meadow=meadowMaterial(u)
     this.sets=geos.map((geo,id)=>{
       const m=new T.InstancedMesh(geo,id===23?this.meadow:id>=5&&id<=10?this.rock:this.mat,id===17?1:256) // grown on demand (fit)
@@ -130,8 +134,8 @@ export class Nature {
       m.instanceMatrix.setUsage(T.DynamicDrawUsage)
       m.setColorAt(0,new T.Color(1,1,1))
       m.instanceColor.setUsage(T.DynamicDrawUsage)
-      m.name=id===23?'Verge • meadow':id>17?names[id-18]+' middle':names[id]
-      m.renderOrder=id===23?4:id<5?2:id<11?0:id===17?6:id>17?3:4
+      m.name=id===23?'Verge • meadow':id>23?'Shrub '+(id-22):id>17?names[id-18]+' middle':names[id]
+      m.renderOrder=id>=23?4:id<5?2:id<11?0:id===17?6:id>17?3:4
       m.layers.set(3)
       this.root.add(m)
       return m
@@ -144,7 +148,8 @@ export class Nature {
       this.pietra=new Pietra(strata,this.rock)
       this.root.add(this.pietra.root)
     }
-    if(bankBeds){
+    // (Bank plants of the invented road: green clods that stood until the scanned boulders had arrived. On the real roads grow the grasses of prato.js, from the first picture on.)
+    if(bankBeds&&!real){
       this.banks=new Argine(bankBeds,u)
       this.root.add(this.banks.root)
     }
@@ -173,7 +178,7 @@ export class Nature {
       else if(lista)this.filare.schiera(this.carte.color,this.carte)
       this.filare.depth=this.carta?null:how!=='0'?{pre:this.carte.pre,color:this.carte.color}:{pre:this.treePrepass,color:this.treeParts?.carte||this.treeColor}
       if(real.skyline&&typeof document!=='undefined'){this.lontano=new Lontano(this.mat.uniforms,carta);this.root.add(this.lontano.root);if(carta){this.lontano.riparo=this.filare.riparo;this.lontano.first=c=>this.filare.gather(c,true)}}
-      if(this.treeParts&&specchiati)this.mirrored(parti(this.treeParts))
+      if(this.treeParts?.carte&&specchiati)this.mirrored(parti(this.treeParts))
     }
     this.last=-999
     this.density=1
@@ -225,6 +230,7 @@ export class Nature {
     const snow=(this.mat?.uniforms.snowCover?.value??0)>.3
     if(this.woodFor!==this.view||this.woodSnow!==snow){
       this.woodFor=this.view;this.woodSnow=snow
+      if(piccoli.value.x)piccoli.value.y=snow?1:POCO
       if(this.mat)dirada(this.sets,this.view.plants??1,this.mat.uniforms) // fewer, wider shoots on the needle trees
       // (the light game: crowns with branches only to 25 m, they were half of its picture; on a strong Mac to 90, beyond 58 with half of the triangles
       // (grove-view.js): nearer than 50 m nothing in the middle of the picture may turn from a card into a tree)
@@ -289,6 +295,10 @@ export class Nature {
         const id=items[j+19]
         if(id===17)continue
         const dx=items[j+12]-eye.x,dz=items[j+14]-eye.z
+        if(id>=CESPO&&id<CESPO+3){
+          if(this.brush&&dx*dx+dz*dz<(view.crown+9)**2&&(orbit||dz*fz+dx*fx>-14))push(items,j,id===CESPO?14:id-CESPO+23,0)
+          continue
+        }
         // Sottobosco, Pietra and Argine are culled independently.
         if(id>=24){
           // Pietra's exposed beds and scree become scanned stones too.
@@ -299,7 +309,7 @@ export class Nature {
           continue
         }
         const depth=dz*fz+dx*fx
-        if(!orbit&&depth< -(driver&&id<=8?81:44))continue
+        if(!orbit&&depth< -(driver&&id<=8?81:44)||id===14&&this.brush)continue
         const range=Math.sqrt(dx*dx+dz*dz)
         const offset=Math.abs(dx*fz-dz*fx)
         // The small understorey is not needed in a reflection or a cast
@@ -390,7 +400,7 @@ export class Nature {
   mirrored(kinds){
     for(const [i,o] of this.sets.entries()){
       if(i===17)o.material=this.treeParts.carte
-      if(i>4&&i<11||i===17||i>22)continue
+      if(i>4&&i<11||i===17||i===23)continue
       o.material=kinds(i,o.geometry)||this.treeColor
       if(i<18&&i!==14)continue
       const pre=o.pre=new T.InstancedMesh(o.geometry,this.treePrepass,1)
@@ -416,7 +426,7 @@ export class Nature {
       const o=this.sets[i]
       const short=i<9||i>17&&i<23||i===17&&(pass===2||real&&pass===1)
       o.count=pass===3?o.casters:pass&&short?o.short:o.total
-      o.visible=o.count!==0&&(pass===0||i>=5&&i<9||i>=17&&i<23||pass===2&&i===14)
+      o.visible=o.count!==0&&(pass===0||i>=5&&i<9||i>=17&&i<23||pass===2&&i===14&&!this.brush)
       // a damp road and the car paint blur every branch: cards alone will do. Standing water
       // does not (riflessi.js): there the near trees are drawn as they are.
       if(real&&i>17&&i<23&&pass&&!(pass===1&&this.mat.uniforms.mirrorWood?.value>.5))o.visible=false

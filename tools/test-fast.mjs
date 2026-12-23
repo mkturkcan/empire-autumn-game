@@ -44,7 +44,7 @@ process.on('exit',()=>{try{if(+fs.readFileSync(lock,'utf8')===process.pid)fs.rmS
 for(const q of ['SIGINT','SIGTERM'])process.on(q,()=>process.exit(1))
 const t0=Date.now(),salt=data(),jobs=fs.readdirSync('tests').filter(f=>f.endsWith('.test.js')&&(!only.length||only.some(o=>f.includes(o)))).map(f=>{const file='tests/'+f;return {file,key:keyOf(file,salt),was:last(file)}})
 const run=job=>new Promise(done=>{
-  const t=Date.now(),p=spawn(process.execPath,['--test-reporter=tap',job.file],{windowsHide:true});let out=''
+  const t=Date.now(),p=spawn(process.execPath,['--max-old-space-size=4096','--test-reporter=tap',job.file],{windowsHide:true});let out=''
   p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>out+=b);p.on('close',code=>{const n=k=>Number(out.match(new RegExp(`^# ${k} (\\d+)`,'m'))?.[1]||0);done(Object.assign(job,{code,out,tests:n('tests'),pass:n('pass'),fail:n('fail'),ms:Date.now()-t}))})
 })
 const todo=jobs.filter(j=>process.env.ALL||j.was.key!==j.key||!j.was.tests).sort((a,b)=>(b.was.ms||1e4)-(a.was.ms||1e4)),skipped=jobs.filter(j=>!todo.includes(j))

@@ -1,5 +1,6 @@
 import {LENGTH,clamp,mix,sprints,storeKey,real} from './route.js'
 import {binary} from './asset.js'
+import {mark} from './fisica.js'
 
 // One personal best across all three cars. A 13 minute drive takes roughly
 // 150 KiB before base64 encoding. Long runs compact in place, keeping a hard
@@ -12,7 +13,7 @@ export const sprintKey=i=>storeKey('empire-autumn-ghost-sprint-'+i)
 const TOUR={index:-1,start:0,finish:LENGTH}
 // Real roads keep one ghost per course and weather: a dry run is no company
 // in the snow. The car may be another one, the replay shows which.
-const ghostKey=(course,weather)=>real?storeKey('empire-autumn-ghost-'+(course<0?'road':course)+'-w'+(weather??3)):course<0?storageKey:sprintKey(course)
+const ghostKey=(course,weather)=>real?storeKey(mark('empire-autumn-ghost-'+(course<0?'road':course)+'-w'+(weather??3))):course<0?storageKey:sprintKey(course)
 const courseFor=i=>Number.isInteger(i)&&sprints[i]?sprints[i]:TOUR
 function hash(view){
   const u=new Uint8Array(view.buffer,view.byteOffset,view.byteLength)
