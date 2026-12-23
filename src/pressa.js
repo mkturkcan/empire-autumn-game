@@ -13,7 +13,7 @@ const shapes=[0xcccc,0x8888,0xeeee,0xecc8,0xc880,0xfeec,0xfec8,0xec80,0xc800,0xf
   0x0272,0x04e4,0x4e40,0x2720,0xc936,0x936c,0x39c6,0x639c,0x9336,0x9cc6,0x817e,0xe718,0xccf0,0x0fcc,0x7744,0xee22]
 const anchors=[15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,2,8,2,2,8,8,15,2,8,2,2,8,8,2,2,
   15,15,6,8,2,8,15,15,2,8,2,2,2,15,15,6,6,2,6,8,15,15,2,2,15,15,15,15,15,2,2,15]
-const head='#version 300 es\n'
+export const head='#version 300 es\n'
 const vertex=head+'void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}'
 const fragment=head+/*glsl*/`
 precision highp float;precision highp int;precision highp sampler2D;
@@ -191,7 +191,10 @@ void main(){
 export function pressa(gl){
   const ext=gl.getExtension?.('EXT_texture_compression_bptc'),two=ext&&gl.getExtension('EXT_texture_compression_rgtc')
   if(!ext||!gl.readPixels||!gl.createVertexArray)return null
-  const formats={linear:ext.COMPRESSED_RGBA_BPTC_UNORM_EXT,srgb:ext.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT,slope:two?.COMPRESSED_RED_GREEN_RGTC2_EXT??0}
+  return macchina(gl,{formats:{linear:ext.COMPRESSED_RGBA_BPTC_UNORM_EXT,srgb:ext.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT,slope:two?.COMPRESSED_RED_GREEN_RGTC2_EXT??0},blocks:fragment,pairs:slopes})
+}
+// The machine without its stamp. blocks: the program that makes 16 bytes of 4 by 4 points; pairs: another one for formats.slope. (torchio.js has the stamp for phones.)
+export function macchina(gl,{formats,blocks:first,pairs:second}){
   const build=(type,source)=>{const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);return s}
   const link=source=>{
     const program=gl.createProgram(),shaders=[build(gl.VERTEX_SHADER,vertex),build(gl.FRAGMENT_SHADER,source)]
@@ -199,7 +202,7 @@ export function pressa(gl){
     gl.linkProgram(program)
     return {program,shaders,at:null,broken:false}
   }
-  const blocks=link(fragment),pairs=formats.slope?link(slopes):null
+  const blocks=link(first),pairs=formats.slope?link(second):null
   const vao=gl.createVertexArray(),fb=gl.createFramebuffer(),WIDE=1024
   let pbo=gl.createBuffer(),sheet=null,tall=0,room=0
   const toggles=[gl.BLEND,gl.DEPTH_TEST,gl.CULL_FACE,gl.SCISSOR_TEST,gl.STENCIL_TEST,gl.RASTERIZER_DISCARD]
@@ -208,14 +211,14 @@ export function pressa(gl){
     if(!p||p.at||p.broken)return !!p?.at
     const {program,shaders}=p
     if(!gl.getProgramParameter(program,gl.LINK_STATUS)){p.broken=true;console.warn('pressa',gl.getShaderInfoLog(shaders[1])||gl.getProgramInfoLog(program));return false}
-    p.at={};for(const n of ['src','size','from','levels','wide','many','rounds','parts','srgb'])p.at[n]=gl.getUniformLocation(program,n)
+    p.at={};for(const n of ['src','size','from','levels','wide','many','rounds','parts','srgb','slopes'])p.at[n]=gl.getUniformLocation(program,n)
     return true
   }
   return {formats,
     get broken(){return !fit(blocks)||!!pairs&&!fit(pairs)},
     // view: what gl.viewport was last called with. Every state goes back to what it was: three.js remembers it.
     // kind: one of the formats above.
-    print(dock,kind,w,h,levels,view,send){
+    print(dock,kind,w,h,levels,view,send,{slopes=false}={}){
       const p=kind===formats.slope?pairs:blocks,from=[0],T2=gl.TEXTURE_2D
       if(!fit(p))return false
       const {program,at}=p
@@ -233,8 +236,8 @@ export function pressa(gl){
       gl.colorMask(true,true,true,true);gl.viewport(0,0,WIDE,high)
       gl.useProgram(program);gl.bindVertexArray(vao);gl.bindTexture(T2,dock)
       gl.uniform1i(at.src,gl.getParameter(gl.ACTIVE_TEXTURE)-gl.TEXTURE0);gl.uniform2i(at.size,w,h);gl.uniform1iv(at.from,Int32Array.from({length:16},(_,i)=>from[Math.min(i,levels)]))
-      gl.uniform1i(at.levels,levels);gl.uniform1i(at.wide,WIDE);gl.uniform1i(at.many,16);gl.uniform1i(at.rounds,4);gl.uniform1i(at.parts,64)
-      gl.uniform1i(at.srgb,kind===formats.srgb?1:0)
+      gl.uniform1i(at.levels,levels);gl.uniform1i(at.wide,WIDE);gl.uniform1i(at.many,16);gl.uniform1i(at.rounds,4);gl.uniform1i(at.parts,second?64:4)
+      gl.uniform1i(at.srgb,kind===formats.srgb?1:0);if(at.slopes)gl.uniform1i(at.slopes,+slopes)
       gl.drawArrays(gl.TRIANGLES,0,3)
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pbo)
       if(bytes>room)gl.bufferData(gl.PIXEL_PACK_BUFFER,room=bytes,gl.STREAM_COPY)

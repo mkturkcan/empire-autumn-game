@@ -2,7 +2,7 @@
    The road keeps moving behind both, so nothing here blurs the canvas. */
 #overlay:is(.title,.roads){
  --gutter:max(var(--edge),calc(14px + env(safe-area-inset-left,0px)));
- --unit:min(1vw,1.7778vh);
+ --unit:min(1vw,calc(1.7778*var(--vh)));
  background:linear-gradient(180deg,#060a0e8c,transparent 24% 68%,#060a0e99)
 }
 /* The titles are bright: only the text has a shadow under it. */
@@ -36,7 +36,7 @@
 }
 /* One heading for all the other pages. */
 #overlay:is(.wide,.roads) .panel h1{
- font-size:clamp(22px,min(5vh,3.8vw),119px);font-weight:640;letter-spacing:-.032em;line-height:1;transform:skewX(-7deg)
+ font-size:clamp(22px,min(calc(5*var(--vh)),3.8vw),119px);font-weight:640;letter-spacing:-.032em;line-height:1;transform:skewX(-7deg)
 }
 #overlay.roads .panel h1{margin:.6em 0 .66em}
 .shield{
@@ -75,25 +75,25 @@
  border-radius:.3em;padding:.14em .46em .06em;margin-left:.6em;white-space:nowrap
 }
 /* Keyboard and controller in one table, all of it on screen at 720p. */
-#overlay.controls{--extent:min(calc(100vw - var(--gutter)*2),clamp(430px,min(38vw,67.6vh),1460px))!important}
+#overlay.controls{--extent:min(calc(100vw - var(--gutter)*2),clamp(430px,min(38vw,calc(67.6*var(--vh))),1460px))!important}
 #overlay.garage .carGrid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,auto);grid-auto-flow:column;column-gap:.6em;width:100%}
 #overlay.controls .panel .stack{margin-top:calc(var(--space)*.5)}
-.keyTable{width:100%;border-collapse:collapse;font-size:clamp(12.5px,min(1.86vh,1.2vw),41px)}
-.keyTable th,.keyTable td{padding:0;height:clamp(25px,3.95vh,86px);border-bottom:1px solid #ffffff1f;text-align:left;font-weight:400;white-space:nowrap}
-.keyTable thead th{height:clamp(22px,3.1vh,68px);color:#b9c4ca;font-size:.84em}
+.keyTable{width:100%;border-collapse:collapse;font-size:clamp(12.5px,min(calc(1.86*var(--vh)),1.2vw),41px)}
+.keyTable th,.keyTable td{padding:0;height:clamp(25px,calc(3.95*var(--vh)),86px);border-bottom:1px solid #ffffff1f;text-align:left;font-weight:400;white-space:nowrap}
+.keyTable thead th{height:clamp(22px,calc(3.1*var(--vh)),68px);color:#b9c4ca;font-size:.84em}
 .keyTable tbody th{color:#e6eaeb}
 .keyTable kbd{font-size:.88em;height:1.72em;min-width:1.9em;padding:.12em .5em 0;margin-right:.36em}
-#overlay.controls .panel .detail{margin:1.1em 0 0;font-size:clamp(12px,min(1.6vh,1.05vw),35px);line-height:1.45;color:#c5cdd1}
+#overlay.controls .panel .detail{margin:1.1em 0 0;font-size:clamp(12px,min(calc(1.6*var(--vh)),1.05vw),35px);line-height:1.45;color:#c5cdd1}
 /* Lists run down to the bottom edge instead of hiding their last rows. */
 @media (min-width:761px) and (min-height:551px){
- #overlay:is(.garage,.workshop,.routes,.course,.finish,.route) .panel{padding-bottom:clamp(12px,2.6vh,58px)}
- #overlay:is(.garage,.workshop,.routes,.course,.finish,.route) .panel .brand{margin-bottom:min(4.6vh,3.6vw)}
- #overlay:is(.garage,.workshop,.routes,.course,.finish,.route) .panel .stack{max-height:none;flex:0 1 auto;min-height:0;margin-top:3vh}
- #overlay.course .panel .row{min-height:clamp(33px,5.3vh,115px)}
- #overlay.course .dataRows{margin:1.2vh 0 1.8vh}
- #overlay.finish .resultActions .row{min-height:clamp(30px,4.5vh,98px)}
- #overlay.finish .places{margin:.4vh 0 0}
- #overlay.finish .places :is(td,th){padding-block:.62vh}
+ #overlay:is(.garage,.workshop,.routes,.course,.finish,.route) .panel{padding-bottom:clamp(12px,calc(2.6*var(--vh)),58px)}
+ #overlay:is(.garage,.workshop,.routes,.course,.finish,.route) .panel .brand{margin-bottom:min(calc(4.6*var(--vh)),3.6vw)}
+ #overlay:is(.garage,.workshop,.routes,.course,.finish,.route) .panel .stack{max-height:none;flex:0 1 auto;min-height:0;margin-top:calc(3*var(--vh))}
+ #overlay.course .panel .row{min-height:clamp(33px,calc(5.3*var(--vh)),115px)}
+ #overlay.course .dataRows{margin:calc(1.2*var(--vh)) 0 calc(1.8*var(--vh))}
+ #overlay.finish .resultActions .row{min-height:clamp(30px,calc(4.5*var(--vh)),98px)}
+ #overlay.finish .places{margin:calc(.4*var(--vh)) 0 0}
+ #overlay.finish .places :is(td,th){padding-block:calc(.62*var(--vh))}
 }
 .dataRows b small{font-weight:380;color:#c5ced3;margin-right:.5em}
 /* Six pictures, three across; the picture carries the text. */
@@ -102,7 +102,7 @@
  min-height:0;overflow:auto;padding:4px;margin:0 -4px;scrollbar-width:thin
 }
 #overlay.roads .roadTile{
- height:clamp(168px,min(35.2vh,18.8vw),800px);min-height:0;padding:0;display:block;overflow:hidden;white-space:normal;
+ height:clamp(168px,min(calc(35.2*var(--vh)),18.8vw),800px);min-height:0;padding:0;display:block;overflow:hidden;white-space:normal;
  border-radius:clamp(3px,.32*var(--unit),12px);background:#141b21;color:#fff;font-weight:430;letter-spacing:.002em;text-align:left
 }
 #overlay.roads .roadTile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s var(--ease)}
@@ -141,7 +141,7 @@
 #overlay.replay:after{background-image:none;backdrop-filter:none}
 .reel{
  position:absolute;left:max(var(--edge),calc(14px + env(safe-area-inset-left,0px)));bottom:var(--bottom);display:flex;align-items:baseline;gap:1.1em;
- font-size:clamp(13px,min(1.18vw,2.1vh),46px);line-height:1.2;color:#eef0ec;text-shadow:0 1px 8px #000c;font-variant-numeric:tabular-nums;white-space:nowrap
+ font-size:clamp(13px,min(1.18vw,calc(2.1*var(--vh))),46px);line-height:1.2;color:#eef0ec;text-shadow:0 1px 8px #000c;font-variant-numeric:tabular-nums;white-space:nowrap
 }
 .reel b{font-weight:640;letter-spacing:.09em;text-transform:uppercase;transform:skewX(-7deg);color:var(--gold)}
 @media (max-width:760px){.reel{bottom:calc(var(--bottom) + 58px)}}

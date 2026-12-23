@@ -1,6 +1,6 @@
 import {profiles,pixelBudget} from './fidelity.js'
 import {Scelta} from './scelta.js'
-import {machine} from './leggero.js'
+import {machine,apparecchio} from './leggero.js'
 import {showPlates} from './plates.js'
 import {warmDevice} from './warmup.js'
 import {primo} from './primo.js'
@@ -10,6 +10,7 @@ import {attesa,breath} from './attesa.js'
 import {Journey} from './journey.js'
 import {FramePacer,frameRates} from './pacing.js'
 import {nextScale,resolutionPlan,urgentScale,Passo,WorkTimer} from './driving-resolution.js'
+import {Borsa,SPESA,spesa,remember} from './borsa.js'
 import {stillSamples} from './lens.js'
 import {captureImpact} from './incident.js'
 import {colpo} from './colpo.js'
@@ -44,15 +45,17 @@ import {Carriera,newcomer} from './carriera.js'
 import {Sfide} from './sfide.js'
 import {Primi} from './primi.js'
 import {Comandi} from './comandi.js'
+import {Scuola} from './scuola.js'
 import {Moviola} from './moviola.js'
 import {annota,ultimo,foto} from './cronaca.js'
 import {allena,consegna,prendi} from './allestimento.js'
 import {schiera} from './schiera.js'
-import {lite,TRIAL} from './leggero.js'
+import {lite,rich,TRIAL} from './leggero.js'
 import {lineAt} from './traiettoria.js'
 import {railKind} from './rails.js'
 import {schermo} from './schermo.js'
 import {invito,drives} from './invito.js'
+import {fronte} from './fronte.js'
 import {parola} from './pulsanti.js'
 import {ospita,congeda,proprie,parti} from './ospite.js'
 
@@ -84,7 +87,7 @@ function settings(){
   if(!data)return p
   if(machine.failed)data.quality=0
   chosenQuality=Number.isFinite(data.quality)
-  const caps={steering:2,sway:2,impact:2,reach:2,controlSize:2,contrast:2,layout:1,difficulty:2,sky:2,weather:weatherNames.length-1,car:lineup.length-1,assist:1,handling:1,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1,mapNorth:1,start:1}
+  const caps={steering:2,sway:2,impact:2,reach:2,controlSize:2,contrast:2,layout:1,difficulty:2,sky:2,weather:weatherNames.length-1,car:lineup.length-1,assist:1,handling:1,gearbox:1,camera:4,quality:Math.min(apparecchio.presets,profiles.length)-1,frameLimit:2,rival:2,track:tracks.length-1,mapNorth:1,start:1}
   for(const key in p){
     const value=data[key]
     if(typeof value==='boolean'&&typeof p[key]==='boolean')p[key]=value
@@ -125,7 +128,7 @@ export class Strada {
     this.prefs=settings()
     this.scelta=new Scelta(frameRates[this.prefs.frameLimit])
     this.pacer=new FramePacer()
-    if(this.scelta.slow)this.pacer.hold=2
+    this.pacer.hold=this.scelta.hold(this.prefs.quality)
     this.hud=new HUD(name=>this.action(name))
     this.state=new Drive((type,data)=>this.event(type,data))
     this.state.brio=new Brio(this.state)
@@ -137,6 +140,7 @@ export class Strada {
     this.sfide=new Sfide(this)
     this.primi=new Primi(this)
     this.comandi=new Comandi(this)
+    this.scuola=new Scuola(this)
     this.audio=new AudioDirector(this.prefs)
     this.audio.onTrack=id=>{
       this.save()
@@ -190,7 +194,7 @@ export class Strada {
     if(via)ospita(this,via)
     game.from=via?via.d:titles?openingAt():0
     game.first=this.prefs.car
-    await Promise.all([game.prepare(staging?this.prefs.quality:this.scelta.level(this.prefs.quality),()=>{game.force=true;this.invalidate()}),this.trial.prepare(this.wholeBest(),staging)])
+    await Promise.all([game.prepare(this.preset(),()=>{game.force=true;this.invalidate()}),this.trial.prepare(this.wholeBest(),staging)])
     this.hud.chart.attach(game)
     this.workTimer=new WorkTimer(game.r.getContext())
     const sample=this.audio.surfaceMaps(game.rig.u,game.r,game.funivia?.run)
@@ -243,7 +247,7 @@ export class Strada {
     else if(titles&&invito.chosen)parti(this)
     else if(titles&&!this.menu.page){
       this.sigla.begin()
-      this.menu.show('title',Math.min(invito.index,drives.length-1))
+      this.menu.show('title',fronte.road?0:Math.min(invito.index,drives.length-1))
       if(invito.wish)this.menu.act(invito.wish)
     }
     if(machine.software&&!staging)this.hud.toast('Your browser draws without the graphics card. Turn on hardware acceleration in its settings for a smooth drive.',9)
@@ -450,17 +454,23 @@ export class Strada {
     const limit=frameRates[this.prefs.frameLimit],r=this.pacer.rate(limit)
     return Math.round(limit||r<=90?r:r/Math.ceil(r/90-.01))
   }
+  // A test page may ask for any preset of the full game. The light one has its own and no other: with the ranges of the finest preset, a page that was meant to
+  // show what a Mac shows had its trees whole twice as far out, and every pop-in that was measured on it was one that no Mac has.
+  preset(){return lite&&staging?1:staging?this.prefs.quality:this.scelta.level(this.prefs.quality)}
   quality(){
     // Auto (0) stands for the preset that suits this computer (scelta.js).
-    const g=this.game,q=staging?this.prefs.quality:this.scelta.level(this.prefs.quality)
+    const g=this.game,q=this.preset()
     const rate=this.wanted()
     this.scelta.pace(rate)
-    if(!this.plan||q!==this.plan.profile||rate!==this.plan.rate){
+    const frugal=this.scelta.frugal(this.prefs.quality)
+    if(this.plan&&frugal!==!!this.plan.frugal)this.pacer.hold=this.scelta.hold(this.prefs.quality)
+    if(!this.plan||q!==this.plan.profile||rate!==this.plan.rate||frugal!==!!this.plan.frugal){
       g.images?.select(q);this.scelta.sky=g.rig?.weather??2
       this.plan=resolutionPlan(profiles[q],g.canvas.clientWidth,g.canvas.clientHeight,devicePixelRatio,rate,this.scelta.room(this.prefs.quality),staging||!!globalThis.__film)
-      Object.assign(this.plan,{profile:q,rate,sky:this.scelta.load})
+      Object.assign(this.plan,{profile:q,rate,sky:this.scelta.load,frugal})
+      if(frugal)this.plan.initial=this.plan.maxScale=Math.max(this.plan.floor,.8*this.plan.initial)
       this.autoScale=this.plan.initial
-      ;(this.passo??=new Passo()).reset(performance.now())
+      ;(this.passo??=new Passo()).reset(performance.now());this.borsa?.rest()
       this.cooldown=0
     }
     const {view,scale,mirrorScale,driving}=pixelBudget(q,this.autoScale,this.still,this.prefs.dynamic)
@@ -530,8 +540,7 @@ export class Strada {
     const button=this.menu.root.querySelector('[data-action="download"]')
     const label=button?.innerHTML
     const name=real?clean(sections[Math.min(sections.length-1,s.sector)].name):sections[Math.min(5,s.sector)].name
-    // Desktop captures at 3840x2160 (16:9); handheld at 1920x1080.
-    const pixels=matchMedia('(pointer:coarse)').matches?2073600:8294400
+    const pixels=apparecchio.photo // (3840x2160 in 16:9; a phone 1920x1080)
     this.saving=true
     if(button){button.disabled=true;button.textContent='Exposing…'}
     try{
@@ -745,9 +754,15 @@ export class Strada {
       const ms=this.workTimer.cost(),v=this.game.mainTarget?.viewport
       this.game.contorni?.look(this.autoScale)
       this.scelta.sky=this.game.rig.weather
-      if(v)this.scelta.lesson(this.prefs.quality,ms,v.z*v.w/1e6,this.fps,this.work)
+      // A strong Mac: its trees give before the picture turns soft, and take what is left over (borsa.js). Only when they have no more to give is it a matter of the machine.
+      if(rich&&this.plan.passo&&!spesa.fissa){
+        const was=spesa.value;spesa.value=(this.borsa??=new Borsa()).beat(was,SPESA,elapsed/1000,this.autoScale,this.plan,ms,this.fps)
+        if(spesa.value!==was)remember()
+      }
+      const bare=!rich||spesa.value<1.02*SPESA[0]
+      if(v)this.scelta.lesson(this.prefs.quality,ms,v.z*v.w/1e6,this.fps,this.work,bare)
       const next=this.plan.passo?this.autoScale:nextScale(this.autoScale,this.plan,f,target,ms)
-      if(this.scelta.beat(this.pacer,this.plan,this.autoScale,ms,this.fps))this.quality()
+      if(this.scelta.beat(this.pacer,this.plan,this.autoScale,ms,this.fps,bare))this.quality()
       else if(next!==this.autoScale){
         this.cooldown=now+(next>this.autoScale?3390:1060)
         this.autoScale=next
@@ -760,7 +775,7 @@ export class Strada {
   // stands, and not at all on weak machines and phones.
   async wire(){
     const g=this.game
-    if(this.wiring||!real||staging||!g?.r?.compileAsync||g.handheld||g.view.label==='Low'||this.reducedMotion.matches)return
+    if(this.wiring||!real||staging||!g?.r?.compileAsync||g.view.label==='Low'||this.reducedMotion.matches)return
     this.wiring=true
     try{const {Filo}=await import('./filo.js'),f=new Filo(g);await f.warm();g.filo=f}catch(e){console.warn('Without lines of light:',e)}
   }
@@ -787,12 +802,13 @@ export class Strada {
     g.landscape.expect?.(this.menu.page?this.menu.leads():[])
     const input=this.input.read()
     this.hud.pad=this.input.controller
+    this.scuola.watch(s,now)
     if(s.pair)this.duo.tickGate()
     if(g.look.update(input,seconds,!!this.menu.page,this.reducedMotion.matches))this.invalidate()
-    const parked=!s.pair&&!s.time&&!s.started&&!s.autopilot&&s.rain<.01&&!(s.countdown>0)&&
+    const parked=!s.pair&&!this.scuola.on&&!s.time&&!s.started&&!s.autopilot&&s.rain<.01&&!(s.countdown>0)&&
       !input.brake&&!input.hand&&!input.throttle&&!input.turn
     // The cards of the title page cover everything: no picture is made behind them. (The full game first learns there how fast this computer is.)
-    if(this.menu.page==='title'&&this.sigla.moving&&!this.taglio?.on&&!staging&&(lite||performance.now()-this.menu.since>9e3)){this.dirty=true;return}
+    if(this.menu.page==='title'&&!fronte.road&&this.sigla.moving&&!this.taglio?.on&&!staging&&(lite||performance.now()-this.menu.since>9e3)){this.dirty=true;return}
     const opening=this.sigla.moving,reel=!opening&&this.moviola.run(now)
     // The camera of the garage walks round the car: film, at the resolution of a still.
     const bench=!opening&&!reel&&this.menu.workbench?.moving?this.menu.workbench:null
@@ -804,7 +820,7 @@ export class Strada {
       this.dirty=true
       this.fps=0
       this.resetStats()
-      this.passo?.reset(now) // (a drive begins: the size of the picture may move quickly for some seconds)
+      this.passo?.reset(now);this.borsa?.rest() // (a drive begins: the size of the picture may move quickly for some seconds)
       this.scelta.sky=g.rig.weather // (under a sky where a point costs something else a drive begins with another size: fidelity.js skyCost)
       if(still&&this.scelta.settle()||this.plan?.passo&&this.plan.sky!==this.scelta.load&&this.plan.floor<this.plan.maxScale)this.plan=null
       this.quality()
@@ -839,11 +855,13 @@ export class Strada {
         if(colpo.dopo(s)&&!this.taglio.on)this.rimetti()
       }
       premi(s,!!this.hands?.horn||!!input.horn,clamp(seconds,0,.1)) // horn, siren, stop arm (servizio.js)
-      if(this.taglio.hold&&s.countdown>0)s.countdown=Math.max(s.countdown,this.taglio.hold) // the lights wait until everybody is introduced
+      if((this.taglio.hold||this.scuola.on)&&s.countdown>0)s.countdown=Math.max(s.countdown,this.taglio.hold||3.3) // the lights wait until everybody is introduced, and for the school
       this.journey.checkpoint(s)
       this.sfide.wander(s)
-      this.primi.tick(s,this.hands??input)
-      this.comandi.tick(s)
+      if(!this.scuola.tick(s,this.hands??input)){
+        this.primi.tick(s,this.hands??input)
+        this.comandi.tick(s)
+      }
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)
       const lamp=Math.ceil(s.countdown||0)
@@ -851,7 +869,7 @@ export class Strada {
         if(this.lamp>0&&lamp<this.lamp&&lamp<=3)this.audio.cue(lamp?'tap':'confirm')
         this.lamp=lamp
       }
-      const active=!!s.pair||s.wrecked||s.autopilot||Math.abs(s.vel)>.12||s.idle<1.6||(s.racing||s.competing)&&s.started||s.countdown>0
+      const active=!!s.pair||this.scuola.on||s.wrecked||s.autopilot||Math.abs(s.vel)>.12||s.idle<1.6||(s.racing||s.competing)&&s.started||s.countdown>0
       if(!active&&!this.dirty&&now-this.lastDraw<65)return
       // (while the car moves the next picture is on its way anyway: looking round asked for one with every refresh of the screen, twice the work at 120 Hz)
       if(!this.pacer.present(now,rate,this.dirty&&!active||s.finished))return
@@ -888,7 +906,7 @@ export class Strada {
       try{g.draw(scene,scene.time,orbit,still,hold);this.faults=0}
       catch(e){this.mend(e)}
       finally{if(measure)this.workTimer.end()}
-      if(g.late)this.dirty=true // behind closed blades a new place takes three frames (renderer.js): go on with it
+      if(g.late||g.precipitation?.near?.lands.again)this.dirty=true // behind closed blades a new place takes three frames (renderer.js), in a photograph the splashes one more (schizzi.js)
       if(!hold){this.workTimer.extra=0;g.filo?.draw();this.taglio.drawn()}
       this.work=(this.work||0)*.92+.08*(first+performance.now()-t) // the main thread's part of a frame, ms
     }

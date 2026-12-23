@@ -1,9 +1,9 @@
 import * as T from 'three'
 import {random,heading,grade,real} from './route.js'
-import {Scroscio} from './scroscio.js'
+import {Rovescio} from './rovescio.js'
 import {lite,rich} from './leggero.js'
 
-// Rain of the fictional road; the real roads have scroscio.js. It is integrated in
+// Rain of the fictional road; the real roads have rovescio.js. It is integrated in
 // world space. A periodic field around the eye keeps the number of drops bounded
 // regardless of road length. The near field is empty to avoid drops in the
 // cabin or a distracting full-frame white flash.
@@ -101,7 +101,7 @@ export class Rainfall{
       // Real roads: the drops go into a layer of their own that the film pass
       // joins after the temporal resolve, which wipes out most of a streak that
       // lives for one frame. The old road keeps them in the scene.
-      this.near=new Scroscio(u);this.own=this.near.scene;this.mesh=this.near.mesh
+      this.near=new Rovescio(u);this.own=this.near.scene;this.mesh=this.near.mesh
       return
     }
     const g=quad(),rnd=random(45642)
@@ -144,7 +144,6 @@ export class Rainfall{
     u.resolutionY.value=h
     mesh.geometry.instanceCount=Math.floor(this.capacity*Math.min(1,rate*(.86+.22*g.w)))
   }
-  render(r,cam,previous,height){this.near?.render(r,cam,previous,height)}
 }
 
 // Snow is a soft disc per flake in two periodic world-space boxes around the

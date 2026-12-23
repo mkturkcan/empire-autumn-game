@@ -994,7 +994,7 @@ void main(){
   float code=floor(I.x+.5),passo=.1-.08*step(abs(code-34.),1.4),above=I.y*passo,below=I.z*passo,seed=floor(I.w+.5),orlo=99.;int li=int(min(code,19.));
   if(abs(seed-250.)+step(42.,code)<.5){orlo=I.z;below=25.5;seed=0.;}
   bool vecchia=abs(code-37.)+step(seed,199.5)<.5;if(vecchia)li=10; // (letters painted on the bricks a lifetime ago: a wall with a picture on it)
-  bool pietre=${rich?'abs(seed-249.)<.5':'false'},nucleo=float(pietre)*step(range,mix(84.,98.,hash21(floor(U*vec2(3.,5.5)))))>.5;if(nucleo)li=13; // the core of a stone wall (muretti.js): raked mortar as long as real stones stand before it, the picture of the same stones after that (stampa.js)
+  bool pietre=${rich?'abs(seed-249.)<.5':'false'},nucleo=float(pietre)*step(range,mix(138.,161.,hash21(floor(U*vec2(3.,5.5)))))>.5;if(nucleo)li=13; // the core of a stone wall (muretti.js): raked mortar as long as real stones stand before it, the picture of the same stones after that (stampa.js)
   vec4 tl=bTile[li],pa=bPaint[li],g=texture2D(fields,P.xz*.19+vec2(P.y*.13,P.y*.07));
   // Shakes on a wall: the scan half as large again, so that its courses are the five inches of a wall, and every course pushed along by a length of its own: no shake comes back. corso: courses of shakes or clapboards from below, where the scan has them.
   vec2 ub=U;if(vecchia)ub=vec2(dot(P.xz,vec2(-n.z,n.x)),P.y);ub/=tl.x;float corso=U.y/.105;bool scandole=max(abs(code-5.),2.*abs(n.y))<1.;

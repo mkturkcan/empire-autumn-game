@@ -1,10 +1,11 @@
 import * as T from 'three'
 import {heading,grade,tunnelShade} from './route.js'
 import {dropLight,dropUniforms} from './scroscio.js'
+import {blend,moment,over} from './sopra.js'
 
 // Pennacchio (plume): the water that tyres throw up, for the car one drives and the
-// six nearest. Real roads only; pioggia.js owns it and draws it into the layer of the
-// near drops, so nothing smears it and it takes no part in the scene pass.
+// six nearest. Real roads only; pioggia.js owns it, and it flies with the near drops (sopra.js),
+// so nothing smears it and it takes no part in the scene pass.
 //
 // Two things, as on a photograph from the car behind:
 // * the plume, fine water that hangs in the air. Behind each rear tyre a narrow, dense
@@ -20,14 +21,15 @@ const shared=/*glsl*/`
   vec3 carAt(int i){return i==0?playerPos:cars[i-1].xyz;}
   vec3 carWay(int i){return i==0?playerDir:axes[i-1];}
 `
-const bodyVertex=dropLight+shared+/*glsl*/`
+const bodyVertex=dropLight+shared+moment+/*glsl*/`
   uniform float inside;
+  flat varying float given;
   varying vec3 from,ray;   // the eye in the plume's own axes: across, up, behind the rear axle; the way per metre of depth
   varying float deep;
   flat varying int who;
   flat varying vec3 room;  // half width, height, length
   void main(){
-    gl_Position=vec4(2.,2.,2.,1.);from=ray=vec3(0.);deep=1.;room=vec3(1.);
+    gl_Position=vec4(2.,2.,2.,1.);from=ray=vec3(0.);deep=1.;room=vec3(1.);given=exposed();
     int i=who=gl_InstanceID;
     vec4 w=wake[i],k=wakeWay[i];
     if(w.y<.015||i==0&&inside>.5)return;
@@ -44,23 +46,21 @@ const bodyVertex=dropLight+shared+/*glsl*/`
     gl_Position=projectionMatrix*V;
   }
 `
-const bodyFragment=dropLight+shared+/*glsl*/`
-  uniform highp sampler2D seen;
+const bodyFragment=dropLight+shared+over(true)+/*glsl*/`
   uniform sampler2D fields;
-  uniform vec2 lens;
   uniform vec4 rainSun;
   uniform float clock,steps,resolutionY,flutter;
   varying vec3 from,ray;
   varying float deep;
   flat varying int who;
   flat varying vec3 room;
+  flat varying float given;
   void main(){
-    vec4 w=wake[who],k=wakeWay[who];
+    vec4 w=wake[who],k=wakeWay[who],there=behind();
     vec3 r=ray/max(deep,1e-3),e=1./(abs(r)+1e-5)*sign(r+1e-9);
     // Enter and leave the box, and no farther than what the last picture saw there.
     vec3 a=(vec3(-room.x,0.,-.5)-from)*e,b=(vec3(room.x,room.y,room.z)-from)*e,lo=min(a,b),hi=max(a,b);
-    float code=texelFetch(seen,ivec2(gl_FragCoord.xy),0).a,z=1.-code*code*.3156167;
-    float t0=max(.25,max(lo.x,max(lo.y,lo.z))),t1=min(min(hi.x,min(hi.y,hi.z)),lens.x/max(1e-6,1.-z+z*lens.x/lens.y));
+    float t0=max(.25,max(lo.x,max(lo.y,lo.z))),t1=min(min(hi.x,min(hi.y,hi.z)),depthOf(there.a));
     if(t1<=t0)discard;
     float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))+flutter));
     // The water is densest where the ray ends, on the road and behind the tyre: the steps get shorter toward it.
@@ -95,17 +95,18 @@ const bodyFragment=dropLight+shared+/*glsl*/`
     vec3 P=at+way*along+vec3(-way.z,0.,way.x)*q.x+vec3(0.,q.y+k.y*along,0.),toEye=normalize(cameraPosition-P);
     // Fine water gives back light from all sides; a single drop hardly does.
     vec3 lit=dropLight(P,toEye)*.7+keyLight*rainSun.w*.15;
-    gl_FragColor=vec4(sqrt(lit*veil*.25),veil+(grain-.5)*.0039);
+    gl_FragColor=before(there.rgb,veil,rainTone.rgb,lit*veil,given);
   }
 `
-const dropsVertex=dropLight+shared+/*glsl*/`
-  uniform float clock,resolutionY,own,gain,inside;
+const dropsVertex=dropLight+shared+moment+/*glsl*/`
+  uniform float resolutionY,own,gain,inside;
   uniform vec3 windApparent;
   varying vec2 at;
-  varying vec4 look; // cover, depth, -, -
+  varying vec2 look; // cover, depth
   varying vec3 lit;
+  flat varying float given;
   void main(){
-    gl_Position=vec4(2.,2.,2.,1.);at=position.xy;look=vec4(0.);lit=vec3(0.);
+    gl_Position=vec4(2.,2.,2.,1.);at=position.xy;look=vec2(0.);lit=vec3(0.);given=exposed();
     int id=gl_InstanceID,car=float(id)<own?0:1+(id-int(own))%${CARS-1};
     vec4 w=wake[car],k=wakeWay[car];
     if(w.y<.03||car==0&&inside>.5)return;
@@ -134,7 +135,7 @@ const dropsVertex=dropLight+shared+/*glsl*/`
     if(E.z>-.3)return;
     float zc=-C.z,iris=.0034*max(0.,1.-zc/7.),pix=zc/(projectionMatrix[1].y*resolutionY),wide=sqrt(size*size+iris*iris+1.2*pix*pix);
     float cover=3.1416*size*size/(1.066*wide*(.78*drawn+1.07*wide))*gain;
-    look=vec4(min(.2,cover)*(1.-.3*canopy)*(.25+1.1*g.x*g.x)*smoothstep(.45,1.1,zc)*(1.-smoothstep(30.,55.,zc)),zc,0.,0.);
+    look=vec2(min(.2,cover)*(1.-.3*canopy)*(.25+1.1*g.x*g.x)*smoothstep(.45,1.1,zc)*(1.-smoothstep(30.,55.,zc)),zc);
     if(look.x<.004)return;
     vec3 dir=drawn>1e-5?cross(sight,across):vec3(0.,1.,0.);
     E+=across*wide*position.x+dir*wide*position.y*sign(dot(dir,V)+1e-9);
@@ -142,27 +143,24 @@ const dropsVertex=dropLight+shared+/*glsl*/`
     lit=dropLight(P,-local/dist)*look.x*.45;
   }
 `
-const dropsFragment=/*glsl*/`
+const dropsFragment=over()+/*glsl*/`
   varying vec2 at;
-  varying vec4 look;
+  varying vec2 look;
   varying vec3 lit;
-  uniform highp sampler2D seen;
-  uniform vec2 lens;
+  flat varying float given;
   void main(){
-    float a=texelFetch(seen,ivec2(gl_FragCoord.xy),0).a,z=1.-a*a*.3156167;
-    if(lens.x/max(1e-6,1.-z+z*lens.x/lens.y)<look.y)discard;
+    vec4 there=behind();
+    if(depthOf(there.a)<look.y)discard;
     float x=1.-at.x*at.x,shape=x*x*(1.-smoothstep(.5,1.,abs(at.y)));
-    gl_FragColor=vec4(sqrt(lit*shape*.25),look.x*shape);
+    gl_FragColor=before(there.rgb,look.x*shape,rainTone.rgb,lit*shape,given);
   }
 `
 export class Pennacchio{
   constructor(u,sun){
     const U=value=>({value}),four=()=>Array.from({length:CARS},()=>new T.Vector4())
     u.wakeOn??={value:0}
-    this.uniforms={...dropUniforms(u),wake:U(four()),wakeWay:U(four()),inside:U(0),seen:U(null),lens:U(new T.Vector2(.2,6600)),rainSun:sun,
+    this.uniforms={...dropUniforms(u),wake:U(four()),wakeWay:U(four()),inside:U(0),rainSun:sun,
       steps:U(9),resolutionY:U(1),flutter:U(0),own:U(1000),gain:U(30),windApparent:U(new T.Vector3())}
-    const blend={transparent:true,depthTest:false,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,
-      blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor}
     const make=(g,vertexShader,fragmentShader,side,name)=>{
       const m=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:this.uniforms,side,...blend});m.forceSinglePass=true
       const mesh=new T.Mesh(g,m);mesh.frustumCulled=false;mesh.name=name;mesh.layers.enableAll();return mesh
@@ -208,15 +206,12 @@ export class Pennacchio{
     this.uniforms.wake.value[i].set(speed,much[i],Math.abs(data.rear),(data.offset??.78)+.03)
     this.uniforms.wakeWay.value[i].set(turn*sign,grade(d)*sign,((d*sign)%64+64)%64,i*.173)
   }
-  render(r,cam,previous,height,density,inside){
-    if(!this.live||!previous)return
+  // Before it is drawn: how fine it is (density: of the preset), and whether the eye sits in the car.
+  tune(density,inside){
     const U=this.uniforms,k=Math.min(2,Math.max(.6,density))
-    U.seen.value=previous;U.lens.value.set(cam.near,cam.far);U.resolutionY.value=height;U.inside.value=inside?1:0
+    U.inside.value=inside?1:0
     U.steps.value=k>1.5?16:k>.9?11:8;U.flutter.value=(U.flutter.value+.61803)%1
     U.own.value=Math.round(1100*k);U.gain.value=(U.rainShow.value||34)*.5*Math.min(1.5,(2/k)**.4)
     this.drops.geometry.instanceCount=Math.round(1900*k)
-    const auto=r.autoClear;r.autoClear=false
-    r.render(this.scene,cam)
-    r.autoClear=auto
   }
 }

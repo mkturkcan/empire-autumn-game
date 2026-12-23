@@ -55,6 +55,18 @@ vec3 luceRicca(vec3 rho,float a,vec3 nb,vec3 n,float inner,float tissue,float sh
   return cielo+key;
 }
 `+aghi
+// Snow on a painted needle tree as the real one has it at 40 to 100 m (tools/livelli.mjs, WAYS, LIGHT=snow): a line of it on every bough, a hand high, torn shoot by shoot, with
+// powder on the needles between. (neveRami, aghi.js, lays pads of half a metre: beside the road a fir went from cotton balls to fine lines on the way.) The mean is that of the pads.
+const neveFina=/*glsl*/`
+float neveFina(vec2 uv,bool small,float pick,float lod,float seed){
+  vec2 h=vec2(fract(uv.x*8.)-.5,fract(uv.y*8.)),t=h*vec2(1.,2.)*(small?8.5:11.);
+  vec4 n=textureLod(fields,t*vec2(.07,.06)+pick*vec2(7.5,3.125),lod+1.625),m=textureLod(fields,t*vec2(.26,.4)+pick*vec2(3.1,7.7),max(0.,lod+1.));
+  float f=(t.y+.18*abs(t.x)*(1.+n.g)+.8*(n.r-.5)+.35*(m.r-.5))*3.9+pick*5.,w=max(.02,.1*exp2(lod)),b=clamp(1.125*n.g-.5625,-.5,.125)+.9*(m.g-.5)+.6*(seed-.5)-.6*smoothstep(.55,1.,h.y)-.17-.13*smoothstep(0.,2.,lod);
+  vec4 u=vec4(fract(f+w),fract(f-w),1.,0.)+b,k=clamp((u-.34375)*2.5,0.,1.),I=.40625*k*k*k*(1.-.5*k)+max(vec4(0.),u-.75);
+  neveCima=mix(smoothstep(.3,.9375,fract(f)+.40625*(seed-.5)),.59375,smoothstep(.6,2.4,lod));
+  return sat(((I.z-I.w)*(floor(f+w)-floor(f-w))+I.x-I.y)/(2.*w));
+}
+`
 // The crown (corona, fronda.js; the light of the full game). Leaves col.
 const chioma=/*glsl*/`{
     bool far=TIPO>4.5,bare=!far&&TIPO>2.1,middle=!far&&TIPO<1.95,ago=vTree.x>5.5;
@@ -93,7 +105,7 @@ const chioma=/*glsl*/`{
       if(k>0.){
         grana=grano(coord,l2,vTree.w,sp);grana.w=k;
 #ifndef EQUAL
-        fa.a=chiomaAlfa(fa,l2,grana.x,k,PARI[specie*2+1].w);
+        fa.a=chiomaAlfa(fa,l2,grana.x,k,dipinta(specie,reach).w);
 #endif
         seed=mix(seed,grana.y,.85*k);fa.r=seed;fa.g*=1.+k*.25*(grana.x-.5);
       }
@@ -177,8 +189,8 @@ const chioma=/*glsl*/`{
       c=mix(c,mix(vec3(.09,.08,.068)*(.5+fa.g*1.3)*(far?mix(.42,.95,smoothstep(.3,.7,a)):1.),vec3(.2,.225,.175)*(.35+fa.g*.9),smoothstep(.56,.72,fa.g)),wood);
       if(morto)c*=vec3(2.3,2.2,2.1); // (dry and bleached)
       if(snowCover>.01){
-        if(far)pad=snowCover*(morto?.4:neveRami(coord,sp>6.5&&sp<7.5,vTree.w,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y)));
-        if(far){c=mix(c,neveColore(inner,sh),pad*.93);inner=mix(inner,.4+.6*inner,pad);}
+        if(far)pad=snowCover*(morto?.4:neveFina(coord,sp>6.5&&sp<7.5,vTree.w,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y)));
+        if(far){c=mix(c,vec3(.3,.34,.4)*(.4375+1.125*fa.g),snowCover*.14*(1.-wood));c=mix(c,neveColore(inner,sh),pad*.93);inner=mix(inner,.4+.6*inner,pad);}
         else{c=mix(mix(c,vec3(.375,.390625,.421875)*(.4375+1.125*fa.g),snowCover*nevePolvere*(1.-wood)),NEVETONO(fa.g)*(1.+.25*sh),pad*.9375);inner=mix(inner,.75+.25*inner,pad);nl=safeNorm(mix(nl,safeNorm(tondo*.5625+vec3(0.,1.5*neveCima-.4375,0.)),pad));} // (the top of a cushion looks up, its foot down)
       }
       vec3 sole=far?SOLEC[riga]:middle?SOLEF[riga]:vec3(1.,0.,0.);float verso=dot(V,sun);
@@ -233,7 +245,7 @@ const chioma=/*glsl*/`{
       }
       float front=naked?0.:smoothstep(130.,420.,reach)*(1.-smoothstep(500.,1100.,reach))*smoothstep(-.34,-.12,dot(V,sun))*(1.-snowCover)*smoothstep(.4,1.3,dot(keyLight,vec3(.3,.59,.11)))*(1.-.45*smoothstep(250.,480.,reach));
       col=luceRicca(c,a,nb,nl,inner,tissue,sh,V,near,folto,max(length(dP),length(eP))*322.);
-      if(same)col*=mix(PARI[specie*2+piano-1].rgb,vec3(1.),wood);
+      if(same)col*=mix(far?dipinta(specie,reach).rgb:PARI[specie*2].rgb*(1.+VERSI[specie]*dot(V,sun)),vec3(1.),wood);
       if(front>0.){
         float open=(far?smoothstep(.12,.55,fb.a):smoothstep(.08,.55,fb.b))*mix(.7,1.,smoothstep(-.7,.3,nb.y)),lit=sh*smoothstep(0.,.5,a+3.*a*(1.-a)*dot(nb,sun)),deep=mix(.35,1.,smoothstep(.04,.2,dot(c,vec3(.3,.59,.11))));
         col*=mix(1.,mix(1.,mix(1.,mix(far?.3:.4,1.,open),deep),lit)/(1.+6.*dot(col,vec3(.3,.59,.11))/max(1e-3,dot(keyLight,vec3(.3,.59,.11)))),front);
@@ -278,7 +290,7 @@ float fogliaVia(vec2 m,float share){
 #endif
 }`)
 // PARTE: 3 wood alone, 1 leaves alone (spartito.js), 0 both. One program for both had 121,000 letters on its way to the card; a Mac's compiler gives up somewhere beyond 105,000.
-export const frondaRicca=misure+via+testa+luceRicca+`#ifndef PARTE\n#define PARTE 0\n#endif\n#if !defined(CARTE)&&PARTE!=1\n${corteccia}#else\n${tondoGLSL}#endif\n`+/*glsl*/`
+export const frondaRicca=misure+via+testa+luceRicca+neveFina+`#ifndef PARTE\n#define PARTE 0\n#endif\n#if !defined(CARTE)&&PARTE!=1\n${corteccia}#else\n${tondoGLSL}#endif\n`+/*glsl*/`
 void main(){
   vec3 col=vec3(0.);
 #ifndef EQUAL
@@ -311,7 +323,7 @@ void main(){
 #endif
 ${detta}`
 // The crowns of the far slopes (lontano.js): cards alone.
-export const frondaRiccaLontana=misure+testa+luceRicca+tondoGLSL+/*glsl*/`
+export const frondaRiccaLontana=misure+testa+luceRicca+neveFina+tondoGLSL+/*glsl*/`
 void main(){
   vec3 col=vec3(0.);
   if(keep<.9999&&1.-fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+canopySample.x+trapasso)>=keep)discard;

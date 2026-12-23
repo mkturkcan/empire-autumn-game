@@ -21,9 +21,11 @@ import {standsAt} from './sigla.js'
 import {conta} from './conta.js'
 import * as pages from './pagine.js'
 import {anima} from './tastiera.js'
+import {machine,apparecchio} from './leggero.js'
 import {vicino,driveOf,drives,driven,nextDrive,riposo} from './invito.js'
 import {invita,congeda,ends,proprie,prepara} from './ospite.js'
 import {openingAt} from './sigla.js'
+import {fronte,ownOf} from './fronte.js'
 const $=id=>document.getElementById(id)
 const {plain,go}=pages
 const labels={
@@ -160,7 +162,7 @@ export class Menu {
   show(page,select=0){
     this.asked=null
     this.app.clearInput()
-    this.app.audio.paused(true)
+    this.app.audio.paused(true);if(page==='title')this.app.audio.scene?.(true)
     this.gesture.clear()
     if(this.app.taglio?.kind==='recover')this.app.taglio.end() // (a page never opens behind the pieces of a recovery)
     if(this.workbench&&page!=='garage'){this.workbench.close(true);this.workbench=null}
@@ -171,7 +173,7 @@ export class Menu {
     this.index=select;this.resting.again()
     this.root.hidden=false
     $('hud').hidden=true
-    this.root.className=page+' enter'
+    this.root.className=page+' enter'+(page==='title'&&fronte.road?' road':'')
     this.root.style.setProperty('--way',this.way);this.way=1
     if(page==='photo'){
       this.photoIndex=this.app.prefs.camera===4?interiorFirst:0
@@ -227,8 +229,31 @@ export class Menu {
     this.history.push([this.page,this.index])
     this.show(page,select)
   }
+  // The title page turns round: the featured drives, or the road the player has chosen (fronte.js).
+  async turn(road){
+    if(this.page!=='title'||fronte.road===road||!real||this.turning)return
+    // On the road's side the film shows what the player has chosen: car, light and weather of a featured drive leave while the cards still lie over it.
+    if(road&&this.app.ospite){
+      this.turning=true;this.root.querySelector('.thisRoad')?.classList.add('waiting')
+      try{await congeda(this.app)}catch{}finally{this.turning=false;this.root.querySelector('.thisRoad')?.classList.remove('waiting')}
+      if(this.page!=='title')return
+    }
+    fronte.turn(road);this.root.classList.toggle('road',road)
+    const card=drives.indexOf(nextDrive(driven().at(-1)))
+    this.collect();this.resting.again();this.highlight(road?0:Math.max(0,card),false)
+    this.app.audio.cue('whoosh');this.app.invalidate()
+  }
+  // Everything that can be chosen on this page, on the side of it that shows.
+  collect(){
+    const all=s=>Array.from(this.root.querySelectorAll(s)),off=this.page==='title'?ownOf[fronte.road?'cards':'road']:''
+    if(this.page==='title')for(const k of ['road','cards'])for(const e of all(ownOf[k]))e.inert=ownOf[k]===off
+    for(const e of this.items??[])e.classList.remove('selected')
+    this.items=all('.row,.iv-card').filter(e=>!off||!e.closest(off))
+    this.shown=null
+  }
   back(){
-    if(!this.page||this.page==='title')return
+    if(this.page==='title'){this.turn(false);return}
+    if(!this.page)return
     // Out of the garage the way one came in, from the other side.
     if(this.page==='garage'&&real&&this.app.taglio?.able&&!this.swapping){
       if(this.cutting)return
@@ -255,7 +280,7 @@ export class Menu {
     this.root.hidden=true
     this.root.replaceChildren()
     this.app.clearInput()
-    this.app.audio.paused(false)
+    this.app.audio.scene?.(false);this.app.audio.paused(false)
     $('hud').hidden=this.app.hideHud
     this.app.invalidate()
   }
@@ -328,9 +353,8 @@ export class Menu {
     if(page==='controls')anima(this.root,app)
     if(page==='route')drawRoute(s,p.imperial,mark)
     this.root.querySelectorAll('.in').forEach((e,i)=>e.style.setProperty('--i',i))
-    this.items=Array.from(this.root.querySelectorAll('.row,.iv-card'))
+    this.items=[];this.collect()
     this.items.forEach((e,i)=>{if(!e.classList.contains('lane'))e.style.setProperty('--i',Math.min(i,14))})
-    this.shown=null
     if(page==='roads')this.layLanes()
     if(page==='pause'||page==='course'||page==='finish'){
       const map=this.root.querySelector('.relief'),c=page==='course'&&sprints[this.course]
@@ -580,12 +604,13 @@ export class Menu {
       const key=name.slice(4)
       if(lockReason(app,key))return
       if(event&&(key==='traffic'||key==='cinematic'||key==='difficulty'&&this.page!=='course')||s.competing&&key==='rival')return
+      if(key==='scuola'){app.scuola.again();app.audio.cue('confirm');return this.close()}
       if(key==='fullscreen'){await app.fullscreen()}
       else if(key==='sfx'||key==='music'){
         p[key]=clamp(Math.round(100*p[key]+step*5),0,100)/100
         p.muted=false
       }else if(labels[key]){
-        const n=labels[key].length
+        const n=key==='quality'?Math.min(apparecchio.presets,labels[key].length):labels[key].length
         p[key]=(p[key]+step+n)%n
         // The pace car only ever drove the fictional road.
         if(real&&key==='rival'&&p.rival===1)p.rival=step<0?0:2
@@ -594,7 +619,9 @@ export class Menu {
         if(!event&&!app.reducedMotion.matches)p.cinematic=!p.cinematic
       }else if(key!=='traffic'||!event)p[key]=!p[key]
       app.applyPrefs()
-      this.build();app.audio.cue('tap');return
+      if(this.page==='title')for(const [k,t] of pages.looks(app)){const b=this.root.querySelector('.viaRoad [data-action="set-'+k+'"]>span');if(b)b.textContent=t}
+      else this.build()
+      app.audio.cue('tap');return
     }
     if(name==='riprova'){if(!event&&!s.pair&&rete.riprova){rete.riprova();app.again()}return} // (the shorter programs, settings.js)
     if(!this.swapping&&!this.heard)app.audio.cue('confirm')
@@ -643,6 +670,7 @@ export class Menu {
       }
       return
     }
+    if(name==='featured'||name==='ownRoad'){this.turn(name==='ownRoad');return}
     if(name==='credits')import('./licenze.js').then(m=>{this.licences=m.licences();if(this.page==='credits')this.build()}).catch(()=>{})
     if(name==='raceNow'){app.startCourse(-1,'race');return}
     if(name==='driveNow'){app.restart(0,'drive');return}
@@ -650,7 +678,9 @@ export class Menu {
     if(name==='nextShot'){app.moviola?.skip();return}
     if(name.startsWith('road-')){
       const id=name.slice(5),q=new URLSearchParams(location.search)
-      if(id!==routeName){q.set('route',id);this.openRoad(id,()=>{location.search=q.toString()})}
+      // (this one already: its side of the title page)
+      if(id===routeName){fronte.turn(true);this.history=[];if(!app.sigla.on&&app.sigla.begin){app.restart(openingAt(),'drive');app.sigla.begin()}this.show('title')}
+      else{q.set('route',id);q.set('own',1);q.delete('drive');this.openRoad(id,()=>{location.search=q.toString()})}
       return
     }
     if(name.startsWith('course-')){

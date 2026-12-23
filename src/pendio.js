@@ -111,7 +111,7 @@ void main(){
 export const bareGLSL=/*glsl*/`
 float bareRule(vec4 c,float steep,float k){
   float b=smoothstep(.33,.45,steep+.2*(k-.5));
-  b=max(b,smoothstep(.78,.95,c.a));
+  ${real?.treeline?'// (the fir wood of Whiteface climbs over what the map calls bare: steepness decides there, and above the line the islands of crinale.js)':'b=max(b,smoothstep(.78,.95,c.a));'}
   b=max(b,smoothstep(.85,.97,c.b)*(1.-smoothstep(.3,.6,c.r)));
   return max(b,1.-smoothstep(.02,.12,c.r+c.g+c.b+c.a));
 }
@@ -582,7 +582,7 @@ void main(){
   // (the wood climbs to some 55 degrees; what is steeper is a face of its own, balze.js. Left bare from 48 on, those slopes were dark smears)
   if(prova3.x>.5)bare=bareRule(cv,(1.-N0.y)*.75,A.r);
   #endif
-  float hb=smoothstep(.25,.6,woodCover(cv,P.y))*(1.-bare)*(1.-${altiGLSL('P.y')})*max(smoothstep(150.,300.,dist),smoothstep(85.,125.,lat)*smoothstep(90.,170.,dist));
+  float hb=smoothstep(.25,.6,woodCover(cv,P))*(1.-bare)*(1.-${altiGLSL('P.y')}*(1.-snowCover))*max(smoothstep(${real?.treeline?'90.,200.':'150.,300.'},dist),smoothstep(85.,125.,lat)*smoothstep(90.,170.,dist));
   vec3 far=vec3(0.);float folto=0.;
   // (the map says water, yet here is land: the bank of a lake, a river or a pond)
   float secca=1.-smoothstep(.03,.22,cv.r+cv.g+cv.b+cv.a);
@@ -644,7 +644,7 @@ void main(){
   #ifdef LONTANO
   // Bushes and young trees between the stems, shrubs and boulders along the water (versante.js, macchia).
   vec4 folta=vec4(0.);
-  float sole=surfaceLight(P,N0);
+  float largo=smoothstep(24.,60.,abs(coord.x)),sole=surfaceLight(P+N0*largo,N0)*radente(N0,largo); // (out there the far map alone knows the land, in cells of ten metres)
   if(prova3.w>2.5&&dist>55.&&dist<460.){
     float q=smoothstep(55.,95.,dist)*(1.-smoothstep(330.,450.,dist))*max(smoothstep(.2,.5,woodCover(cv,P.y))*(1.-bare),max(.85*riva,ripa))*(1.-snowCover)*(1.-${altiGLSL('P.y')});
     if(q>.01)folta=macchia(P,N0,sole,coniferAt(P.xz,.35),ripa)*q;
@@ -717,7 +717,8 @@ void main(){
   // (up to about 50 degrees a slope is broken ground, see below; then nothing holds)
   rk=max(smoothstep(.36,.62,rk),smoothstep(.37,.5,steep+.16*(B.r-.5)+.07*(C.g-.5)));
   #endif
-  ${real?.treeline?`rk=max(rk,alp*smoothstep(.43,.53,.5*A.b+.35*B.r+.15*C.a+.5*vTerra.g-.12*hollow));`:''}
+  ${real?.treeline?`rk=max(rk,alp*smoothstep(.43,.53,.5*A.b+.35*B.r+.15*C.a+.5*vTerra.g-.12*hollow));
+  float spun=0.;if(alp>.01&&snowCover>.01){spun=alp*spunta(P,A,B,C)*smoothstep(7.,12.,lat);rk=max(rk,1.2*spun);}`:''}
   #ifdef BASIN
   // The cover map calls the first metres of the shore water: that is the stone
   // bank of the railroads and bare ledge, not a hay field.
@@ -992,7 +993,7 @@ void main(){
   #ifdef LONTANO
   float sh=sole;
   #else
-  float sh=surfaceLight(P,N0);
+  float largo=smoothstep(24.,60.,abs(coord.x)),sh=surfaceLight(P+N0*largo,N0)*radente(N0,largo); // (out there the far map alone knows the land, in cells of ten metres)
   #endif
   ${real?.treeline?`sh*=1.-.75*ombraMughi;`:''}
   // (deep between the blocks no sun gets in, whatever the shadow map resolves)
@@ -1032,6 +1033,7 @@ void main(){
     }
     float over=max(smoothstep(-soft,soft,deep),held*steep)*snowCover*(1.-.95*riva);
     snow=mix(over,held*(1.-.95*riva),rockA);
+    ${real?.treeline?'snow*=1.-.8*spun*smoothstep(.7,.4,C.b);n=safeNorm(n+vec3(N0.x,0.,N0.z)*1.5*spun*rockA);':''}
     // frost dulls the stone's own colour, melt darkens what lies bare
     col=mix(col,vec3(dot(col,vec3(.3,.59,.11)))*vec3(.96,1.,1.05),.55*rockA*snowCover);
     float bald=(1.-over)*(1.-rockA)*snowCover;
@@ -1044,7 +1046,7 @@ void main(){
     vec3 lean=(dX*(tx*eb-ty*ec)+dY*(ty*ea-tx*ec))/max(ea*eb-ec*ec,1e-14)*.01;
     lean*=min(1.,.9/max(length(lean),1e-4))*(1.-smoothstep(60.,170.,dist))*(1.-.8*smoothstep(.009,.032,px)); // (four pixels share one slope: seen small it would be a raster)
     vec4 K=texture2D(fields,mat2(.8,.6,-.6,.8)*P.xz*.127); // laid by the wind in soft swells
-    vec3 crust=vec3(B.r-.5,0.,B.g-.5)*.3+vec3(K.r-.5,0.,K.b-.5)*.45*(1.-smoothstep(50.,150.,dist));
+    vec3 crust=vec3(B.r-.5,0.,B.g-.5)*.3+vec3(K.r-.5,0.,K.b-.5)*.45*max(1.-smoothstep(50.,150.,dist),${real?.treeline?'1.5*alp*(1.-smoothstep(300.,900.,dist))':'0.'});
     #ifndef LONTANO
     if(dist<26.){vec2 m=textureGrad(groundNormal,vec3(uv+(jM<.5?jA:jB),9.),dx,dy).xy*2.-1.;crust+=vec3(m.x,0.,m.y)*.55*groundReady*(1.-smoothstep(15.,26.,dist));}
     #endif

@@ -385,7 +385,7 @@ export function crostaMesh(packet,material,u){
     // (shadows by the mesh that is on the screen, the wide one by the coarsest)
     if(camera.isOrthographicCamera)return level(camera.right-camera.left>300?2:near)
     const e=eye.value,d=Math.hypot(e.x-c.center.x,e.y-c.center.y,e.z-c.center.z)-c.radius,k=Math.min(1,Math.max(0,(span.value.x-774)/716))
-    const a=lite?(rich?42:23)+60*k:28+105*k,b=lite?115+120*k:115+230*k,ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),x=d<a?ease((d-a)/Math.max(12,.28*a)+1):0,y=d>=a&&d<b?ease((d-b)/(.25*b)+1):0,p=u.passi.value
+    const a=rich?112+60*k:lite?23+60*k:28+105*k,b=rich?285+120*k:lite?115+120*k:115+230*k,ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),x=d<a?ease((d-a)/Math.max(12,.28*a)+1):0,y=d>=a&&d<b?ease((d-b)/(.25*b)+1):0,p=u.passi.value
     // (the driver's mirrors, and all of the light game's: the wall farther behind instead of one full of corners that nobody can see in there, specchietto.js)
     near=d<a?u.passId?.value>(lite?.5:1.2)&&u.passId.value<2?1:0:d<b?1:2;level(near)
     // (most walls are far from any change, then nothing is sent. Asked is the material this wall is drawn with: one that stands whole wears another, pieno.js,

@@ -7,6 +7,7 @@ import {sidePoint,LENGTH,clamp,real,realHeight,terrainHeight,otherRoad,PAVE,real
 import {common} from './light.js'
 import {alpineFar} from './alpine.js'
 import {fallMosaicGLSL} from './bosco.js'
+import {ISOLE} from './fila.js'
 
 export const pitch=10
 export const lo=-1590,hi=LENGTH+1590
@@ -100,14 +101,31 @@ vec4 spires(vec2 xz,vec3 sunDir){
   float inside=1.-smoothstep(.85,1.,rad);
   return vec4(mix(.8,mix(gap,cone,inside),w),inside,r,w);
 }
-// Mapped canopy 0..1 at a cover sample (light.js coverAt), y in game metres.
+${real.treeline?`// Above the tree line the dwarf firs stand in islands, as the wind leaves them: 0 where the first stand, 1 where the last would (lontano.js and semina.js plant by the same rule).
+float isole(vec2 xz,float lod){vec4 f=textureLod(fields,xz*${ISOLE[0]}+${ISOLE[1]},lod);return 1.-smoothstep(${ISOLE[2]},${ISOLE[3]},.55*f.r+.45*f.b);}
+// The open heights under snow: level steps of the bedrock and boulders look out of the cover, 0..1. a, b, c: the noises of the ground (periods 88, 20 and 3 m).
+// Without them a slope above the tree line was one smooth sheet.
+float spunta(vec3 p,vec4 a,vec4 b,vec4 c){
+  float h=p.y*.21+2.6*a.r+1.2*b.g+.34*c.r,f=fract(h),w=min(.2,fwidth(p.y)*.21+.02);
+  float fronte=smoothstep(0.,w+.05,f)*(1.-smoothstep(.12,.2+w,f+.3*(c.g-.5)-.1*(b.r-.5)));
+  float qui=smoothstep(.45,.56,.5*a.b+.3*b.a+.2*c.a+.2*(fract(floor(h)*.618)-.5));
+  float masso=smoothstep(.57,.67,.62*c.b+.38*b.b)*smoothstep(.42,.6,b.a);
+  return max(fronte*qui,masso);
+}
+`:''}// Mapped canopy 0..1 at a cover sample (light.js coverAt), y in game metres.
 // Whiteface: grass, lawn, "developed" and low alpine cells and the thin
 // NLCD canopy of the stunted fir are closed forest below the summit cone.
 float woodCover(vec4 cv,float y){
   ${real.treeline?`float E=y+${real.datum.toFixed(1)};
   // krummholz mats thin out over the summit cone, not at the line itself
-  float low=(1.-smoothstep(${(real.treeline+30).toFixed(1)},${(real.treeline+130).toFixed(1)},E))*smoothstep(880.,920.,E);
-  return max(cv.r,low*(cv.a>.9?0.:.8));`:'return cv.r;'}
+  float low=(1.-smoothstep(${(real.treeline+10).toFixed(1)},${(real.treeline+120).toFixed(1)},E))*smoothstep(880.,920.,E);
+  return max(cv.r,low*.8);`:'return cv.r;'}
+}
+float woodCover(vec4 cv,vec3 p){
+  float c=woodCover(cv,p.y);
+  ${real.treeline?`float k=smoothstep(${(real.treeline-90).toFixed(1)},${(real.treeline+10).toFixed(1)},p.y+${real.datum.toFixed(1)});
+  if(k>.001)c=mix(c,.8*smoothstep(-.07,.07,.96*smoothstep(.05,.75,c)-isole(p.xz,log2(1.+length(p-cameraPosition)*.004))),k);`:''}
+  return c;
 }
 vec3 realCanopy(vec2 xz,float E,float cold,float tone){
   vec4 a=texture2D(fields,xz*.00213+vec2(.31,.17));
@@ -156,7 +174,8 @@ vec3 highlandColour(vec3 p,vec3 n){
   // Real routes: mapped land cover (light.js coverAt). Lawns, fields and
   // shores open to cured grass, bare rock and alpine slabs to stone.
   vec4 cv=coverAt(p.xz);
-  float openLand=smoothstep(.5,.95,1.-${real?"max(woodCover(cv,p.y),gRiva*(1.-min(1.,cv.g+cv.b+cv.a)))":"cv.r"})*(1.-cv.a); // (a cell half lake, half wood passed for open land: cured grass, a pale beach round every mountain lake)
+  ${real?'float bosco=woodCover(cv,p);':''}
+  float openLand=smoothstep(.5,.95,1.-${real?"max(bosco,gRiva*(1.-min(1.,cv.g+cv.b+cv.a)))":"cv.r"})*(1.-cv.a); // (a cell half lake, half wood passed for open land: cured grass, a pale beach round every mountain lake)
   meadow=max(meadow,openLand);
   // (the map says water, yet here is land: the bank of a lake. Earth and needles; as cured grass a pale beach shone round every mountain lake)
   float secca=1.-smoothstep(.03,.22,cv.r+cv.g+cv.b+cv.a);
@@ -167,10 +186,10 @@ vec3 highlandColour(vec3 p,vec3 n){
   // the steep faces (the 50 m mesh normal is broken up so no facet shows)
   float steepRock=smoothstep(.12,.42,1.-n.y+.3*(field.b-.5)+.18*(field.a-.5));
   float rockCell=cv.a>.9?cv.a*mix(.55,1.,steepRock):cv.a*smoothstep(${(real.treeline+10).toFixed(1)},${(real.treeline+90).toFixed(1)},p.y+${real.datum.toFixed(1)})*mix(.35,1.,steepRock);
-  escarpment=max(escarpment,rockCell*.9);`:"escarpment=max(escarpment,cv.a*.9);"}
+  escarpment=max(escarpment,rockCell*.9*(1.-smoothstep(.2,.55,bosco)));`:"escarpment=max(escarpment,cv.a*.9);"}
   pine*=.363+.641*stand.r+.453*stand.b+.282*field.g;
   float crowns=0.;
-  float wooded=0.;
+  float wooded=0.,abeti=0.;
   ${real?`// Real crowns stand here to 4 km (lontano.js). Between them shows the floor
   // in their shade, litter or needles, with no crowns painted on it: seen at
   // a flat angle those drew out into streaks down the mountain.
@@ -198,6 +217,13 @@ vec3 highlandColour(vec3 p,vec3 n){
     vec3 mean=mix(winter,vec3(.36,.36,.39)*(.85+.3*stand.r),.55*(1.-meadow));
     winter=mix(mean,dots,tw);
     winter=mix(winter,vec3(.4,.43,.49),crowns);
+    ${real?`// Under the closed firs of the heights (fila.js) lies their own shade: brush, young trees and stones that stick out of the snow, white only in the gaps.
+    // Sunlit and white, the floor turned the whole wood into pepper on a sheet.
+    abeti=crowns*smoothstep(860.,1040.,p.y+${real.datum.toFixed(1)})*smoothstep(.2,.55,bosco);
+    if(abeti>.01){
+      float tf=texture2D(fields,p.xz*.37+.31).g,gap=smoothstep(.4,.62,.42*tc.r+.3*tf+.28*tg.g+.05);
+      winter=mix(winter,mix(vec3(.052,.066,.068),vec3(.5,.57,.68),gap),.92*abeti);
+    }`:''}
     wooded=snowCover*(1.-meadow)*(.55+.3*con);
     pine=mix(pine,winter,snowCover);
   }
@@ -211,9 +237,15 @@ vec3 highlandColour(vec3 p,vec3 n){
   ${real?.treeline?`// ... except the summit cone, pale grey slabs
   shale=mix(shale,vec3(.45,.462,.468)*(.62+.6*fold.b+.4*(field.r-.5)),(1.-snowCover)*smoothstep(${(real.treeline-90-real.datum).toFixed(1)},${(real.treeline+40-real.datum).toFixed(1)},p.y));`:''}
   vec3 cover=mix(pine,shale,escarpment*mix(.5,1.,snowCover)*mix(1.,smoothstep(.35,.6,tc.b),.6*tw*(1.-snowCover)));
+  ${real?.treeline?`// (between the islands of dwarf fir the ledges of the summit look out of the snow)
+  float spun=0.;
+  if(snowCover>.01){
+    float alto=smoothstep(${(real.treeline-110-real.datum).toFixed(1)},${(real.treeline-real.datum).toFixed(1)},p.y)*(1.-abeti);
+    if(alto>.01){spun=alto*spunta(p,texture2D(fields,p.xz*.0113+.31),texture2D(fields,p.xz*.049+vec2(.53,.19)),texture2D(fields,p.xz*.31+vec2(.11,.7)));cover=mix(cover,shale*.62,spun);}
+  }`:''}
   float line=highPass(p);
-  if(line>.045)cover=mix(cover,firn(fold.b,.66),snowDepth(p,n,line,fold.b,.053)*(1.-min(1.,wooded*1.55)*(1.-escarpment)));
-  float key=sat(dot(n,sun))*(.124+.819*smoothstep(.196,.819,field.g));
+  if(line>.045)cover=mix(cover,firn(fold.b,.66),snowDepth(p,n,line,fold.b,.053)*(1.-min(1.,wooded*1.55)*(1.-escarpment))${real?.treeline?'*(1.-.85*spun)':''});
+  float key=sat(dot(n,sun))*(.124+.819*smoothstep(.196,.819,field.g))*(1.-.8*snowCover*abeti);
   vec3 lit=cover*(bounce*(.65+.37*n.y)+keyLight*(.084+key));
   if(rainCloud>.05&&snowCover<.01){
     ${real?`// Rain: torn stratus hangs on the wooded slopes in drifting bands. Only

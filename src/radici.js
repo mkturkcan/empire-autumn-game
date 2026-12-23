@@ -20,6 +20,7 @@ import {lite,ricche} from './leggero.js'
 import {sorteggioGLSL,fustoGLSL} from './fogliame.js'
 import {cortecciaUniforms,cortecciaGLSL,tondoGLSL} from './corteccia.js'
 import {foliageMaps} from './vegetation.js'
+import {sgombera} from './sgombero.js'
 import {prova} from './prova.js'
 import {groundUniforms} from './terreno.js'
 import {CIMA,VICINO as FINO,MEZZO,LONTANO,OMBRA,ESTESA,LARGA,TOTALE,VARIANTI,punti,righe,indici,forgia} from './radice.js'
@@ -390,7 +391,8 @@ export class Radici{
     const take=({v,near,far,shade})=>{
       this.near.image.data.set(near,v*near.length);this.far.image.data.set(far,v*far.length);this.shade.image.data.set(shade,v*shade.length)
       if(--left)return
-      this.near.needsUpdate=this.far.needsUpdate=this.shade.needsUpdate=true;this.ready=true;this.seen={}
+      for(const t of [this.near,this.far,this.shade]){t.needsUpdate=true;sgombera(t)}
+      this.ready=true;this.seen={}
     }
     const alone=()=>{for(let v=0;v<TOTALE;v++)take({v,...forgia(v,VICINO)})}
     this.done=new Promise(ok=>{

@@ -5,7 +5,7 @@ import {soilTile,casters} from './soil.js'
 import {CHUNK,routeName,real,realURL} from './route.js'
 import {libera,posato} from './lastrico.js'
 import {fuori} from './dentro.js'
-import {lite,machine} from './leggero.js'
+import {lite,machine,apparecchio} from './leggero.js'
 import {sulViale} from './real-buildings.js'
 import {grosso} from './rupe.js'
 
@@ -49,7 +49,7 @@ export class Landscape {
     return w
   }
   helper=null
-  pair(){if(this.worker&&!this.helper&&machine.cores>4&&machine.memory>=8&&!machine.handheld)try{this.helper=this.hire()}catch{this.helper=null}}
+  pair(){if(this.worker&&!this.helper&&apparecchio.helper&&machine.cores>4&&machine.memory>=8)try{this.helper=this.hire()}catch{this.helper=null}}
   single(){
     const w=this.helper;this.helper=null;this.lanes=1
     if(w){w.last=true;if(!w.jobs.size)w.terminate()}

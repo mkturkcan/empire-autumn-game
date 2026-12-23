@@ -185,11 +185,15 @@ const iris=/*glsl*/`
       volume*=(1.-smoothstep(.397,.764,linear))*(1.-weatherRain)*smoothstep(.004,.008,abs(raw.a-.97));
       vec3 tint=sunHue;
       sampleRGB=${real?'sampleRGB+veilTone(sampleRGB,tint)*volume':'mix(sampleRGB,tint*1.481,volume)'};
+      // (The distance is a mean as well: the showers of pioggia.js lie over the finished exposure, and with the last sample's distance
+      // they drew its trees into the blur, sharp as a knife.)
+      float away=linear;
       if(sampleMix>0.){
         vec3 prevRGB=finite(texture2D(accumulated,uv0).rgb);
+        away=mix(away,clamp(texture2D(accumulated,uv0).a,0.,1.),sampleMix);
         sampleRGB=sqrt(mix(sampleRGB*sampleRGB,prevRGB*prevRGB,sampleMix));
       }
-      gl_FragColor=vec4(sampleRGB,encodeDepth(depth));
+      gl_FragColor=vec4(sampleRGB,away);
     }
   }
 `
@@ -226,7 +230,7 @@ const isolate=/*glsl*/`
   }
 `
 const scatter=/*glsl*/`
-${brief?'  uniform vec4 corto[5];\n'+veloGLSL:''}  // Lamps of lumi.js in view space (xyz, size) and their colour (rgb).
+${(brief?'  uniform vec4 corto[5];\n':'')+veloGLSL}  // Lamps of lumi.js in view space (xyz, size) and their colour (rgb).
   uniform int haloCount;
 ${brief?'':'  uniform vec3 kino;\n'}  uniform vec4 haloAt[12],haloTone[12];
   uniform vec2 viewExtent,viewShift;
@@ -290,9 +294,8 @@ ${brief?/*glsl*/`    // The light game adds up here, once for some thirty pixels
     // round what is bright, red lamps, and the warm rim the film draws round a glint.
     vec3 glow=texture2D(bright,uv).rgb/gain0;c/=gain0;
     c=vec3(1.,.968,.932)*(corto[4].w*c+.052*glow)+vec3(1.,.046,.009)*(.7*max(0.,c.r-8.*c.g)+.5*max(0.,glow.r-8.*glow.g))+vec3(.0475,.019,.008)*min(max(glow-.04,vec3(0.)),vec3(1.2));
-    // (and the curtains of the showers: pioggia.js)
-    tenda=rainLens.w>.004?velo(uv):vec4(0.);
-`:''}    gl_FragColor=vec4(c,acc);
+`:''}    tenda=rainLens.w>.004?velo(uv):vec4(0.); // (the showers: pioggia.js)
+    gl_FragColor=vec4(c,acc);
   }
 `
 // A centre-weighted log-average over a 16x9 grid of the resolved frame,
@@ -573,7 +576,7 @@ export class Optics{
     this.localAir=surface()
     this.previousAir=surface()
     this.light=surface(true)
-    this.scatter=brief?memory():surface(true) // (the light game: with the curtains of the showers as a second picture)
+    this.scatter=memory();this.scatter.textures[1].type=T.HalfFloatType // (the second picture: the showers in the distance, pioggia.js)
     this.projection=new M()
     this.oldVP=new M()
     this.skyRay=new M()
@@ -615,9 +618,10 @@ export class Optics{
     geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3))
     // (the short pass twice: the code for rain on the lens and sheets in the air makes it a
     // third slower on a small chip, on a dry day too)
-    if(brief){this.u.corto=cortoUniforms.corto;this.u.cortina=unit(this.scatter.textures[1])}
+    if(brief)this.u.corto=cortoUniforms.corto
+    this.u.cortina.value=this.scatter.textures[1]
     const last=brief?lookUp+cortoGLSL+finalMain:applyAir+lensGLSL+final+(debugMode?debugMain(debugMode):finalMain)
-    const all=[brief?joins+'void main(){gl_FragColor=resolveScene();}':applyAir+joins+iris,isolate,scatter,last,airPass,...brief?['#define VELO\n  uniform sampler2D cortina;\n'+lensGLSL+last]:[]].map((glsl,i)=>{
+    const all=[brief?joins+'void main(){gl_FragColor=resolveScene();}':applyAir+joins+iris,isolate,scatter,last,airPass,...brief?[lensGLSL+last]:[]].map((glsl,i)=>{
       const mat=new T.ShaderMaterial({depthWrite:false,depthTest:false,uniforms:this.u,defines:i===5?{PIOGGIA:1}:{},
         vertexShader:i===3||i===5?corners(true):vert,fragmentShader:scenic(common+glsl)})
       const pass=new T.Mesh(geometry,mat)
@@ -872,6 +876,6 @@ export class Optics{
     const prev=this.previous
     this.previous=this.current;this.current=prev
   }
-  // over: what lies on the finished picture in the same pass (the near drops of the light game, scroscio.js)
+  // over: what lies on the finished picture in the same pass (rain and spray of the light game, sopra.js)
   show(r){r.setRenderTarget(null);r.render(this.film,this.camera);this.over?.paint(r)}
 }

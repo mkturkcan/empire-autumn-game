@@ -4,6 +4,7 @@
 //   import {lite,machine} from './leggero.js'
 //   #ifdef LEGGERO … #endif      in every shader that contains `common` of light.js (or start yours with `leggero`)
 // For tests: ?lite=1, ?lite=0, ?power=.2 (1 is a GeForce GTX 1060), ?metal=1 (as in Chrome on a Mac).
+import {APPARECCHI,handheld} from './apparecchi.js'
 const q=new URLSearchParams(globalThis.location?.search||''),num=k=>q.has(k)&&Number.isFinite(+q.get(k))?+q.get(k):null
 const read=k=>{if(typeof document==='undefined')return null;try{return JSON.parse(localStorage.getItem(k))}catch{return null}},KEY='empire-autumn-machine',VERSION=3
 export const TRIAL='empire-autumn-trial'
@@ -87,15 +88,18 @@ function clock(gl){
 const CLOCK=1/14
 
 const saved=read('empire-autumn-1'),kept=read(KEY),coarse=!!globalThis.matchMedia?.('(pointer:coarse)').matches
-const side=Math.min(globalThis.screen?.width||1e4,globalThis.screen?.height||1e4),pad=coarse&&side<=1100
+const pad=handheld(coarse,globalThis.screen?.width||1e4,globalThis.screen?.height||1e4)
 const seen=look()
 // What earlier drives have measured counts more than the table, for the same chip.
 const learned=kept&&kept.v===VERSION&&kept.name===seen.name&&kept.power>0?kept.power:0
-const cores=globalThis.navigator?.hardwareConcurrency||4,memory=globalThis.navigator?.deviceMemory||8
+const cores=globalThis.navigator?.hardwareConcurrency||4
 // A Mac. Apple's compiler gives up on the long programs of the full game, whatever the chip can do (Chrome, Dec 22, 2026; src/guardia.js), and the light
 // game is known to run there: so Auto means the light one, in every browser. Safari and Firefox do not name the chip, so the system counts as well.
 // metal: Chrome, Edge and the like, which say so in the name of the chip.
 const metal=num('metal')??+/\bmetal\b/i.test(seen.name),mac=!!metal||/apple/i.test(seen.name)||/^(Mac|iP)/.test(globalThis.navigator?.platform||'')
+// Its column in the table of machines. (Safari and Firefox do not say how much memory there is: the table does.)
+export const apparecchio=APPARECCHI[pad?'phone':mac?'mac':'pc']
+const memory=globalThis.navigator?.deviceMemory||apparecchio.memory
 export const machine={...seen,learned:!!learned,power:num('power')??(learned||seen.power),cores,memory,handheld:pad,mac,metal:!!metal,
   // Somebody has asked for the full game on this Mac, and it never got as far as the road (main.js): the light one again.
   failed:mac&&!q.has('lite')&&saved?.quality>1&&!!read(TRIAL),
@@ -107,7 +111,7 @@ const staging=q.get('test')==='1',chosen=Number.isInteger(saved?.quality)?saved.
 // Low is light everywhere; every higher preset is the full game, if the player asks for it; Auto goes by the machine.
 machine.light=typeof document!=='undefined'&&machine.webgl&&weak()
 export const forced=q.has('lite')
-export const lite=typeof document==='undefined'?false:q.has('lite')?q.get('lite')!=='0':staging?false:chosen===1||chosen===0&&machine.light||machine.failed
+export const lite=typeof document==='undefined'?false:q.has('lite')?q.get('lite')!=='0':staging?false:pad||chosen===1||chosen===0&&machine.light||machine.failed
 // The light game for a strong Mac (M4 Pro, M5 Pro, the Max chips): the same short programs, because Apple's compiler refuses the long ones whatever the chip can do,
 // but full textures (small, texel), more plants, longer shadows and views (fidelity.js). Elsewhere a strong chip gets the full game, and Low stays small. ?rich=1, ?rich=0.
 export const rich=lite&&(q.has('rich')?q.get('rich')!=='0':machine.mac&&!machine.handheld&&machine.power>=2&&memory>=8)

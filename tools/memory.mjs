@@ -3,7 +3,8 @@
 //   - every array of 128 KB and more that is still alive, by the line of src/ that made it,
 //   - decoded images that are still held, by the same,
 //   - textures, render targets and buffers on the GPU, by name.
-// Usage: node tools/memory.mjs <road> [d:weather]      Env: TOP rows per list (28), SCALE (1.4125, the largest), SECS driven (6), WIDTH, HEIGHT, QS.
+// Usage: node tools/memory.mjs <road> [d:weather]      Env: TOP rows per list (28), SCALE (1.4125, the largest), SECS driven (6), WIDTH, HEIGHT, DPR, QS.
+// A phone: TOUCH=1 WIDTH=844 HEIGHT=390 DPR=3 SCALE=.7 QS="lite=1&metal=1&power=.3"
 // AUTOPSY=1 deletes textures, targets, buffers kind by kind at the end and shows what each really occupied.
 // USED=1 drives all four weathers and both views as well and lists textures that no draw ever bound (SPOTS=d,d,...).
 // One page beside other tools (shared lock), about a minute. Its times mean nothing.
@@ -22,7 +23,7 @@ async function processes(label){
   console.log(`${label}: private memory ${mb(sum)} MB = `+[...by].sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${mb(v)}`).join(' + ')+`; video memory ${mb(video.get('dedicated')||0)} MB, shared ${mb(video.get('shared')||0)} MB`)
 }
 try{
-  const page=await browser.newPage({viewport:{width:W,height:H},deviceScaleFactor:1}),cdp=await page.context().newCDPSession(page)
+  const page=await browser.newPage({viewport:{width:W,height:H},deviceScaleFactor:+(process.env.DPR||1),...process.env.TOUCH?{isMobile:true,hasTouch:true,screen:{width:W,height:H}}:{}}),cdp=await page.context().newCDPSession(page)
   page.on('pageerror',e=>console.log('page error',String(e).slice(0,300)))
   await page.addInitScript(()=>{
     const M=window.__mem={arrays:[],images:[],tex:new Map(),buf:new Map(),rb:new Map()}

@@ -13,14 +13,15 @@ Empire Autumn is an adaptation of [Strada](https://github.com/Leonxlnx/Strada)
 by Leonxlnx and the Strada contributors (MIT). Strada's fictional mountain road,
 its cars, its driving model, its sounds and two songs are the base. New here are
 the six real roads, weather, forests, villages, signs, a driving model with four
-wheels, sprints and events, the garage, more cars and the export for Isaac Sim.
+wheels, sprints and events, the garage, more cars, controls for phones, two more
+pieces of music and the export for Isaac Sim.
 
-[Start](#start) · [The six roads](#the-six-roads) · [Controls](#controls) · [Playing](#playing) · [Graphics](#graphics) · [How the roads are built](#how-the-roads-are-built) · [Tools](#tools) · [Limits](#limits) · [License](#license)
+[Start](#start) · [The six roads](#the-six-roads) · [Controls](#controls) · [Playing](#playing) · [Graphics](#graphics) · [How the roads are built](#how-the-roads-are-built) · [Adding to the game](#adding-to-the-game) · [Tools](#tools) · [Limits](#limits) · [License](#license)
 
 ## Start
 
-You need [Node.js](https://nodejs.org) 22.12 or newer and a desktop browser with
-WebGL 2 and graphics acceleration.
+You need [Node.js](https://nodejs.org) 22.12 or newer and a browser with WebGL 2
+and graphics acceleration.
 
 ```sh
 git clone https://github.com/mkturkcan/empire-autumn-game.git
@@ -110,7 +111,7 @@ and the settings are on the same page, below the four pictures.
 
 Key names are positions on a US keyboard. On a touch screen pedals and a slider
 for steering appear; two buttons or tilting the phone can take the place of the
-slider.
+slider. The first drive there begins with a short tutorial.
 
 ## Playing
 
@@ -157,7 +158,8 @@ only your speed.
 and *Cinematic*. **Auto** is the default. It reads the name of the graphics chip,
 or measures it when the name says nothing, and picks a preset. *Adaptive
 resolution* lowers the number of pixels when frames take too long. The view
-distance and the plants never change while you drive.
+distance and the plants do not change with it.
+On a strong Mac the trees give first (see below).
 
 *Low* is a light version of the game with shorter shader programs, smaller
 pictures and fewer plants, for older graphics cards, graphics built into the
@@ -176,10 +178,21 @@ The picture there has every pixel of the screen, up to 3840 × 2160. The scene b
 it starts with 55 to 75 percent of the points per side and moves between 50 and 100
 percent, as many as the chip manages, and several frames are put together. On other
 computers you can look at it with `?lite=1&metal=1&power=2.4` in the address.
+How far out trees keep their finer forms is found out during the drive. If the chip is
+late, they give before the picture turns soft; if it has time to spare, they reach
+farther. The next visit starts from there (`src/borsa.js`).
+
+**Phones and tablets** get the light version with a smaller picture, packed textures and,
+on phones as fast as an iPhone 13, 30 frames per second. *Low* saves the battery.
 
 In the address, `?route=<name>` chooses the road, `?lite=1` the light version and
 `?lite=0` the full one. The code is in `src/fidelity.js`, `src/scelta.js` and
 `src/leggero.js`.
+
+**Rain** is made of up to 104,000 single drops, from the lens to 50 m away, half as many
+on a phone. They burst where they land, on road, roofs, rails, stone and leaves
+(`src/rovescio.js`, `src/schizzi.js`). Farther out showers stand in the landscape, and
+the road leads into them.
 
 **Speed.** On our test computer (GeForce RTX 5090, Ryzen 9 9950X, Chrome on
 Windows 11) a heavy stretch of each road ran at 54 to 90 frames per second at 4K
@@ -242,6 +255,21 @@ guesses the woods from the steepness of the ground.
 `src/drive.js` drives the car, `src/telaio.js` is its driving model and
 `src/gomme.js` the tires; the computer drivers use `src/chassis.js`.
 
+## Adding to the game
+
+PC, Mac and phone run the same files. What differs between them stands in one table,
+`src/apparecchi.js`, with one column for each; every other file reads its numbers there.
+
+- **A picture or scan** is packed into blocks on a phone while the game loads, without
+  extra work.
+- **A shader program** is compiled with `LEGGERO` defined for the light version, with
+  `RICCO` as well on a strong Mac. What only a PC can afford goes between
+  `#ifndef LEGGERO` and `#endif`.
+- **A car** gets its light body from `node tools/garage.mjs`.
+- `node tools/bilancio.mjs phone all` opens all six roads as an iPhone, `mac` and `pc`
+  as the others. It compares what lies in memory and the length of the shader programs
+  with the budget in the table and names what is too large.
+
 ## Tools
 
 Run them from the project folder. Those marked † open the installed Chrome and
@@ -255,6 +283,8 @@ its options.
 | `tools/gallery.mjs` † | Takes the pictures of the gallery again |
 | `tools/motion.mjs`, `tools/pops.mjs` † | Find things that jump, shimmer or appear suddenly |
 | `tools/perf-probe.mjs`, `tools/gpu-passes.mjs`, `tools/memory.mjs` † | Frame times, time of each part of the picture, memory |
+| `tools/bilancio.mjs` † | Does the game still fit a phone, a Mac and a PC? |
+| `tools/songs.mjs` | Plays and packs the title piece and the song *Cascade*; the instruments are in `tools/orchestra.mjs` |
 | `tools/race-check.mjs` | Races every sprint without a browser |
 | `tools/banco-guida.mjs` | Test bench for the driving models: acceleration, braking, grip, laps |
 | `tools/real-verify.mjs` † | Compares a road with the survey |
@@ -269,7 +299,8 @@ In PowerShell write `$env:ROUTE='ny23a'; node tools/...`.
 ## Limits
 
 - The game was made and measured on one Windows computer with Chrome. Firefox,
-  Linux, real phones and real controllers were not tried.
+  Linux, real phones and real controllers were not tried. The phone version was only
+  tested in Chrome set up like an iPhone.
 - *Cinematic* needs a very fast graphics card.
 - The version for Macs was made on that Windows computer too. It runs in Chrome on a
   Mac with an M5 Pro, the only one it was tried on. Its speed there has not been

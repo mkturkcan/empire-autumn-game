@@ -6,6 +6,7 @@
 import {kinds,clamp,mix,add,sub,cross,norm,lerp,UP,random,builder,tube,W8,H5} from './chioma-base.js'
 import {specie,ramo,palchi,forme,fusto,numero,chi as sorte} from './aghi.js'
 import {rich} from './leggero.js'
+import {RAMETTI} from './cambio.js'
 const {sin,cos,sqrt,max,min,PI,exp,floor,ceil,round,hypot}=Math
 
 // Needle area in cells of the crown; what a point sees of the sphere past it, and to
@@ -31,7 +32,7 @@ function quadro(b,s){
 }
 export function conifer(slot){
   const k=kinds[slot],H=k.height,code=slot*.1,hero=builder(),mid=builder(),R=random(4409+slot*101)
-  const ks=slot===3?[0,1]:[2],folto=[],raro=[] // shoots: groups of indices, near and middle
+  const ks=slot===3?[0,1]:[2],folto=[],raro=[],grossi=[],fili=[] // shoots: groups of indices, near and middle; the near wood, simpler and simpler
   const pts=[];for(let i=0,n=24;i<=n;i++){const y=-.8+(H+.8)*i/n;pts.push([0,y,0])}
   const rad=pts.map(p=>fusto(slot,p[1]))
   const alone=slot===3?null:0
@@ -66,7 +67,7 @@ export function conifer(slot){
       g.chi=chi;ix.push(g)
     }
     // the wood of a limb: three or four sides
-    const limb=(out,line,r0,r1,sides,b,along,dim=1,num=0)=>{
+    const limb=(out,line,r0,r1,sides,b,along,dim=1,num=0,nudo=false)=>{
       const st=out.pos.length/3;let arc=0,nm=null
       line.forEach((p,i)=>{
         const t=norm(sub(line[min(line.length-1,i+1)],line[max(0,i-1)])),L=light(p),r=mix(r0,r1,i/(line.length-1));if(i)arc+=hypot(...sub(p,line[i-1]))
@@ -74,6 +75,12 @@ export function conifer(slot){
         for(let j=0;j<=sides;j++){const a=j/sides*2*PI,q=add(nm.map(x=>x*cos(a)),bi,sin(a)),pp=add(p,q,r);out.v(pp,q,j/sides*.25,arc*1.2,[code,clamp(.4+.8*L.a)*dim,b.sh,.12+.5*i/line.length],sub(pp,b.q[0]),null,[along+arc,0,b.id+.35,num])}
       })
       for(let i=1;i<line.length;i++)for(let j=0;j<sides;j++){const a=st+(i-1)*(sides+1)+j,c=st+i*(sides+1)+j;out.idx.push(a,c,a+1,a+1,c,c+1)}
+      // (the same for the shorter lists: grossi without side twigs, three sides, two pieces among the needles and three where it is bare. fili: a limb is one flat strip)
+      if(rich&&out===hero&&(!num||nudo)){
+        const n=line.length-1,rows=n<3||num?[0,n]:nudo?[0,ceil(n/3),ceil(2*n/3),n]:[0,ceil(n/2),n],round=sides>3?[0,sides>4?2:1,3,sides]:[0,1,2,3],ring=sides+1
+        for(let i=1;i<rows.length;i++)for(let j=1;j<4;j++){const a=st+rows[i-1]*ring,c=st+rows[i]*ring,u=round[j-1],v=round[j];grossi.push(a+u,c+u,a+v,a+v,c+u,c+v)}
+        if(!num){const c=st+n*ring,h=sides>>1;fili.push(st,c,st+h,st+h,c,c+h)}
+      }
     }
     // The same bough near by (rich): its side branches one by one, each with the picture of a whole bough at a third of its size. A spray is built like the
     // bough it hangs on, so the picture is right, three times as fine, and each has its own slope and its own light; one ribbon of 4 m was a sheet of paper.
@@ -107,7 +114,7 @@ export function conifer(slot){
       const nudo=!b.moncone&&b.y<low,cuore=[b.q[0][0]*.3,b.q[0][1],b.q[0][2]*.3]
       if(nudo){
         const {line,fin}=secco(b,cuore)
-        limb(hero,line,r0*1.15,fin<.98*b.L?r0*.42:.0035,b.L>1.6?5:4,b,0,1.35)
+        limb(hero,line,r0*1.15,fin<.98*b.L?r0*.42:.0035,b.L>1.6?5:4,b,0,1.35,0,true)
       }else limb(hero,b.moncone?[cuore,b.q[5]]:b.L>2.4?[cuore,...b.q.slice(1)]:b.L>1?[cuore,b.q[1],b.q[2],b.q[4],b.q[5]]:[cuore,b.q[2],b.q[3],b.q[5]],b.moncone?.016+.03*b.L:r0,b.moncone?.009:.0028,b.L>2.8?4:3,b,0)
       if(b.moncone)continue
       for(const [i,w] of pat[b.j].legni.entries()){
@@ -115,7 +122,7 @@ export function conifer(slot){
         const f=quadro(b,s0),S=nudo&&secco(b,cuore);if(S){if(s0>.97*S.fin)continue;f.p=add(f.p,UP,-S.cala*(s0/b.L)**2)} // (on the wood that is left, and as low)
         const at=q=>add(add(add(f.p,f.T,q[0]-w.a[0]),f.N,q[1]),f.B,q[2]*b.m),A=at(w.a),B=at(w.b),D=sub(B,A),len=hypot(...D),z=k=>len*(sorte(b.id*1.7+i*3.1,k)-.5)
         // (none of them straight, no two parallel: bare on a dead bough they were a rake)
-        const E=add(add(B,UP,.22*z(50)),f.T,.2*z(51));limb(hero,b.y<low?[A,add(add(lerp(A,E,.4),UP,.2*z(52)),f.T,.2*z(53)),E]:[A,E],w.ra,w.rb,3,b,s0,b.y<low?1.35:1,i+1)
+        const E=add(add(B,UP,.22*z(50)),f.T,.2*z(51));limb(hero,b.y<low?[A,add(add(lerp(A,E,.4),UP,.2*z(52)),f.T,.2*z(53)),E]:[A,E],w.ra,w.rb,3,b,s0,b.y<low?1.35:1,i+(rich&&nudo?65:1),nudo)
       }
       // the whole bough as one ribbon with its picture
       const rows=b.L>1.7?[0,.34,.67,1]:[0,.5,1],st=mid.pos.length/3,g=[]
@@ -173,13 +180,20 @@ export function conifer(slot){
     for(const [down,up,l,n] of rings)for(let i=0,t0=R()*6;i<n;i++)top(H-down,t0+i/n*6.283+(R()-.5)*.4,up*(.85+.3*R()),l*(.85+.3*R()))
   }
   const avg=p=>{const L=lights.map(l=>l(p));return {a:L.reduce((s,l)=>s+l.a,0)/L.length}}
-  tube(hero,{pts,rad,flex:pts.map(()=>0),order:0,verso:rich},14,code,k,avg,1)
+  const palo=hero.idx.length
+  tube(hero,{pts,rad,flex:pts.map(()=>0),order:0,verso:rich},14,code,k,avg,1);for(const l of [grossi,fili])l.push(...hero.idx.slice(palo))
   tube(mid,{pts,rad,flex:pts.map(()=>0),order:0,piede:rich},7,code,k,avg,1,2)
   // Shoots in a random order after the wood: a preset that draws fewer takes the first.
   const deal=(l,out)=>{for(let i=l.length-1;i>0;i--){const j=floor(R()*(i+1));[l[i],l[j]]=[l[j],l[i]]}out.legno=out.idx.length;for(const g of l)for(const i of g)out.idx.push(i)}
   deal(folto,hero);deal(raro,mid);if(fini.length)mid.fronde=[...mid.idx,...fini] // (a list of its own: shadows, mirrors and dense woods do without)
-  // (the half that stays farther off comes first, in rich only: cambio.js META)
-  if(rich){hero.idx.length=hero.legno;for(const near of [false,true]){for(const g of folto)if(g.chi>.5===near)for(const i of g)hero.idx.push(i);if(!near)hero.meta=hero.idx.length}}
+  // (rich: by their number, in elenchi lists of [indices, share of the shoots, from how many metres for a small tree, for a grown one]: one half stays beyond META,
+  // small trees have fewer from the start, cambio.js quanti, and on its way out a tree loses the highest numbers first, resta. Firs have no side twigs)
+  if(rich){
+    hero.idx.length=hero.legno;folto.sort((a,b)=>a.chi-b.chi);const upto=q=>folto.flatMap(g=>g.chi<=q?g:[])
+    hero.elenchi=(slot===3?[[hero.idx,.5,0,0],[grossi,.5,RAMETTI,RAMETTI],[grossi,.36,RAMETTI,RAMETTI],[grossi,.22,RAMETTI,RAMETTI],[fili,.25,RAMETTI,1e3],[fili,.12,RAMETTI,1e3]]:
+      [[grossi,.5,0,0],[grossi,.36,0,0],[fili,.3,RAMETTI,24],[fili,.17,RAMETTI,24],[fili,.09,RAMETTI,24]]).map(([wood,q,...from])=>[[...wood,...upto(q)],q,...from])
+    for(const g of folto)for(const i of g)hero.idx.push(i)
+  }
   return {hero,mid,k,boughs:boughsAll}
 }
 // A preset with fewer plants draws the first of the shuffled shoots, each of them wider. The

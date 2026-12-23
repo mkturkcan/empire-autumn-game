@@ -41,7 +41,7 @@ export const tilt={
   on:false,seen:false,lean:0,denied:false,
   use(on){
     if(on===this.on)return
-    this.on=on;this.seen=false;this.lean=0
+    this.on=on;this.seen=false;this.lean=0;document.getElementById('hud')?.classList.remove('tilting')
     if(on)addEventListener('deviceorientation',this.hear)
     else removeEventListener('deviceorientation',this.hear)
   },
@@ -59,7 +59,7 @@ export const tilt={
     const x=Math.cos(b)*Math.sin(g),y=-Math.sin(b)
     const turned=(screen.orientation?.angle??globalThis.orientation??0)%360
     const right=turned===90?-y:turned===270||turned===-90?y:turned===180?-x:x
-    tilt.seen=true
+    if(!tilt.seen){tilt.seen=true;document.getElementById('hud')?.classList.add('tilting')}
     tilt.lean=Math.asin(clamp(right,-1,1))
   },
   // 25 degrees are full lock at the standard reach; the first two do nothing.

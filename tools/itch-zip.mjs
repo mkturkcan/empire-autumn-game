@@ -198,7 +198,7 @@ const body=[],centre=[];let at=0
 const when=new Date(),stamp=((when.getFullYear()-1980)<<25|(when.getMonth()+1)<<21|when.getDate()<<16|when.getHours()<<11|when.getMinutes()<<5|when.getSeconds()>>1)>>>0
 fs.mkdirSync(path.dirname(out),{recursive:true});const fd=fs.openSync(out+'.part','w'),write=b=>{fs.writeSync(fd,b);at+=b.length}
 for(const f of all){
-  const data=fs.readFileSync(path.join(site,f)),name=Buffer.from(f,'utf8'),less=/\.(webp|jpg|mp3|mp4|bin)$/.test(f)?null:deflateRawSync(data,{level:9}),packed=less&&less.length<data.length?less:data,crc=crc32(data)
+  const data=fs.readFileSync(path.join(site,f)),name=Buffer.from(f,'utf8'),less=/\.(webp|jpg|mp3|m4a|mp4|bin)$/.test(f)?null:deflateRawSync(data,{level:9}),packed=less&&less.length<data.length?less:data,crc=crc32(data)
   const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50,0);h.writeUInt16LE(20,4);h.writeUInt16LE(0x800,6);h.writeUInt16LE(packed===data?0:8,8);h.writeUInt32LE(stamp,10);h.writeUInt32LE(crc,14);h.writeUInt32LE(packed.length,18);h.writeUInt32LE(data.length,22);h.writeUInt16LE(name.length,26)
   const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50,0);c.writeUInt16LE(0x0314,4);c.writeUInt16LE(20,6);h.copy(c,8,6,28);c.writeUInt16LE(name.length,28);c.writeUInt32LE((0o100644<<16)>>>0,38);c.writeUInt32LE(at,42)
   centre.push(c,name);write(h);write(name);write(packed)
@@ -225,6 +225,8 @@ if(starts)fs.renameSync(out+'.part',out)
 const group={};all.forEach((f,i)=>{const k=f.includes('/')?f.split('/')[0]+'/':f;(group[k]??=[0,0])[0]++;group[k][1]+=sizes[i]});for(const [k,[n,b]] of Object.entries(group))say(k.padEnd(14),String(n).padStart(4),mb(b))
 say(`${all.length} files (1000 allowed), ${mb(total)} unpacked (500 allowed), largest ${mb(Math.max(...sizes))} (200 allowed), longest path ${Math.max(...all.map(f=>f.length))} (240 allowed)`)
 say('ZIP',mb(at),out)
-fs.writeFileSync(path.join(work,'last.json'),JSON.stringify({files:all.length,unpacked:total,zip:at,start:Object.fromEntries(ROADS.map(r=>[r,start[r].reduce((a,n)=>a+packs[n].size,0)])),code:sizes.filter((_,i)=>/^assets\/.*\.(js|css)$/.test(all[i])).reduce((a,b)=>a+b,0),faults},null,1))
+const measured=r=>{try{return process.env.TRY==='0'?0:JSON.parse(fs.readFileSync(path.join(work,'start',r+'-title-1.json'),'utf8')).before}catch{return 0}}
+// (before: bytes a visitor waits for until the first drive, the most of all roads that were started; the page on itch.io says it: itch-words.mjs)
+fs.writeFileSync(path.join(work,'last.json'),JSON.stringify({files:all.length,unpacked:total,zip:at,before:Math.max(...ROADS.map(measured)),start:Object.fromEntries(ROADS.map(r=>[r,start[r].reduce((a,n)=>a+packs[n].size,0)])),code:sizes.filter((_,i)=>/^assets\/.*\.(js|css)$/.test(all[i])).reduce((a,b)=>a+b,0),faults},null,1))
 for(const f of faults)say('FAULT',f)
 if(faults.length)process.exitCode=1;else say('itch.io would accept it')

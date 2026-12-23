@@ -8,6 +8,7 @@ import {builds,stock,cleanOrder} from './officina.js'
 import {invito,nextDrive,drove,drives} from './invito.js'
 import {libero} from './anticipo.js'
 import {sedile} from './sedile.js'
+import {fronte} from './fronte.js'
 
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),still=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 // A picture that never comes (a hidden tab draws none) does not hold anything up.
@@ -45,7 +46,7 @@ export async function parti(app,drive=invito.chosen){
     ospita(app,drive)
     if(drive.car!==s.carId)await app.select(drive.car);else app.applyDesign()
   }
-  drove(drive)
+  drove(drive);fronte.turn(false) // (after it the title page lies open at the featured drives)
   // First the scenery, from the workers, then the car: the other way round this thread built all of it, and the picture stood still for three seconds.
   const there=app.menu.arrived?.(drive.d)
   if(there)await there

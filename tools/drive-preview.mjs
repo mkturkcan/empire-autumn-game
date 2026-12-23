@@ -23,7 +23,7 @@ export function previewDatabase(host=randomKey()){
 }
 
 const types={'.html':'text/html;charset=utf-8','.css':'text/css;charset=utf-8','.js':'text/javascript;charset=utf-8',
-  '.webp':'image/webp','.png':'image/png','.mp3':'audio/mpeg','.svg':'image/svg+xml'}
+  '.webp':'image/webp','.png':'image/png','.mp3':'audio/mpeg','.m4a':'audio/mp4','.svg':'image/svg+xml'}
 export async function previewDrive({port=0,root='dist',now=Date.now}={}){
   const files=resolve(root)+sep
   const {db,host,env}=previewDatabase()

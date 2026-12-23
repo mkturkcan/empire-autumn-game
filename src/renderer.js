@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {boscoData} from './bosco.js'
-import {handheld,SurfaceImages} from './surface-images.js'
+import {SurfaceImages} from './surface-images.js'
 import {prepareCoachView,beginCoachView} from './coach-lod.js'
 import {riflesso,lacquer} from './vernice.js'
 import {Specchio} from './specchio.js'
@@ -40,7 +40,7 @@ import {reflectionBand} from './reflection-band.js'
 import {signage} from './signage.js'
 import {surfaceMaterials} from './surface.js'
 import {terraLieve} from './lieve.js'
-import {lite as leggera,rich,ricche,machine,filtro,contorni} from './leggero.js'
+import {lite as leggera,rich,ricche,machine,apparecchio,filtro,contorni} from './leggero.js'
 import {Contorni} from './contorni.js'
 import {dettaglio} from './dettaglio.js'
 import {largo} from './largo.js'
@@ -59,6 +59,7 @@ import {CrashFX} from './crash-fx.js'
 import {loadVillages} from './villages.js'
 import {SunCache,shadowTarget,bareShadow} from './sun-cache.js'
 import {scalo} from './sgombero.js'
+import {arrivi} from './arrivi.js'
 import {parco,fermo} from './parco.js'
 import {intero,scarta,liste} from './risparmio.js'
 import {intere,torna} from './pieno.js'
@@ -143,7 +144,9 @@ export class Renderer {
     capofila(this.r.getContext()) // (flat values come from the first corner: before anything is drawn)
     largo(this.r.getContext()) // (Display P3 where the screen has it)
     // Until the warm-up is through: pictures reach their textures by a copy on the card.
-    scalo(this.r.getContext())
+    // (it is Windows' Direct3D that keeps a second copy without this; a phone has pictures of its own way, arrivi.js)
+    if(!arrivi.on||/direct3d/i.test(machine.name))scalo(this.r.getContext())
+    arrivi.apri(this.r)
     parco(this.r) // (fewer questions and calls per draw)
     liste(this.r.getContext()) // (a Mac: a list of corners that changes stops nobody, risparmio.js)
     if(rich)this.finezza=dettaglio(this.r.getContext()) // (textures as fine as the finished picture, not as the scene below it)
@@ -194,8 +197,7 @@ export class Renderer {
     }catch{return ''}
   }
   async prepare(index=0,redraw){
-    this.handheld=handheld(globalThis.matchMedia?.('(pointer:coarse)').matches,this.canvas.clientWidth,this.canvas.clientHeight)
-    const images=this.images=new SurfaceImages(this.handheld,index,this.r.capabilities.maxTextureSize,redraw)
+    const images=this.images=new SurfaceImages(apparecchio.halves,index,this.r.capabilities.maxTextureSize,redraw)
     // The scenery of the first picture (main.js sets where: this.from), for the preset it is drawn with. The worker makes it while this
     // thread sets up everything else; built here, in the first draw, it held the loading picture for two seconds more.
     const plan=profiles[index]??this.view,from=this.from||0
@@ -224,7 +226,7 @@ export class Renderer {
     maps.signs={value:signage()}
     // Ground, bark and leaf atlases are seen at grazing angles along the
     // whole road. Desktop GPUs filter them at the hardware maximum.
-    if(!this.handheld){
+    if(apparecchio.sharp){
       const top=this.r.capabilities.getMaxAnisotropy()
       for(const [key,{value:t}] of Object.entries(maps))
         if(t?.isTexture&&!['luce','tramonto','aretes'].includes(key))t.anisotropy=filtro(Math.max(t.anisotropy,top),key==='signs'?'lettere':/^(bark|schist|slate)$/.test(key)?'corteccia':'rumore')
@@ -358,11 +360,10 @@ export class Renderer {
     this.r.setRenderTarget(this.farMap);this.r.clear();this.r.setRenderTarget(null)
     this.u.shadeFar.value=this.farMap.depthTexture
     // The light game on real roads: three maps that roll along with the car. Contact, main, wide: texels across.
-    const strong=machine.power>=2&&!this.handheld
-    this.rullo=rulla?new Rullo(this.r,this.u,(rich?[4096,4096,2048]:strong?[2048,4096,2048]:machine.power>.5?[1280,2560,1536]:[1280,1536,1024]).map(n=>Math.min(n,this.r.capabilities.maxTextureSize))):null
+    this.rullo=rulla?new Rullo(this.r,this.u,apparecchio.shadows(machine.power,rich).map(n=>Math.min(n,this.r.capabilities.maxTextureSize))):null
     if(this.rullo)this.shadowTex=this.rullo.levels[1].map
     // The full game keeps the fine map near the car, and beyond it one that rolls: 900 m across, on every preset.
-    this.lunga=real&&!rulla&&!this.handheld?new Rullo(this.r,this.u,beyond(this.view,this.r)):null
+    this.lunga=real&&!rulla?new Rullo(this.r,this.u,beyond(this.view,this.r)):null
     this.shadowDepth=new T.MeshDepthMaterial({side:T.DoubleSide})
     this.shadowDepth.colorWrite=false
     this.mirrorTex=target(720,405,false,true)
@@ -499,7 +500,7 @@ export class Renderer {
   resize(exportPixels=0){
     this.width=Math.max(2,this.canvas.clientWidth);this.height=Math.max(2,this.canvas.clientHeight)
     const ratio=this.width/this.height
-    const fit=scale=>screenScale(this.width,this.height,devicePixelRatio,scale,renderPixelCap(this.view,this.handheld,this.fine))
+    const fit=scale=>screenScale(this.width,this.height,devicePixelRatio,scale,renderPixelCap(this.view,this.fine))
     const factor=exportPixels?Math.min(4096/Math.max(this.width,this.height),Math.sqrt(exportPixels/(this.width*this.height))):fit(this.interi?this.view.scale||1:this.scale)
     const w=Math.max(2,Math.round(this.width*factor)),h=Math.max(2,Math.round(this.height*factor))
     this.camera.aspect=ratio
@@ -535,7 +536,7 @@ export class Renderer {
     // .6 of that while the game runs (the lamps have columns of their own, riflessi.js): it cost 14 ms at 4K. At half, a pole in a pool had teeth.
     if(this.view.locked&&this.adaptive&&!exportPixels)ms=(real?this.mirrorShare??.6:ms)*Math.min(1,dispW/W)
     const [bw,bh]=(this.view.locked||this.view.lite)&&this.adaptive?[W,H]:[w,h]
-    if(real&&!this.handheld)ms=Math.max(ms,(this.view.lite?240:400)/bh) // fewer lines stand as blocks in the puddles
+    if(real)ms=Math.max(ms,(this.view.lite?apparecchio.mirror:400)/bh) // fewer lines stand as blocks in the puddles
     const mw=Math.max(144,Math.round(ms*bw)),mh=Math.max(108,Math.round(ms*bh))
     const anew=this.mirrorTex.width!==mw||this.mirrorTex.height!==mh
     if(anew)this.mirrorTex.setSize(mw,mh)
@@ -592,7 +593,7 @@ export class Renderer {
       g.visible=offset<ahead&&offset+CHUNK> -back
       const {panel,farCount,works,worksCount,bankDepth}=g.userData
       if(bankDepth)bankDepth.visible=g.visible&&offset>=-223&&offset<203
-      const far=offset>71*this.view.verge||offset< -153*this.view.verge
+      const far=offset>(rich?165:71)*this.view.verge||offset< -153*this.view.verge
       if(g.visible&&panel)panel.drawRange.count=far?farCount:Infinity
       if(g.visible&&works){
         const {contour,worksFull}=g.userData
@@ -607,6 +608,7 @@ export class Renderer {
     this.mainTarget=target(1,1,true,false,contorni)
     this.contorni=new Contorni(this)
     this.optics=new Optics(this.mainTarget,this.u)
+    this.precipitation.near?.join(this.optics,this.pioggia.plume) // (before anything is drawn: sopra.js)
     this.graffio=new Graffio(this.u);this.graffio.velo=new Veli(this.camera) // (crash-fx.js brings its own with the first blow, the mist of the wheels is there before)
     this.optics.cars=this.localCars // the resolve follows each of them (optics.js follow)
     this.motion=true
@@ -988,6 +990,7 @@ export class Renderer {
   }
   draw(s,time,orbit,still=false,hold=false){
     this.waiting=false
+    if(arrivi.on&&(arrivi.raw||arrivi.waiting))arrivi.giro() // (a phone: one picture that came on the way goes up, or into blocks)
     this.finezza?.(this.sceneHeight/this.canvas.height,still?-1:0) // (at rest many samples come together in each point)
     this.r.info.reset()
     const d=s.d
@@ -1078,7 +1081,7 @@ export class Renderer {
     else{
     this.sunCache.advance(this.u,d,this.u.clock.value,!!request)
     if(request){this.shadow(request);this.busy=calm}
-    const cascade=!this.lunga&&!this.handheld&&this.view.cascade&&Math.min(this.view.cascade,this.r.capabilities.maxTextureSize)
+    const cascade=!this.lunga&&this.view.cascade&&Math.min(this.view.cascade,this.r.capabilities.maxTextureSize)
     const lag=Math.abs(d-this.farMark)
     if(this.lunga){this.lunga.fit(this.r,beyond(this.view,this.r));if(this.lunga.update(this,d,this.force||still||!!orbit,this.busy)>2)this.busy=calm}
     else if(!cascade)this.u.shadeFarPixel.value=0

@@ -5,7 +5,7 @@ import {binary} from './asset.js'
 import {profiles} from './fidelity.js'
 import {CHUNK,roadPoint,heading,real} from './route.js'
 import {STRIDE,CESPO} from './scatter.js'
-import {rich} from './leggero.js'
+import {rich,lite} from './leggero.js'
 import {plantMaterials} from './vegetation.js'
 import {cartaMaterial} from './carte.js'
 import {rockMaterials} from './roccia.js'
@@ -25,7 +25,7 @@ import {Pietra} from './pietra.js'
 import {Argine} from './argine.js'
 import {StoneView} from './stone-view.js'
 import {GroveView,fit} from './grove-view.js'
-import {OLTRE,POCO,piccoli} from './cambio.js'
+import {POCO,piccoli,FRONDA,AGHI,AMPIA,CESPI,ampio,folla} from './cambio.js'
 import {Controluce} from './controluce.js'
 import {Filare} from './filare.js'
 import {Massi} from './masso.js'
@@ -184,8 +184,13 @@ export class Nature {
     this.density=1
     this.view=profiles[2]
     this.farRecords=new WeakMap()
-    this.selection=new Float32Array(160000*STRIDE)
-    this.bucket=new Uint8Array(160000)
+    this.room(lite&&!rich?24000:160000)
+  }
+  // Space for n plants of a survey; what is already in it stays.
+  room(n){
+    const a=new Float32Array(n*STRIDE),b=new Uint8Array(n)
+    if(this.selection){a.set(this.selection);b.set(this.bucket)}
+    this.selection=a;this.bucket=b
   }
   silhouettes(chunk){
     // Beyond the rock belt only trees are tall enough to reach the sky.
@@ -234,10 +239,12 @@ export class Nature {
       if(this.mat)dirada(this.sets,this.view.plants??1,this.mat.uniforms) // fewer, wider shoots on the needle trees
       // (the light game: crowns with branches only to 25 m, they were half of its picture; on a strong Mac to 90, beyond 58 with half of the triangles
       // (grove-view.js): nearer than 50 m nothing in the middle of the picture may turn from a card into a tree)
-      this.woodView={...this.view,limbs:this.view.limbs*(snow?.86:1),crown:Math.min(this.view.crown,this.view.lite&&real?this.view.rich?snow?44:90:25:snow?120:150)}
+      this.woodView={...this.view,limbs:this.view.limbs*(snow?.86:1),crown:Math.min(this.view.crown,this.view.lite&&real?this.view.rich?snow?64:90:25:snow?120:150)}
     }
     return this.woodView
   }
+  // Where trees of boughs and leaves give way to their cards. (rich: late and quickly, and as far out as the triangles of this place allow, cambio.js ampio)
+  border(){const v=this.wood,k=v.rich?ampio.value:1;this.mat.uniforms.woodRange.value.set(v.limbs,v.crown*k*(v.rich?.8:.59),v.crown*k,v.forest)}
   populate(d,force=false,orbit=false,driver=false,camera=null){
     this.wind()
     this.lontano?.update(camera)
@@ -256,6 +263,7 @@ export class Nature {
         }
       }
       this.groveView.update(camera,this.wood,false,update&&!!this.falesia?.dirtyMask)
+      this.border()
       return
     }
     this.last=d;this.orbit=!!orbit;this.driver=driver;this.lastDensity=this.density
@@ -270,7 +278,9 @@ export class Nature {
     const aperture=camera?Math.max(.92,Math.tan(camera.fov*Math.PI/360)*camera.aspect+.193):2.73
     this.mat.uniforms.woodAnchor.value.set(eye.x,eye.z)
     this.mat.uniforms.woodScale.value=density
-    this.mat.uniforms.woodRange.value.set(view.limbs,view.crown*(view.rich?.8:.59),view.crown,view.forest) // (rich: late and quickly, the painted card has leaves four times as coarse)
+    this.border()
+    // (the rich form: as far as the lists may ask for before the next survey, grove-view.js affolla)
+    const crown=view.crown*(view.rich?Math.min(AMPIA,ampio.value+.12):1),vicino=view.rich?Math.min(AMPIA,folla.value.y+.12):1
     // (through a hairpin one looks at trees whose station lies behind: they stay whole for 185 m)
     const rearTrees=orbit?view.back-10:real?218:driver?148:125
     this.mat.uniforms.woodRear.value=rearTrees
@@ -278,9 +288,9 @@ export class Nature {
     for(const o of this.sets){o.count=0;o.short=0;o.casters=0}
     let length=0
     this.massi.begin(view.stone+9)
-    const selected=this.selection,bucket=this.bucket
+    let selected=this.selection,bucket=this.bucket
     const push=(items,j,id,band,skip=0)=>{
-      if(length>=bucket.length)throw Error('Visible vegetation exceeded the survey budget')
+      if(length>=bucket.length){this.room(2*length);selected=this.selection;bucket=this.bucket}
       const offset=length*STRIDE
       for(let r=0;r<STRIDE;r++)selected[offset+r]=items[j+r]
       if(skip)selected[offset+7]=skip
@@ -296,7 +306,7 @@ export class Nature {
         if(id===17)continue
         const dx=items[j+12]-eye.x,dz=items[j+14]-eye.z
         if(id>=CESPO&&id<CESPO+3){
-          if(this.brush&&dx*dx+dz*dz<(view.crown+9)**2&&(orbit||dz*fz+dx*fx>-14))push(items,j,id===CESPO?14:id-CESPO+23,0)
+          if(this.brush&&dx*dx+dz*dz<(CESPI[1]+9)**2&&(orbit||dz*fz+dx*fx>-14))push(items,j,id===CESPO?14:id-CESPO+23,0)
           continue
         }
         // Sottobosco, Pietra and Argine are culled independently.
@@ -319,14 +329,14 @@ export class Nature {
         if(id===23){
           if(range>29*density+6||!orbit&&(depth< -10||offset>aperture*(depth+12)+5))continue
         }else if(id<=4){
-          if(range>view.crown+13)continue
+          if(range>crown+13)continue
           // Include the full reflection fade plus the movement between
           // population updates. A change of bucket has zero visible area.
           band=range<19*density+8.8?0:range<32*density?1:2
           if(!orbit&&depth< -32*density-6)continue
           // small trees leave the hero set sooner (vegetation.js reachLod)
           const reachLod=Math.min(1,Math.max(.32,Math.hypot(items[j+4],items[j+5],items[j+6])*2.6))
-          const hero=(orbit||depth>-15&&offset<aperture*(depth+14)+14)&&range<view.limbs*reachLod*(id>2?OLTRE:1)+9
+          const hero=(orbit||depth>-15&&offset<aperture*(depth+14)+14)&&range<(view.rich?vicino*(id>2?AGHI[1]:FRONDA[1]*reachLod):view.limbs*reachLod)+(view.rich?11:9)
           if(hero)push(items,j,id,band,2)
           push(items,j,id+18,band,hero?1:0)
           continue
@@ -388,6 +398,7 @@ export class Nature {
       upload(m.instanceColor,m.count)
     }
     this.groveView.update(camera,this.wood,true,update)
+    this.border()
     if(this.mirrorView)this.mirrorView.active=false // (its list is older than the trees)
   }
   // The wet road is pass 1 with its camera. The sun maps are pass 3. With camera and plan of the near one the trees are

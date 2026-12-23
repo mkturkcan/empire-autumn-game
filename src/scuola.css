@@ -1,0 +1,65 @@
+/* The school of the touch controls (scuola.js): the choice of the steering, then one line at the upper edge and a ring round the control it speaks of.
+   Everything but the inside of the ring is a little darker; the road stays to be seen, for the car is moving. */
+#scuola{position:absolute;inset:0;z-index:7;pointer-events:none;text-shadow:none;transition:opacity .2s linear;--dim:#c9d6ce}
+#scuola[hidden]{display:none}
+#scuola.away{opacity:0}#scuola.away *{pointer-events:none!important}
+#scuola .anello{position:absolute;box-sizing:border-box;border:2.5px solid var(--gold);opacity:0;box-shadow:0 0 0 200vmax #04100c66;
+  transition:left .42s var(--out),top .42s var(--out),width .42s var(--out),height .42s var(--out),border-radius .42s var(--out),opacity .25s linear}
+#scuola .anello.in{opacity:1}
+#scuola .pollice{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;opacity:0;
+  background:radial-gradient(circle at 40% 34%,#fff 30%,#e9eeea 72%,#cfd8d2);box-shadow:0 0 0 6px #ffffff3d,0 3px 12px #000a}
+#scuola [data-show=slide] .pollice{animation:scuolaSlide 2.8s ease-in-out infinite}
+#scuola [data-show=both] .pollice{animation:scuolaBoth 3s ease-in-out infinite}
+#scuola [data-show=press] .pollice{animation:scuolaPress 2.6s ease-in-out infinite}
+#scuola.tocca .pollice{animation-name:none}
+@keyframes scuolaSlide{0%,100%{opacity:.92;transform:translateX(0)}28%{opacity:.92;transform:translateX(-118%)}72%{opacity:.92;transform:translateX(118%)}}
+@keyframes scuolaBoth{0%{opacity:0;transform:translateX(-86%) scale(1.3)}12%,38%{opacity:.92;transform:translateX(-86%)}48%{opacity:0;transform:translateX(-86%) scale(1.3)}52%{opacity:0;transform:translateX(86%) scale(1.3)}64%,88%{opacity:.92;transform:translateX(86%)}100%{opacity:0;transform:translateX(86%) scale(1.3)}}
+@keyframes scuolaPress{0%{opacity:0;transform:scale(1.35)}16%,52%{opacity:.92;transform:none}78%{opacity:.92;transform:translateY(46%)}100%{opacity:0;transform:translateY(46%) scale(1.35)}}
+#scuola .lavagna{position:absolute;left:50%;top:calc(var(--bottom) + 54px);translate:-50% 0;display:flex;align-items:center;gap:.9em;width:max-content;max-width:calc(100vw - 44px);box-sizing:border-box;padding:.72em 1.5em .66em 1.35em;
+  font-size:clamp(15px,calc(4.7*var(--vh)),23px);line-height:1.14;white-space:nowrap;isolation:isolate;transition:opacity .2s linear,transform .3s var(--out)}
+#scuola .lavagna:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:#06120ef0;box-shadow:inset .22em 0 var(--gold)}
+#scuola .art:empty,#scuola .what>:empty{display:none}
+#scuola .art svg{display:block;width:3.4em;height:2.35em;color:var(--gold)}
+#scuola .what{display:grid;gap:.16em}#scuola .what b{font-weight:640}#scuola .what small{font-size:.74em;font-weight:500;color:var(--dim)}
+#scuola .voci{display:grid;grid-template-columns:auto auto;gap:.62em 1.5em}
+#scuola .voci span{display:flex;align-items:center;gap:.52em;font-size:.84em;font-weight:600}#scuola .voci svg{flex:none;width:1.4em;height:1.4em;color:var(--gold)}
+#scuola .corsa{position:absolute;left:0;right:0;bottom:-3px;height:3px;background:var(--gold);transform:scaleX(0);transform-origin:0 50%}
+#scuola .tick{position:absolute;inset:0 auto 0 calc(100% + .1em);width:2.1em;display:grid;place-items:center;isolation:isolate;opacity:0;transform:translate3d(-.9em,0,0)}
+#scuola .tick:before{content:"";position:absolute;inset:0;z-index:-1;background:#1d6a45;transform:skewX(calc(-1*var(--lean)))}
+#scuola .tick svg{width:1.15em;height:1.15em;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:square;stroke-dasharray:24;stroke-dashoffset:24}
+#scuola .done .tick{opacity:1;transform:none;transition:opacity .1s linear,transform .24s var(--out)}#scuola .done .tick path{stroke-dashoffset:0;transition:stroke-dashoffset .22s .08s linear}
+#scuola .altro{justify-self:start;min-height:36px;padding:0 1em;border:0;background:#ffffff1f;color:inherit;font:600 .82em/1 var(--type-text)}
+
+#scuola .salta{position:absolute;left:50%;bottom:var(--safeB,12px);translate:-50% 0;z-index:2;min-width:92px;min-height:42px;padding:0 1.4em;border:0;background:none;color:var(--white);font:600 14px/1 var(--type-text);isolation:isolate}
+#scuola .salta:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:#06120ec9;box-shadow:inset 0 0 0 1px #dcefe440}
+
+#scuola .scelta{position:absolute;inset:0;display:none;align-content:center;justify-items:center;gap:clamp(8px,calc(3.2*var(--vh)),18px);padding:0 max(env(safe-area-inset-right),16px) clamp(34px,calc(11*var(--vh)),58px) max(env(safe-area-inset-left),16px);background:#04100cb0;pointer-events:auto}
+#scuola[data-step=scelta] .scelta{display:grid;animation:scuolaIn .32s var(--out) both}
+#scuola[data-step=scelta] :is(.lavagna,.anello){opacity:0}
+@keyframes scuolaIn{from{opacity:0;transform:translateY(10px)}}
+#scuola h2{margin:0;font:400 clamp(22px,calc(7.6*var(--vh)),36px)/1 var(--type-show);text-transform:uppercase;letter-spacing:.004em}
+#scuola .scelta>div{display:grid;grid-template-columns:repeat(3,minmax(0,13.6rem));gap:clamp(8px,1.7vw,18px);justify-content:center;width:100%}
+#scuola .scelta button{position:relative;isolation:isolate;display:grid;grid-template-rows:1fr auto auto;justify-items:start;gap:.34em;min-height:clamp(120px,calc(43*var(--vh)),196px);padding:12px 18px 13px 20px;border:0;background:none;color:var(--white);text-align:left;font:500 14px/1.25 var(--type-text)}
+#scuola .scelta button:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-5deg);background:linear-gradient(180deg,#17402f,#0b1f18);box-shadow:inset 0 2px #dcefe438;transition:background .15s linear}
+#scuola .scelta button.chosen:before{box-shadow:inset 0 3px var(--gold)}
+#scuola .scelta button:active:before{background:linear-gradient(90deg,#ffb52e,#ffc766)}#scuola .scelta button:active{color:var(--ink)}
+#scuola .scelta b{font:400 clamp(19px,calc(6.2*var(--vh)),27px)/1 var(--type-show);text-transform:uppercase}
+#scuola .scelta small,#scuola .scelta p{margin:0;font-size:13px;line-height:1.25;color:var(--dim)}#scuola .scelta button:active small{color:inherit}
+#scuola .arte{place-self:center;color:var(--gold)}
+#scuola .pista{position:relative;width:112px;height:44px;border-radius:22px;box-shadow:inset 0 0 0 1.5px #eff4f46b}
+#scuola .pista i{position:absolute;left:38px;top:4px;width:36px;height:36px;border-radius:50%;background:var(--gold);animation:scuolaPista 3s ease-in-out infinite}
+@keyframes scuolaPista{0%,100%{transform:none}28%{transform:translateX(-33px)}72%{transform:translateX(33px)}}
+#scuola .tasti{display:flex;gap:9px}#scuola .tasti svg{box-sizing:border-box;width:50px;height:46px;padding:10px;border-radius:12px;color:var(--white);box-shadow:inset 0 0 0 1.5px #eff4f46b;animation:scuolaTasto 3s ease-in-out infinite}
+#scuola .tasti svg:last-child{animation-delay:1.5s}
+@keyframes scuolaTasto{0%,8%{background:none;color:var(--white)}16%,40%{background:var(--gold);color:var(--ink)}50%,100%{background:none;color:var(--white)}}
+#scuola .giro svg{display:block;width:98px;height:68px;animation:scuolaGiro 3s ease-in-out infinite}
+@keyframes scuolaGiro{0%,100%{transform:none}28%{transform:rotate(-19deg)}72%{transform:rotate(19deg)}}
+@media (orientation:portrait){
+  #scuola .scelta>div{grid-template-columns:minmax(0,24rem)}
+  #scuola .scelta button{min-height:96px;grid-template:1fr 1fr/118px 1fr;column-gap:18px;align-items:end}#scuola .scelta button .arte{grid-row:1/3;place-self:center}#scuola .scelta small{align-self:start}
+  #scuola h2{font-size:clamp(21px,6.4vw,34px)}#scuola .lavagna{font-size:clamp(15px,4.5vw,22px);top:calc(var(--bottom) + 104px);white-space:normal}#scuola .salta{bottom:calc(var(--safeB,12px) + var(--u,60px)*1.95)}
+}
+@media (max-height:350px){#scuola .scelta p{display:none}}
+@media (prefers-reduced-motion:reduce){#scuola *{animation-duration:6s!important}#scuola .anello{transition:opacity .2s linear}}
+/* Turned like a wheel: nothing to slide any more, as soon as the phone has said how it is held. */
+#hud.steerTilt.tilting .touchSteer{display:none}

@@ -8,7 +8,7 @@
 // the vertex shader reads height, canopy, conifer share and distance to the
 // road and grows, picks and colours each tree from its world position.
 import * as T from 'three'
-import {real,realCover,landCover,conifer,roadPoint,sidePoint,groundPoint,LENGTH,CHUNK} from './route.js'
+import {real,realCover,landCover,conifer,roadPoint,groundPoint,LENGTH,CHUNK} from './route.js'
 import {farWoodMaterial} from './vegetation.js'
 import {ribbon} from './crinale.js'
 import * as Far from './real-far.js'
@@ -20,6 +20,7 @@ import {lite} from './leggero.js'
 import {built} from './vicinanza.js'
 import {ventoGLSL,ramaGLSL} from './vento.js'
 import {Semina,campo} from './semina.js'
+import {PASSO,FITTO,MOLTI,ISOLE,filaVert,altaFila} from './fila.js'
 
 const {sin,cos,floor,ceil,min,max,round,sqrt}=Math
 // (Math.hypot leaves its numbers on the heap: 200 KB a frame from here alone)
@@ -54,7 +55,7 @@ varying vec2 vAria;
 ${ventoGLSL}${ramaGLSL}
 #endif
 float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-${mixGLSL}${versanteGLSL}${seggioGLSL}
+${mixGLSL}${versanteGLSL}${seggioGLSL}${filaVert}
 // the two triangles of the skyline mesh (real-far.js), so no tree floats
 float landAt(vec2 xz,float gone,out vec2 slope){
   vec2 g=clamp((xz-farGrid.xy)/farGrid.z,vec2(0.),vec2(textureSize(farHeight,0))-1.001);
@@ -93,9 +94,10 @@ void main(){
   if(farMap.w<.5&&road<146.+6.*s1){
     float edge=delta<0.?woodRear:woodRange.w;
     keep=max(smoothstep(.824*woodRange.w,woodRange.w,dist),smoothstep(.866*edge,edge,abs(delta)));
-    if(keep<.001)return;
+    if(keep<.001${real?.treeline?'&&(plot.z>1.5||dist<70.)':''})return;
   }
-  if(w.b<.12||s1>smoothstep(.05,.75,w.b)*.96)return;
+  if(w.b<.12)return;
+  ${real?.treeline?'':'if(s1>smoothstep(.05,.75,w.b)*.96)return;'}
   vec2 no=textureLod(vieta,(xz-vietaMap.xy)*vietaMap.zw,0.).rg;
   if(no.r>.5)return;
   vec2 slope;
@@ -120,6 +122,7 @@ void main(){
   // (on the 20 m survey mesh soil ends sooner: the rule of real-far.js bareGLSL)
   if(h1(xz*.53+2.9)<${Far.farLand?'smoothstep(.33,.45,(1.-ny)*(nuovo?.75:1.)+.2*(textureLod(fields,xz*.0113+.31,0.).r-.5))':'smoothstep(.46,.62,1.-ny+.3*(textureLod(fields,xz*.00564,0.).b-.5))'})return;
   float E=y+${(real?.datum??0).toFixed(1)};
+  ${real?.treeline?`{vec4 f=textureLod(fields,xz*${ISOLE[0]}+${ISOLE[1]},0.);if(mix(s1,1.-smoothstep(${ISOLE[2]},${ISOLE[3]},.55*f.r+.45*f.b),smoothstep(${(real.treeline-90).toFixed(1)},${(real.treeline+10).toFixed(1)},E))>smoothstep(.05,.75,w.b)*.96)return;}`:''}
   // north faces and heights are colder: hemlock and fir, bare birch
   float north=dot(slope,vec2(${(-Math.sin(real?.rot??0)).toFixed(3)},${(-Math.cos(real?.rot??0)).toFixed(3)}))*-1.;
   vec4 na=textureLod(fields,xz*.00213+vec2(.31,.17),0.),nb=textureLod(fields,xz*.0071+vec2(.71,.43),0.);
@@ -167,8 +170,12 @@ void main(){
   vec2 wide=(con?vec2(slot>3.5?1.05+.4*s1:.7+.25*s1,.85+.3*s5):slot>1.5?vec2(.62+.5*s1,.72+.5*s5):
     // (oak and maple in a closed stand: taller than wide, no lawn trees)
     vec2(.42+.3*s1,.92+.4*s5))*(plot.z<1.5?vec2(1.):plot.z<3.?vec2(1.45,1.08):vec2(2.3,1.2));
-  // egg, vase or cone out of one picture: every crown has its own taper
-  wide.x*=1.+(position.y-.55)*(con?.3*(s5-.5):slot>1.5?.1+1.1*s6:1.1*s6-.45);
+  // (the closed fir wood of the heights: rows of several, fila.js)
+  float folla=0.,quadro=size.x*scale*(.86+.3*s1)*(plot.z<1.5?1.:plot.z<3.?1.25:1.9);
+  if(con&&slot>3.5&&E>850.&&pine>.7&&basso<.5)folla=clamp(ceil(${(FITTO*TILE/SIDE/PASSO).toFixed(3)}*plot.z/quadro),3.,${MOLTI}.);
+  ${real?.treeline?`if(keep<.999){${altaFila}if(keep<.001)return;}
+  `:''}// egg, vase or cone out of one picture: every crown has its own taper
+  if(folla<.5)wide.x*=1.+(position.y-.55)*(con?.3*(s5-.5):slot>1.5?.1+1.1*s6:1.1*s6-.45);
   vec2 toward=to/max(dist,1.),right=vec2(toward.y,-toward.x);
   bool bare=fallCode>.0004&&(level>6.5||snowCover>.3&&fract(s1*37.)>(slot<.5?.6:slot<1.5?.5:.36));
   float pineTree=con&&slot<3.5&&basso<.5?step(.7,fract(s3*61.7)):0.;
@@ -190,6 +197,11 @@ void main(){
   if(ciglio)giu=max(giu,tolto*(.3+.22*s5)*size.y*wide.y);
   P=vec3(xz.x,y-drop-(1.6+giu)*scale,xz.y)+vec3(right.x,0.,right.y)*(position.x*size.x*scale*wide.x+lean*position.y*size.y*scale)+vec3(0.,(position.y*size.y-.84)*scale*wide.y,0.);
   N=vec3(toward.x,.1,toward.y);
+  if(folla>.5){
+    float su=dot(slope,right),w=quadro*(1.+(folla-1.)*${PASSO}),tall=size.y*scale*wide.y;
+    P=vec3(xz.x+right.x*position.x*w,y-drop-1.6*scale+(position.y*size.y-.84)*scale*wide.y+su*position.x*w,xz.y+right.y*position.x*w);
+    coord=vec2(2.+(position.x+.5)*w/quadro*.125,position.y*.125);tile=filaPasso(folla,(dot(slope,toward)-(cameraPosition.y-y)/dist)/tall)+.25;N.y=su*quadro/tall;
+  }
   // crowns differ in lightness more than in hue
   Vcolor=vec3(con?.68+.5*fract(s4*13.7):.52+.66*fract(s4*13.7));
   // (a stand has its tone, a tree a little of its own; the hill does the rest)
@@ -293,10 +305,9 @@ export function inSight(tiles,x,y,z,sky=new Float32Array(BINS)){
 function stand(x,z,E){
   const land=Far.farLand,tl=real.treeline,c=landCover(x,z),cls=c&15
   let cover=(cls===0||cls===5||cls===7)?(c>>4)/15:0
-  // Whiteface: closed stunted fir under the thin mapped canopy
-  // (and dwarf fir in the lee of the rocks for another 90 m above the line)
-  if(tl&&E>900&&E<tl+90)cover=max(cover,.8*(1-max(0,(E-tl+20)/110)))
-  if(tl)cover*=1-min(1,max(0,(E-tl-20)/80))
+  // Whiteface: closed stunted fir under the thin mapped canopy, and dwarf fir in the lee of the rocks for another hundred metres above the line. Above the line
+  // it stands in islands (fila.js). The ground asks by the same heights: crinale.js, woodCover().
+  if(tl&&E>900){const k=min(1,max(0,(E-tl-10)/110));cover=max(cover,.8)*(1-k*k*(3-2*k))}
   // lakes, bogs and wet meadows of the survey
   if(land?.water||land?.open){
     const i=round((x-land.x0)/land.step),j=round((z-land.z0)/land.step),q=j*land.w+i
@@ -371,10 +382,8 @@ function maps(){
       if(r<near[k]){near[k]=r;px[k*4+1]=round(255*min(1,max(0,d/LENGTH)))}
     }
   }
-  // Where the corridor really plants: beyond 32 m its columns run along world x
-  // (sidePoint), so a stretch of road that heads that way leaves cells empty.
-  const planted=new Uint8Array(w*h)
-  for(let d=da;d<=fino;d+=10)for(let l=-144;l<=144;l+=16){const p=sidePoint(d,l),i=floor((p.x-g.x0)/CELL),j=floor((p.z-g.z0)/CELL);if(i>=0&&j>=0&&i<w&&j<h)planted[j*w+i]=1}
+  // Where the corridor plants: out to 150 m from the road, whichever way it heads (scatter.js, place).
+  const planted=near.map(r=>r<=146?1:0)
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const k=j*w+i,x=g.x0+(i+.5)*CELL,z=g.z0+(j+.5)*CELL
     const y=hgt[min(top.h-1,round((z-g.z0)/top.step))*top.w+min(top.w-1,round((x-g.x0)/top.step))],E=y+dat

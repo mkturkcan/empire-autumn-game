@@ -91,7 +91,7 @@ export function curve(p0,p1,out,R,crook,segs){
 }
 export function builder(){
   const pos=[],nor=[],uv=[],info=[],idx=[],lato=[],asse=[],vento=[]
-  return {pos,info,idx,lato,
+  return {pos,info,idx,lato,vento,
     // sprays also carry their offset from the socket and their face (turned)
     // w (attribute vento, for the wind): metres along the wood from the trunk (a side
     // branch and its twigs: where they leave the limb) | metres along the side branch
@@ -178,6 +178,7 @@ export function lontana(b,fine){
     const round=sides>6?[0,2,4,6,sides].filter((x,i,l)=>!i||x>l[i-1]):sides===5?[0,2,3,5]:sides===4?[0,1,3,4]:[...Array(ring).keys()],rows=[];for(let i=0;i<n;i+=2)rows.push(i);if(rows.at(-1)!==n-1){if(rows.length>1&&n%2===0&&n>3)rows.pop();rows.push(n-1)}
     for(let i=1;i<rows.length;i++)for(let s=1;s<round.length;s++){const a=st+rows[i-1]*ring,c=st+rows[i]*ring,u=round[s-1],v=round[s];out.push(a+u,c+u,a+v,a+v,c+u,c+v)}
   }
+  out.legno=out.length
   // strips and cards: runs of a, a+1, a+2, a+2, a+1, a+3, each row two corners on
   for(let i=0;i<I.length;){
     const a=I[i];if(wood.has(a)){i+=3;continue}
@@ -191,29 +192,33 @@ export function lontana(b,fine){
 }
 // The near leaf tree as it is sent from nine metres on: the same corners, half of the triangles. Rings that lie on the line between their neighbours are left out
 // (within tol metres). A twig with three sides does without the one that looks up: its outline is that of the three corners, and nobody stands above it. A spray
-// is two triangles without its fold, which the vertex program has opened by then (cambio.js PIEGA). out.foglie: the leaves alone, of the boughs that go last.
-export function snella(b,tol,last){
-  const I=b.idx,P=b.pos,wood=new Set(),out=[],foglie=[]
+// is two triangles without its fold, which the vertex program has opened by then (cambio.js PIEGA). out.lieve: farther off (within poco metres), a twig as two blades
+// of one piece. out.foglie: the leaves alone, and out.rade: of them the twigs whose number is no higher than fino, for a crown that is thinning out (cambio.js resta).
+export function snella(b,tol,poco){
+  const I=b.idx,P=b.pos,wood=new Set(),out=[],foglie=[],lieve=[],rade=[.72,.47,.25].map(fino=>Object.assign([],{fino}))
   for(const [st,sides,n] of b.canne??[]){
-    const ring=sides+1,keep=[0,n-1],C=[];for(let i=0;i<n;i++){const c=[0,0,0];for(let s=0;s<sides;s++)for(let k=0;k<3;k++)c[k]+=P[(st+i*ring+s)*3+k]/sides;C.push(c)}
+    const ring=sides+1,C=[];for(let i=0;i<n;i++){const c=[0,0,0];for(let s=0;s<sides;s++)for(let k=0;k<3;k++)c[k]+=P[(st+i*ring+s)*3+k]/sides;C.push(c)}
     for(let i=0;i<n*ring;i++)wood.add(st+i)
-    const cut=(i,j)=>{
-      if(j-i<2)return
-      const u=sub(C[j],C[i]),l=max(1e-9,dot(u,u));let far=0,at=-1
-      for(let h=i+1;h<j;h++){const v=sub(C[h],C[i]),e=len(sub(v,u.map(x=>x*clamp(dot(u,v)/l))));if(e>far){far=e;at=h}}
-      if(far>tol){keep.push(at);cut(i,at);cut(at,j)}
+    const rows=tol=>{
+      const keep=[0,n-1],cut=(i,j)=>{
+        if(j-i<2)return
+        const u=sub(C[j],C[i]),l=max(1e-9,dot(u,u));let far=0,at=-1
+        for(let h=i+1;h<j;h++){const v=sub(C[h],C[i]),e=len(sub(v,u.map(x=>x*clamp(dot(u,v)/l))));if(e>far){far=e;at=h}}
+        if(far>tol){keep.push(at);cut(i,at);cut(at,j)}
+      }
+      if(sides>9)for(let i=1;i<n-1;i++)keep.push(i);else cut(0,n-1)
+      return keep.sort((x,y)=>x-y)
     }
-    if(sides>9)for(let i=1;i<n-1;i++)keep.push(i);else cut(0,n-1)
-    keep.sort((x,y)=>x-y)
     let top=-1;if(sides===3){let h=-1e9;for(let s=0;s<3;s++){let y=0;for(let i=0;i<n;i++)y+=P[(st+i*ring+s)*3+1]+P[(st+i*ring+s+1)*3+1]-2*C[i][1];if(y>h){h=y;top=s}}}
-    for(let q=1;q<keep.length;q++)for(let s=0;s<sides;s++)if(s!==top){const a=st+keep[q-1]*ring+s,c=st+keep[q]*ring+s;out.push(a,c,a+1,a+1,c,c+1)}
+    for(const [to,keep] of [[out,rows(tol)],[lieve,rows(poco)]])for(let q=1;q<keep.length;q++)for(let s=0;s<sides;s++)if(s!==top){const a=st+keep[q-1]*ring+s,c=st+keep[q]*ring+s;to.push(a,c,a+1,a+1,c,c+1)}
   }
   for(let i=0;i<I.length;){
     const a=I[i];if(wood.has(a)){i+=3;continue}
     const folded=I[i+6]===a+1,two=folded?[a,a+2,a+3,a+3,a+2,a+5]:[a,a+1,a+2,a+2,a+1,a+3];i+=folded?12:6
-    out.push(...two);if((b.info[a*4+2]-.9)*5>=last)foglie.push(...two)
+    out.push(...two);foglie.push(...two)
+    const t=b.vento[a*4+3]%1;for(const l of rade)if(t<=l.fino)l.push(...two)
   }
-  out.foglie=foglie
+  out.foglie=foglie;out.lieve=[...lieve,...foglie];out.rade=rade
   return out
 }
 // A spruce that lies as a mat, seen from afar: every second bough of the middle mesh as one piece, by so much wider, and no wood. g: that mesh. A geometry of its

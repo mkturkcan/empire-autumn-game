@@ -676,7 +676,9 @@ void main(){
   // dabs only where a ledge stands out. (With a soft slope of white and runs down its side every boulder was an egg.)
   if(snowCover>.01&&!built){
     vec4 ne=textureGrad(fields,u*1.4+id,ux*1.4,uy*1.4);
-    float cade=vO.w+1.00*(.34*(ne.r-.5)+.24*(hi-.5)+.3*(.5-cav)),w=max(.05,.8*fwidth(cade));
+    // (far off the mesh has a few dozen corners, and the snow lay from one to the next, over the flank as well: there the point asks its own normal)
+    float posa=mix(vO.w,snowCover*smoothstep(.4,.8,n.y)*smoothstep(-.02,.1*S+.02,h),smoothstep(24.,60.,dist/S));
+    float cade=posa+1.00*(.34*(ne.r-.5)+.24*(hi-.5)+.3*(.5-cav)),w=max(.05,.8*fwidth(cade));
     fondo=max(smoothstep(.5,.95,cade),wedge);
     snow=snowCover*max(max(smoothstep(0.50-w,0.50+w,cade),wedge),0.85*smoothstep(.14,.3,nr.y-n.y+.3*(ne.g-.5)+.16*n.y)*smoothstep(-.15,.2,n.y));
     // (the rim turns down and out, and the rock right under it stands in its shade)

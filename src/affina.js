@@ -81,7 +81,7 @@ export function begin(renderer,again,busy,speed,held){
   card=renderer;gl=renderer.getContext();redraw=again;quiet=busy;begun=true
   setTimeout(sfoltisci,20e3)
   // Without the big pictures the other roads are only a few megabytes more, if the line is not a phone's.
-  if(!wants){if(!link?.saveData&&!Leggero.machine?.handheld)setTimeout(others,25e3);return}
+  if(!wants){if(!link?.saveData&&Leggero.apparecchio?.prefetch!==false)setTimeout(others,25e3);return}
   if(sleeps)look()
   // The first metres belong to the game: start when it has drawn for a moment.
   setTimeout(feed,900)

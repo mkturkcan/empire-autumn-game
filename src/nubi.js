@@ -23,12 +23,12 @@
 // shine where little cloud is left between them and the sun: none is drawn.
 import * as T from 'three'
 import {real,heading,LENGTH} from './route.js'
-import {lite,rich} from './leggero.js'
+import {lite,rich,apparecchio} from './leggero.js'
 
 // Periods in metres; each divides TILE, so the drift wraps without a seam.
 // N3: side of a noise volume. The light game has halves of everything: the same heads,
 // repeated sooner, longer steps, fewer looks toward the sun.
-const TILE=49152,FORM=4096,FINE=lite?384:768,N3=lite?64:128,ICE=lite?1024:2048
+const TILE=49152,FORM=4096,FINE=lite?384:768,N3=lite?64:128,ICE=lite?apparecchio.ice:2048
 // Panorama mapping: azimuth foveation, elevation foveation, dip below the
 // horizon (radians; the eye may stand 1000 m above the valley).
 export const FOV=.72,KEL=1.5,DIP=.035

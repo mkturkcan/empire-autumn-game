@@ -40,7 +40,7 @@ import {addLamp} from './lumi.js'
 import './luoghi-dati.js'
 import {piazzali,stalli} from './piazzali.js'
 import {scale} from './ottobre.js'
-import {Passaggio} from './cambio.js'
+import {Passaggio,LARGO} from './cambio.js'
 import {Quartiere,centro,intero} from './quartiere.js'
 import {intera,fette} from './primo.js'
 
@@ -196,7 +196,7 @@ export class Mesh{
     g.setAttribute('tint',new T.BufferAttribute(new Uint8Array(this.tint.subarray(0,n*4)),4,true))
     g.setAttribute('info',new T.BufferAttribute(this.info.slice(0,n*4),4,false))
     g.setIndex(n>65535?new T.Uint32BufferAttribute(this.idx,1):new T.Uint16BufferAttribute(this.idx,1))
-    this.pos=this.nrm=this.uv=this.tint=this.info=null
+    this.pos=this.nrm=this.uv=this.tint=this.info=null;this.idx=[]
     g.computeBoundingSphere()
     if(this.diviso){g.divisa=true;g.finestre=this.finestre?.geometry();g.vetrine=this.vetrine?.geometry()}
     return g
@@ -1747,8 +1747,11 @@ class Niente extends Mesh{vtx(){return 0}face(){}dolce(){}}
 const NIENTE=new Niente()
 // The car's reflection probe is a cube of 256 px a side: it takes the far
 // shells at any distance, or it would shade every baluster for nothing.
-const CELL=120,NEAR_CELL=60,NEAR_LOD=120
+const CELL=120,NEAR_CELL=60
 const FAR_BAND=[118,165],NEAR_BAND=[62,95] // metres from the car over which a point changes its level (cambio.js)
+// Near parts are built only where a car can get close enough to see them, 15 m off the road included. (Until Dec 23 up to 177 m from the road, for every machine:
+// on a phone they end at 62 m from the car.) SEMPLICE: from there on a house has the simple form for both levels.
+const VICINI=NEAR_BAND[1]*LARGO+15,SEMPLICE=150*Math.min(1,LARGO)
 // a house of the map in the way of the straight run past the road's ends
 const sulTratto=p=>p.some((a,i)=>{const b=p[(i+1)%p.length],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/1.5)||1
   for(let k=0;k<n;k++){const q=presso(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n);if((q.d<1||q.d>real.length-1)&&q.dist<PAVE+1.2)return true}return false})
@@ -1763,16 +1766,14 @@ export function* erigiCase(u){
   const cellOf=(x,z)=>{const i=Math.floor(x/CELL),j=Math.floor(z/CELL),key=i+','+j
     if(!cells.has(key)){const ox=(i+.5)*CELL,oz=(j+.5)*CELL;cells.set(key,{ox,oz,D:new Mesh(ox,oz,true),F:new Mesh(ox,oz),G:new Mesh(ox,oz)})}
     return cells.get(key)}
-  // near detail (sashes, rafter tails, icicles, yard things) in 60 m cells,
-  // drawn while the camera is within NEAR_LOD of the cell's centre, so every
-  // house up to 75 m away has it (a cell's corner is 42 m from its centre)
+  // near detail (sashes, rafter tails, icicles, yard things) in 60 m cells
   const nears=new Map()
   const nearOf=(x,z)=>{const i=Math.floor(x/NEAR_CELL),j=Math.floor(z/NEAR_CELL),key=i+','+j
     if(!nears.has(key)){const ox=(i+.5)*NEAR_CELL,oz=(j+.5)*NEAR_CELL;const X=new Mesh(ox,oz);X.siepi=new Siepi(ox,oz);nears.set(key,{ox,oz,X})}
     return nears.get(key)}
   // shrubs: fewer and larger sprays in the yards away from the road, only the
-  // core where single leaves can never show
-  const vicino=(x,z,d)=>{const X=nearOf(x,z).X;X.siepi.k=d<45?1:d<95?.55:0;X.Y=d>46?null:minuta(x,z);return X}
+  // core where single leaves can never show. (r: how far the thing reaches from its middle)
+  const vicino=(x,z,d,r=0)=>{if(d-r>VICINI)return NIENTE;const X=nearOf(x,z).X;X.siepi.k=d<45?1:d<95?.55:0;X.Y=d>46?null:minuta(x,z);return X}
   const drives=[]
   catasto.length=0;fari.length=0;solchi.clear()
   const stubNear=[]
@@ -1797,11 +1798,10 @@ export function* erigiCase(u){
     if(f.luogo){const q=f.luogo.fronte?.(kit(),f);if(q)fronts.push(q);continue}
     const seed=hash(cx*.0131+cz*.0071,k%7)*1000
     const base={signs,drives,near,yard:true,cars,G:c.G,occ,fronts};cantiere.f=f
-    // Never nearer than 150 m: its cell shows it from the road as it shows the
+    // Never nearer than that: its cell shows it from the road as it shows the
     // near edge of any far one, in the simple form. Both meshes get that.
-    if(dd.dist>150&&!f.name&&CASE.test('house'))building({...base,M:c.D,X:null,far:true,sola:true,yard:false,signs:[],cars:null,G:new Mesh()},f,seed,1)
-    // too far from the road for its near cell ever to be drawn: build none
-    else building({...base,M:c.D,X:dd.dist>NEAR_LOD+NEAR_CELL*.71+15?NIENTE:vicino(cx,cz,dd.dist),far:false},f,seed,0)
+    if(dd.dist>SEMPLICE&&!f.name&&CASE.test('house'))building({...base,M:c.D,X:null,far:true,sola:true,yard:false,signs:[],cars:null,G:new Mesh()},f,seed,1)
+    else building({...base,M:c.D,X:vicino(cx,cz,dd.dist,4+Math.max(...f.p.map(q=>Math.hypot(q[0]-cx,q[1]-cz)))),far:false},f,seed,0)
     building({...base,M:c.F,X:null,far:true,yard:false,signs:[],cars:null,G:new Mesh()},f,seed,1)
   }
   yield
@@ -1924,7 +1924,8 @@ export async function warmRealBuildings(root,r,camera){
   scene.matrixWorldAutoUpdate=false
   try{
     // (in pieces by the clock, primo.js: with a timer behind every six of them the start stood still for a second, nine tenths of it waiting)
-    const list=root.userData.meshes
+    // (a phone sends only what stands near the start; the rest goes up when it comes into reach, cambio.js)
+    const list=root.userData.meshes.filter(m=>{while(m&&!m.presso)m=m.parent;return !m||m.presso()})
     await fette(function*(){
       for(let i=0;i<list.length;i+=6){
         r.setRenderTarget(target)

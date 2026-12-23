@@ -4,9 +4,12 @@
 // turn and compares them. The wind stands still. The tree is turned so that the card's side is exactly the one that is baked.
 // Usage: node tools/livelli.mjs <outDir> [route[@from-to]] ...       default: ny23a
 //   Env: IDS=0,1,2,3,4 slots (0 oak|beech, 1 sugar|red maple, 2 birch|aspen, 3 hemlock|pine, 4 firs) TREES=4 per slot
-//        LIGHT=front,back,snow  NEAR=26 metres where near and middle change (Cinematic 14-38, High 7-18, Low 4-10)
-//        CARD=110 where middle and card change (Cinematic 88-150, High 48-81, Low 25-43)  LINES=1728 lines of the picture the scene is drawn with
+//        LIGHT=front,back,snow  NEAR=26 metres where near and middle change (Cinematic 14-38, High 7-18, Low 4-10; a strong Mac: leaves 30-46, needles 16-30)
+//        CARD=110 where middle and card change (Cinematic 88-150, High 48-81, Low 25-43; a strong Mac 84-105)  QS="lite=1&metal=1&power=2.4" that Mac  LINES=1728 lines of the picture the scene is drawn with
 //        STYLE=afternoon  TURN=<degrees off the baked side, default 0>
+//        WAYS=30,45,64,90,130 instead of the two changes: all three levels at each of these distances, middle and card against the near tree there. A tree that keeps
+//        CELL=260 points for a tree on that sheet. A tree that keeps
+//        its look on the way has 1 in every column; what falls from column to column is a crown that loses its leaves in the smaller pictures of its texture
 // Writes <route>-<slot>.jpg (a row per tree and light: near, middle | middle, card) and <route>.json, prints per slot
 //   cover: covered area, second level / first;  light: brightness;  r g b: colour, each / first (1 = the same)
 //   outline: overlap of the two crowns, blurred to 40 cm (1 = the same);  seen: mean change on screen, 0..255, in 4 px blocks
@@ -22,13 +25,13 @@ const [out,...roads]=own?process.argv.slice(2):['']
 if(own&&!out){console.error('usage: node tools/livelli.mjs <outDir> [route[@from-to]] ...');process.exit(2)}
 if(own)fs.mkdirSync(out,{recursive:true})
 const env=(k,v)=>process.env[k]??v,names=['oak-beech','maple','birch-aspen','hemlock-pine','firs']
-const opt={ids:env('IDS','0,1,2,3,4').split(',').map(Number),trees:+env('TREES',4),lights:env('LIGHT','front,back,snow').split(','),near:+env('NEAR',26),card:+env('CARD',110),lines:+env('LINES',1728),style:env('STYLE','afternoon'),turn:+env('TURN',0)}
+const opt={ids:env('IDS','0,1,2,3,4').split(',').map(Number),trees:+env('TREES',4),lights:env('LIGHT','front,back,snow').split(','),near:+env('NEAR',26),card:+env('CARD',110),lines:+env('LINES',1728),style:env('STYLE','afternoon'),turn:+env('TURN',0),far:env('WAYS','').split(',').filter(Boolean).map(Number),cell:+env('CELL',260)}
 
 // Runs in the page.
-export const bench=async({from,to,ids,trees,lights,near,card,lines,style,turn})=>{
+export const bench=async({from,to,ids,trees,lights,near,card,lines,style,turn,far:reach=[],cell=260})=>{
   const {app,game}=window,s=app.state,N=game.nature,L=N.landscape,u=game.u,cam=game.camera,wait=ms=>new Promise(r=>setTimeout(r,ms)),raf=()=>new Promise(requestAnimationFrame),TAU=Math.PI*2
   const {STRIDE}=await import('/src/scatter.js'),{CHUNK}=await import('/src/route.js'),profiles=(await import('/src/fidelity.js')).profiles
-  app.prefs.quality=profiles.length-1;app.prefs.dynamic=true;app.still=false;app.plan=null;app.quality();app.autoScale=profiles.at(-1).scale||1;app.quality()
+  app.prefs.quality=profiles.length-1;app.prefs.dynamic=true;app.still=false;app.plan=null;app.quality();app.autoScale=profiles[app.preset?.()??profiles.length-1].scale||1;app.quality()
   s.trafficEnabled=false;if(game.rig.vento)game.rig.vento.on=0;if(u.ventoOn)u.ventoOn.value=0 // no wind (vento.js)
   game.rig.weather=3;for(let i=0;i<30;i++){window.show(from,style,0,null,1.38);await wait(100)}
   for(const t of s.traffic)t.active=false;s.traffic.length=0
@@ -55,6 +58,8 @@ export const bench=async({from,to,ids,trees,lights,near,card,lines,style,turn})=
   if(game.lumi)game.lumi.car=()=>{u.autoOn.value=0}
   const own=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(N),'wood');let forced=null
   Object.defineProperty(N,'wood',{configurable:true,get(){const w=own.get.call(this);return forced?{...w,...forced}:w}})
+  // (the light game on a strong Mac: from where to where a near tree goes over are metres of its own, cambio.js; what is held here is how much of that way it has)
+  const ways=[];if(game.view.rich){const {folla,fronde}=await import('/src/cambio.js');for(const [v,k] of [[folla.value,'x'],[folla.value,'y'],[fronde.value,'z'],[fronde.value,'w']]){let has=v[k];ways.push([v,k,()=>has]);Object.defineProperty(v,k,{configurable:true,enumerable:true,get:()=>forced?forced.limbs>1?1e3:1e-3:has,set:x=>{has=x}})}}
   const draw=async(d,force)=>{s.d=d;time+=1e-5;s.time=time;s.vel=0;s.wheel=s.steer=0;game.force=!!force;game.draw(s,time);await raf()}
   const shown=()=>{const l=[];game.scene.traverseVisible(o=>{if((o.isMesh||o.isPoints)&&o.count!==0)l.push(o)});return l}
   const Target=game.mainTarget.constructor,targets=new Map(),target=n=>{let t=targets.get(n);if(!t)targets.set(n,t=new Target(n,n,{type:1015,magFilter:1003,minFilter:1003,generateMipmaps:false}));return t}
@@ -122,7 +127,7 @@ export const bench=async({from,to,ids,trees,lights,near,card,lines,style,turn})=
   const rows=[],sheets=[]
   let others=new Set(),mood=''
   for(const [n,list] of all.entries()){
-    const H=430,sheet=new OffscreenCanvas(4*H,H*list.length*lights.length||1),x=sheet.getContext('2d');let line=0
+    const H=reach.length?cell:430,sheet=new OffscreenCanvas((reach.length*3||4)*H,H*list.length*lights.length||1),x=sheet.getContext('2d');let line=0
     for(const [i,t] of list.entries())for(const light of lights){
       const want=light==='snow'?4:3
       if(mood!==String(want)){mood=String(want);game.rig.weather=want;look=null;forced=null;pack=new Float32Array(0);home=-1;for(let q=0;q<25;q++){window.show(from,style,0,null,1.38);await wait(60)}}
@@ -136,6 +141,16 @@ export const bench=async({from,to,ids,trees,lights,near,card,lines,style,turn})=
       home=Math.floor(t.d/CHUNK);pack=new Float32Array(STRIDE*2);pack.set(A,0);pack.set(C,STRIDE)
       await draw(t.d-28,true);await draw(t.d-28,true) // the sun map with this tree in it
       game.sunCache.begin=()=>null;game.farShadow=()=>{}
+      if(reach.length){
+        x.font='12px sans-serif'
+        for(const [w,D] of reach.entries()){
+          const p=[];for(const level of ['near','middle','card'])p.push(await shot(t,level,D,dir,8))
+          const m=compare(p[0],p[1]),c=compare(p[0],p[2]);p.forEach((v,k)=>paint(x,[(w*3+k)*H,line*H],v,m.k0,H));delete m.k0;delete c.k0
+          x.fillStyle='#000a';x.fillRect(w*3*H,line*H,3*H-2,16);x.fillStyle='#fff';x.fillText(`${light} ${i}, ${D} m: near | middle ${m.cover} light ${m.light} | card ${c.cover} light ${c.light}`,w*3*H+4,line*H+12)
+          rows.push({id:t.id,tree:i,lit:light,change:'middle '+D,...m},{id:t.id,tree:i,lit:light,change:'card '+D,...c})
+        }
+        line++;game.sunCache.begin=begin;game.farShadow=far;continue
+      }
       const p=[await shot(t,'near',near,dir,8),await shot(t,'middle',near,dir,8),await shot(t,'middle',card,dir,16),await shot(t,'card',card,dir,16)]
       const one=compare(p[0],p[1]),two=compare(p[2],p[3]),k0=[one.k0,one.k0,two.k0,two.k0]
       p.forEach((v,k)=>paint(x,[k*H,line*H],v,k0[k],H))
@@ -148,7 +163,7 @@ export const bench=async({from,to,ids,trees,lights,near,card,lines,style,turn})=
     if(list.length){const b=new Uint8Array(await (await sheet.convertToBlob({type:'image/jpeg',quality:.88})).arrayBuffer());let z='';for(let k=0;k<b.length;k+=32768)z+=String.fromCharCode.apply(null,b.subarray(k,k+32768));sheets.push([ids[n],btoa(z)])}
   }
   // (the page goes on as it was, for whoever wants it after this)
-  look=null;forced=null;for(const [o,k] of [[L,'get'],[game,'positionCamera'],[N,'wood']])delete o[k];if(game.lumi)delete game.lumi.car
+  look=null;forced=null;for(const [v,k,has] of ways){const x=has();delete v[k];v[k]=x}for(const [o,k] of [[L,'get'],[game,'positionCamera'],[N,'wood']])delete o[k];if(game.lumi)delete game.lumi.car
   game.car.visible=true;if(game.rig.vento)game.rig.vento.on=1;if(u.ventoOn)u.ventoOn.value=1;game.rig.weather=3;game.force=true
   return {rows,sheets}
 }
@@ -165,7 +180,11 @@ export const one=async(browser,PORT,road,out,given=null)=>{
     for(const [n,b] of r.sheets)fs.writeFileSync(path.join(out,`${id}-${names[n]}.jpg`),Buffer.from(b,'base64'))
     fs.writeFileSync(path.join(out,id+'.json'),JSON.stringify(r.rows,null,1))
     console.log(`${id}: ${r.rows.length} comparisons in ${Math.round((Date.now()-t0)/1000)} s. Mean per slot, second level / first`)
-    for(const change of ['near-middle','middle-card'])for(const n of opt.ids)for(const light of opt.lights){
+    if(opt.far.length)for(const n of opt.ids)for(const light of opt.lights)for(const level of ['middle','card']){
+      const at=(D,k)=>{const l=r.rows.filter(v=>v.id===n&&v.lit===light&&v.change===level+' '+D);return l.length?(l.reduce((a,v)=>a+(k<5?v.grain[k]??1:v[k]),0)/l.length).toFixed(2):' -  '},row=k=>opt.far.map(D=>at(D,k)).join(' ')
+      if(r.rows.some(v=>v.id===n))console.log(`  ${level.padEnd(6)} ${names[n].padEnd(13)} ${light.padEnd(6)} cover ${row('cover')}   light ${row('light')}   r ${row('r')}   g ${row('g')}   b ${row('b')}   outline ${row('outline')}   grain ${row(0)} / ${row(2)}`)
+    }
+    else for(const change of ['near-middle','middle-card'])for(const n of opt.ids)for(const light of opt.lights){
       const l=r.rows.filter(v=>v.id===n&&v.change===change&&v.lit===light);if(!l.length)continue
       const m=k=>(l.reduce((a,v)=>a+v[k],0)/l.length).toFixed(2),bad=['cover','light','r','g','b'].filter(k=>Math.abs(m(k)-1)>.03);if(m('outline')<.9)bad.push('outline');if(m('seen')>6)bad.push('seen')
       console.log(`  ${change.padEnd(12)} ${names[n].padEnd(13)} ${light.padEnd(6)} cover ${m('cover')}  light ${m('light')}  rgb ${m('r')} ${m('g')} ${m('b')}  outline ${m('outline')}  seen ${m('seen')}  grain ${[0,1,2,3,4].map(i=>(l.reduce((a,v)=>a+(v.grain[i]??1),0)/l.length).toFixed(2)).join(' ')}  lying ${[0,1].map(i=>(l.reduce((a,v)=>a+v.lying[i],0)/l.length).toFixed(2)).join(' > ')}  ${bad.length?'off: '+bad.join(' '):'fits'}`)

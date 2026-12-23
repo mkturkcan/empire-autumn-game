@@ -2,7 +2,7 @@
 // stub draws nothing and a finished picture may lie behind. Photographs every
 // page at every size, looks for text that overlaps or is cut off, and walks
 // the menus with a made-up gamepad. A minute, and nothing of the GPU.
-//   node tools/menu-sizes.mjs <outDir> [1280x720,...]
+//   node tools/menu-sizes.mjs <outDir> [1280x720,...]     a size below 700 points is a phone: with touch, and its own rules for thumbs
 // Env: ROADS=ny23a,whiteface (the longest names), BACK=<picture below the project folder>
 //   CONTRAST=<picture>,<picture>,...: only the race display, over each of these pictures (tools/play.mjs
 //   tour takes them with BACK=1): how clearly every text stands out from what lies around its letters
@@ -10,7 +10,7 @@ import {chromium} from 'playwright'
 import {readFileSync,mkdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {gpu,port} from './gpu.mjs'
-const [out='temp/race/menus',list='1280x720,1920x1080,2560x1440,3840x2160']=process.argv.slice(2),sizes=list.split(',').map(s=>s.split('x').map(Number))
+const [out='temp/race/menus',list='1280x720,1920x1080,2560x1440,3840x2160,844x390,390x844']=process.argv.slice(2),sizes=list.split(',').map(s=>s.split('x').map(Number))
 const roads=(process.env.ROADS||'ny23a,whiteface').split(','),back=process.env.BACK
 mkdirSync(out,{recursive:true})
 // The layout check is the one of play.mjs.
@@ -50,7 +50,8 @@ const walk=part=>async page=>{
   const title=()=>run(()=>window.app.menu.show('title')),still=()=>run(()=>{window.app.warp=1e-6})
   const shot=async name=>{
     await wait(120)
-    bad.push(...(await run(audit,road+' '+name)));if(name==='split')bad.push(...(await run(note)).map(t=>road+' '+width+': '+t));await page.screenshot({type:'jpeg',quality:92,path:`${out}/${road}-${name}-${width}.jpg`})
+    // (on a phone long lists scroll, and there is no elevation strip)
+    const phone=isPhone([width,height]);bad.push(...(await run(audit,road+' '+name)).filter(t=>!phone||!/outside the window/.test(t)));if(name==='split'&&!phone)bad.push(...(await run(note)).map(t=>road+' '+width+': '+t));await page.screenshot({type:'jpeg',quality:92,path:`${out}/${road}-${name}-${width}.jpg`})
   }
   if(part==='menus'){
     await run(()=>{const a=window.app;a.sigla.begin();a.menu.show('title')});await wait(700);await shot('title')
@@ -59,12 +60,13 @@ const walk=part=>async page=>{
     // Free driving: no clock, no places, and so other shades behind the texts than in a race.
     await title();await act('driveNow');await run(()=>window.drive(6));await wait(1200);await still();return shot('free')
   }
+  await run(()=>window.app.progress.learned('scuola')) // (the tutorial of a phone is in the picture of the free drive)
   await act('routes');await act('course-1')
   await run(()=>{window.app.prefs.difficulty=1;window.app.menu.act('courseRace');window.drive(1)});await wait(900);await still();await shot('lights')
   await run(()=>window.drive(12));await page.waitForFunction(()=>window.app.state.gateTimes?.length>0,null,{timeout:60000,polling:16});await still()
   // The longest text there is.
   await run(()=>window.app.hud.gate({label:'Split 1   00:21.328',big:'+12.84',note:'to D. Brennan',tone:'bad'},90));await wait(500);await shot('split')
-  await run(()=>window.app.menu.show('pause'));await shot('pause')
+  await run(()=>window.app.menu.show('pause'));await wait(500);await shot('pause')
   await run(()=>{window.app.menu.close();window.app.hud.splitTime=1;window.drive(12)})
   await page.waitForFunction(()=>window.app.menu.page==='finish',null,{timeout:90000,polling:50});await settled();await wait(500);await shot('finish')
   await page.keyboard.press('KeyC');await wait(1500);await shot('replay')
@@ -144,14 +146,14 @@ const contrast=pictures=>async page=>{
     for(const m of await run(measure,{a,b,k:width/1920}))seen.push({...m,f:f.replace(/.*[\\/]|\.\w+$/g,''),width})
   }
 }
-const seen=[]
+const seen=[],isPhone=size=>Math.min(...size)<700
 // Small turns have to be over within 20 s: a fresh page for every road and size.
 process.setMaxListeners(99)
 const turn=async(size,job)=>{
   const free=await gpu('small'),t=Date.now();[width,height]=size
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--disable-gpu']})
   try{
-    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1})
+    const page=await browser.newPage({viewport:{width,height},...isPhone(size)?{deviceScaleFactor:2,isMobile:true,hasTouch:true}:{deviceScaleFactor:1}})
     page.on('pageerror',e=>errors.push(road+': '+String(e.stack||e).slice(0,300)))
     await page.route('**/src/boot.js*',r=>r.fulfill({contentType:'text/javascript',body:boot}))
     await page.goto(`http://localhost:${PORT}/?diagnostics=1&route=${road}`,{waitUntil:'commit'})
@@ -169,7 +171,7 @@ if(process.env.CONTRAST){
   for(const [name,l] of by){const w=l.reduce((a,b)=>b.c<a.c?b:a);console.log((w.c<w.need?'WEAK ':'     ')+name.padEnd(34),'worst',w.c.toFixed(2).padStart(6),'needs',w.need,'on',w.f,w.width,'| mean',(l.reduce((a,b)=>a+b.c,0)/l.length).toFixed(1))}
 }else for(road of roads){
   for(const size of sizes)for(const part of ['menus','race'])await turn(size,walk(part))
-  await turn([1280,720],pad)
+  if(!sizes.every(isPhone))await turn([1280,720],pad)
 }
 console.log(bad.length?'LAYOUT\n  '+[...new Set(bad)].join('\n  '):'layout clean')
 console.log(errors.length?'ERRORS\n  '+[...new Set(errors)].join('\n  '):'no errors, the gamepad leads everywhere')

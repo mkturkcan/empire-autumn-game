@@ -5,8 +5,14 @@
 // decoder can never premultiply the values away):
 //   0  R sky visibility (cosine-weighted, 16 azimuth horizon scan)
 //      G,B bent normal x,z (.5 + .5 n)
-//   1  sun visibility past 160 m (ridges beyond the shadow maps):
-//      R journey (morning)  G afternoon  B sunset
+//   1  the edge of the shade that the land past 40 m throws (from 160 m on, until Dec 23: the
+//      shadow maps know only the ground of the road's own stretches, and where the survey mesh
+//      takes over between two legs of a mountain road nothing nearer cast any shade):
+//      R journey (morning)  G afternoon  B sunset. Not how much sun arrives, but how far
+//      the line of sight to the sun passes over the ridge (.5 it grazes it, 1 or 0 eight
+//      half widths of the edge above or below): between the points of a 20 m grid that runs
+//      evenly, so the edge the shaders cut out of it (light.js, orlo) is a smooth line. The
+//      sun itself in there gave a stair of 20 m steps on every open slope
 //   2  one-bounce from sunlit slopes in view (x4 range), same three suns
 //   3  the crowns around the spot (land cover, 25 m blur): R hardwood cover
 //      G evergreen cover  B open water within ~80 m (morning mist lies there)
@@ -18,11 +24,10 @@ import path from 'node:path'
 import {roads,roadSuns,skies} from '../src/meridiana.js'
 
 const root=path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/,'$1')),'..')
-const DIRS=16,REACH=7000,NEAR=160
+const DIRS=16,REACH=7000,NEAR=40
 // Half width (radians) of the shadow edge a ridge at distance D throws: the
-// solar disc, or as many metres as the 20 m grid needs to hide its steps. A
-// ridge 1 km off draws a line ~30 m wide across the valley, not a haze.
-const soft=D=>Math.max(.0075,15/D)
+// solar disc, or 5 m on the ground.
+const soft=D=>Math.max(.0075,5/D),SPAN=8
 
 function decode(b64){
   const b=Buffer.from(b64,'base64')
@@ -65,20 +70,23 @@ function bake(id){
   }
   const sunDir=({az,el})=>[Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)]
   // Pass 1: sun visibility per sun (soft horizon test toward the disc).
-  const sunVis=SUNS.map(sun=>{
+  const orlo=SUNS.map(()=>new Float32Array(w*h))
+  const sunVis=SUNS.map((sun,which)=>{
     const out=new Float32Array(w*h),hx=Math.sin(sun.az),hz=-Math.cos(sun.az),tanE=Math.tan(sun.el)
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){
       const y0=H[j*w+i]+1.5
-      let vis=1
+      let free=SPAN
       for(const r of sunSteps){
         const x=i+hx*r,z=j+hz*r,dist=r*step
         // Off the survey, or the ray has cleared the highest summit.
-        if(x<0||z<0||x>w-1||z>h-1||y0+dist*(tanE-.1)>top)break
+        if(x<0||z<0||x>w-1||z>h-1||y0+dist*(tanE-SPAN*soft(dist))>top)break
         const rise=at(x,z)-y0-dist*tanE
         // Angle by which the ridge stands above the ray, against the soft disc.
-        vis=Math.min(vis,.5-.5*Math.max(-1,Math.min(1,Math.atan2(rise,dist)/soft(dist))))
-        if(vis<=0)break
+        free=Math.min(free,-Math.atan2(rise,dist)/soft(dist))
+        if(free<=-SPAN)break
       }
+      orlo[which][j*w+i]=.5+.5*Math.max(-1,free/SPAN)
+      const vis=.5+.5*Math.max(-1,Math.min(1,free))
       out[j*w+i]=vis*vis*(3-2*vis)
     }
     return out
@@ -148,7 +156,7 @@ function bake(id){
   const n=w*h,out=new Uint8Array(n*4*4).fill(255),q=x=>Math.max(0,Math.min(255,Math.round(x*255)))
   for(let k=0;k<n;k++){
     out[k*4]=q(sky[k]);out[k*4+1]=q(.5+.5*bx[k]);out[k*4+2]=q(.5+.5*bz[k])
-    for(let s=0;s<3;s++){out[(k+n)*4+s]=q(sunVis[s][k]);out[(k+2*n)*4+s]=q(bounce[s][k]*4);out[(k+3*n)*4+s]=q(crown[s][k])}
+    for(let s=0;s<3;s++){out[(k+n)*4+s]=q(orlo[s][k]);out[(k+2*n)*4+s]=q(bounce[s][k]*4);out[(k+3*n)*4+s]=q(crown[s][k])}
   }
   const dest=path.join(process.env.OUT||path.join(root,'public/real'),id+'.light.png')
   png(dest,w,h*4,out)

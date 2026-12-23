@@ -1,12 +1,12 @@
-import {machine,rich} from './leggero.js'
+import {machine,apparecchio,rich} from './leggero.js'
 // Budgets expressed in world space. Only pixel density responds to frame
 // time: the view of a hillside must not change when the GPU gets busy.
 // plants: how much of the undergrowth, grass, leaves and loose things is there (1 at Cinematic). On an ordinary card at 1080p triangles cost more
 // than pixels, so every module that scatters something multiplies its number by it. lite: the light game (leggero.js).
 // output (the light game only): pixels of the canvas, which the last two passes fill (reconstruct.js outputExtent), however few the scene has. They cost
 // .8 ms per million on a chip of power 1. A Mac gets nearly its whole built-in screen from the first M1 on (more would leave the scene below half of the
-// side), 4K from an M3 Pro; an old PC as many as Medium.
-const {power}=machine,output=machine.handheld||power<.6?0:machine.mac?Math.min(8300000,Math.max(3000000,5e6*power)):Math.min(3700000,5e6*power)
+// side), 4K from an M3 Pro; an old PC as many as Medium; a phone seven tenths of its side, which on 460 points to the inch nobody can tell from all (apparecchi.js).
+const output=apparecchio.canvas(machine.power)
 function preset(label,scale,pixels,mirror,probe,air,shadow,density,ahead,back,forest,crown,limbs,stone,verge,plants){
   const road=Math.ceil(ahead/80)
   const rear=Math.ceil(back/80)
@@ -18,8 +18,8 @@ export const profiles=Object.freeze([
   preset('Auto',   0,    2100000, 0,     256,0,    0,     .87,    930,467, 734, 57,17.5,174,  1.07,  .45),
   // (the light game on a card of its own, a GeForce GTX 1060 for one, has room for nearly all pixels of the screen; on a strong Mac, `rich`, it has the
   // world of Medium and may draw every point of a 4K screen where there is time for it)
-  rich?preset('Low',1,8300000,.344,      256,.72,  2048,  .935,   935,467, 754, 64,18.3,188,  1.16,  .4):
-  preset('Low',    ...(machine.handheld||machine.power<.6?[.74,1630000]:machine.power<1.7?[.93,2200000]:[1,4100000]), .344,  192,.72,  1280,  .68,    774,467, 568, 43,13.2,127,   .81,  .12),
+  rich?preset('Low',1,8300000,.344,      256,.72,  2048,  .935,   935,467, 754, 64,18.3,310,  1.16,  .4):
+  preset('Low',    ...apparecchio.low(machine.power), .344,  192,.72,  1280,  .68,    774,467, 568, 43,13.2,127,   .81,  .12),
   preset('Medium', .935, 2350000, .487,  256,.935, 1792,  .935,   935,467, 754, 64,18.3,188,  1.16,  .4),
   // High preserves the old Ultra resolution and reflection budget.
   preset('High',   1,    4020000, .64,   320,1,    2304,  1.,    1088,549, 924, 81,23.5,226,  1.37,  .55),
@@ -78,13 +78,10 @@ export function pixelBudget(index,adaptive,parked,dynamic=index===0){
   return {view,scale,mirrorScale,driving}
 }
 
-// Limit the offscreen buffers on high-DPI handsets, independently of photo export.
 // Cinematic on a 4K screen: 1.22 points each way while the game runs, all 1.41 (view.pixels) only where nobody waits
 // for the next frame: photo mode, stills, films (renderer.js fine). A stop changes nothing: a new target would be a hitch.
 export const running=12350000
-export function renderPixelCap(view,handheld,fine=true){
-  if(handheld&&view===profiles[0])return 1280000
-  if(handheld&&view===profiles[1])return 960000
+export function renderPixelCap(view,fine=true){
   return view.locked&&!fine?Math.min(view.pixels,running):view.pixels
 }
 

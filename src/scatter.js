@@ -2,7 +2,7 @@ import {Matrix4,Quaternion,Euler,Vector3 as V} from 'three'
 import {signPocket} from './sign-sites.js'
 import {cascadeClearing} from './falls-site.js'
 import {streamStone} from './creek.js'
-import {drift,creekExtent,creekHead,creekWidth,CHUNK,TAU,blend,bridges,towns,tunnels,forests,ranges,stageAt,regionStyle,offRoad,otherRoad,real,landCover,alpine,conifer,random,noise,groundPoint,roadPoint,mix,smooth,heading,grade,bank,clamp,PAVE} from './route.js'
+import {drift,creekExtent,creekHead,creekWidth,CHUNK,TAU,blend,bridges,towns,tunnels,forests,ranges,stageAt,regionStyle,offRoad,otherRoad,real,farHeight,landCover,alpine,conifer,random,noise,groundPoint,roadPoint,mix,smooth,heading,grade,bank,clamp,PAVE} from './route.js'
 
 import {cuts} from './verge-ground.js'
 import {SOLO} from './aghi.js'
@@ -11,7 +11,7 @@ import {sommerso} from './livello.js' // ground under a brook
 import {inWater,cleared,sosta} from './guado.js' // rivers and lakes of the real roads, places where cars stand
 import {hangs} from './franco.js' // no boughs in the traffic
 import {shared,yields} from './conca.js' // ground that belongs to another stretch of road
-import * as Near from './vicinanza.js' // built: first and last chunk of road that is really there
+import * as Near from './vicinanza.js' // built: first and last chunk of road that is really there; away: metres from the nearest stretch of road
 import {mix as flora,kindOf,stageOf} from './miscela.js' // species and October colours of each road
 import {Rilievo,FAR,quiet} from './rilievo.js'
 import {suolo} from './suolo.js' // the ground as it is drawn (GROUND)
@@ -184,6 +184,26 @@ function sampler(){
   }
 }
 
+// A place in the woods, l metres square to the road. The rows of the ground do that up to 32 m and run along world x from there on (route.js, sidePoint): where a road heads
+// east or west, all that was sown out to 150 m by those rows lay within the first 40, and the slope behind it stood open. plain: with the height of the survey, which is
+// enough to choose by; without it with that of the drawn ground.
+const SQUARE=32
+function place(row,plain){
+  if(!real)return row
+  return (d,l,h=0)=>{
+    if(Math.abs(l)<=SQUARE)return row(d,l,h)
+    const p=roadPoint(d,l,0,new V());p.y=p.base=plain?farHeight(p.x,p.z):suolo(p.x,p.z);p.at=d;p.off=l;p.wall=0;p.y+=h
+    return p
+  }
+}
+// Every place belongs to the stretch of road it is nearest to, and inside a bend, where the lines square to the road draw together, no more than twice as many are sown.
+const _g=new V(),_h=new V()
+function theirs(p,d,l){
+  if(Near.away(p.x,p.z)<Math.abs(l)-6)return true
+  const a=roadPoint(d-2,l,0,_g),b=roadPoint(d+2,l,0,_h),k=((b.x-a.x)*Math.sin(heading(d))-(b.z-a.z)*Math.cos(heading(d)))/2
+  return k<1&&siteHash(d,l,67)>=k
+}
+
 // How steep the drawn ground is round a stem (rise over run), and its lowest point there
 let basso=0
 const TREAD=[[0,1],[0,-1],[1.2,0],[-1.2,0],[0,2],[0,-2]],pendenza=(x,z)=>{const q=.6,a=suolo(x-q,z),b=suolo(x+q,z),c=suolo(x,z-q),e=suolo(x,z+q);basso=Math.min(a,b,c,e);return Math.hypot(b-a,e-c)/(2*q)}
@@ -191,10 +211,10 @@ const TREAD=[[0,1],[0,-1],[1.2,0],[-1.2,0],[0,2],[0,-2]],pendenza=(x,z)=>{const 
 export function scatter(index){
   const start=index*CHUNK,end=start+CHUNK
   const rng=random(index*359+7878),u=(a,b)=>a+(b-a)*rng()
-  const records=new Float32Array((real?10000:4600)*STRIDE)
+  const records=new Float32Array((real?.treeline?12000:real?10000:4600)*STRIDE)
   let n=0,heap=false
   const sector=regionStyle(start)
-  const ground=sampler(),treeSites=[]
+  const row=sampler(),ground=place(row),chart=place(row,true),treeSites=[]
   const mat=new Matrix4(),q=new Quaternion(),e=new Euler(),dims=new V()
   function put(id,p,x,y,z,rot,bri=1,tint=1,tilt=0,roll=0,attr=0){
     if(n>=records.length)throw Error('Too many habitat instances')
@@ -239,7 +259,16 @@ export function scatter(index){
   }
   // Protect the survey envelopes of the final promenade and the high lift.
   const plaza=(d,l)=>real?piazza(d,l):l<0?d>=23882&&d<24132:d>=23947&&d<24018&&l<14
+  // One candidate, up to two trees: one l metres square to the road, and one where the rows of the ground put it, if that is much nearer. Beside a road that heads east or west
+  // those rows lie along it (place, above), and the trees on them close the wood behind the verge.
   function tree(d,l,id,h,a,far=false,vil=false,young=false){
+    if(!real||Math.abs(l)<=SQUARE)return stem(null,d,l,id,h,a,far,vil,young)
+    const q=row(d,l),r=Near.away(q.x,q.z)
+    if(r<45&&r<.8*Math.abs(l))stem(q,d,l,id,h,a,false,vil,young)
+    const p=chart(d,l)
+    if(!theirs(p,d,l))stem(p,d,l,id,h,a,far,vil,young,true)
+  }
+  function stem(p,d,l,id,h,a,far,vil,young,out=false){
     if(!vil&&Math.abs(l)<24&&ranges(d,towns,7))return
     // no hillside is drawn beside a stretch of road that is not built
     if(real&&Near.built){const c=Math.floor(d/CHUNK);if(c<Near.built[0]||c>Near.built[1])return}
@@ -248,8 +277,9 @@ export function scatter(index){
     const source=id
     id=fallSpecies(d,l,id)
     // Real roads: whatever the lens can come close to is a tree, not a card.
-    if(real)far=Math.abs(l)>62 // (in the villages it was 40: on a lawn nothing hides the plain pole of a card)
-    const p=ground(d,l,far?-.688:-.471)
+    if(real)far=out&&Math.abs(l)>62 // (in the villages it was 40: on a lawn nothing hides the plain pole of a card)
+    const soil=out?ground:row
+    p??=row(d,l);p.y+=far?-.688:-.471
     // nothing roots in a rock face, and the ditch at its foot is kept clear
     if(p.wall||real&&Math.abs(l)<41&&onWall(d,l+3*Math.sign(l)))return
     // West of the road the forest stops at 31 m where the land falls away to
@@ -264,7 +294,7 @@ export function scatter(index){
     // NLCD "developed" and lawn cells paint a ~30 m strip along every road;
     // through the woods that strip is the forest edge: take the canopy of
     // the land behind it.
-    if(real&&Math.abs(l)<48&&[1,2,6].includes(cover&15)){const q=ground(d,l+Math.sign(l)*32),c2=landCover(q.x,q.z);if((c2&15)===0||(c2&15)===7)cover=c2&0xf0|((c2&15)===7?7:0)}
+    if(real&&Math.abs(l)<48&&[1,2,6].includes(cover&15)){const q=chart(d,l+Math.sign(l)*32),c2=landCover(q.x,q.z);if((c2&15)===0||(c2&15)===7)cover=c2&0xf0|((c2&15)===7?7:0)}
     // Whiteface: the mapped grass and "developed" patches high on the
     // mountain are fir in every photograph (not the summit lot, above).
     if(real?.treeline&&E>900&&E<real.treeline-20&&[0,1,2,6,7].includes(cover&15))cover=Math.max(cover>>4,12)<<4
@@ -298,6 +328,7 @@ export function scatter(index){
     if(real&&id===2&&E>1120+80*siteHash(d,l,46))id=4
     if(p.y<.28||!real&&l< -31&&p.y<roadPoint(d).y+3.5||Math.abs(l)<10.4&&ranges(d,tunnels,14))return
     if(inWater(p.x,p.z,.9)||cleared(p.x,p.z)||shared&&yields(p.x,p.z,d,Math.abs(l))>.1)return
+    if(out){const y=suolo(p.x,p.z);p.y+=y-p.base;p.base=y}
     // (above a cliff the crowns stay under the view over the wall, vedute.js)
     if(real)h=Math.min(h,Math.max(2.6,tetto(d,l)-p.y))
     const scale=h/[17.37,17.39,20.26,20.5,14.92][id]
@@ -344,9 +375,9 @@ export function scatter(index){
     if(!real&&d>17175&&d<17485&&Math.abs((p.x-92.258)*.961262+(p.z+16393.312)*.275637)<(d>17420?16:11))return
     // A trunk resting on a steep face can expose a whole root fan.
     // Test the footprint against the very same two triangles as the bank.
-    if(!far){
+    if(!far&&!out){
       const r=(id===2?.729:id===0||id===1?.977:.393)*girth
-      const floor=Math.min(ground(d,l-r).y,ground(d,l+r).y,ground(d-r,l).y,ground(d+r,l).y)
+      const floor=Math.min(row(d,l-r).y,row(d,l+r).y,row(d-r,l).y,row(d+r,l).y)
       p.y=Math.max(p.y-1.6,Math.min(p.y,floor+.008))
     }
     // The ground as it is DRAWN decides (suolo.js). A tree in the face of a step moves
@@ -359,7 +390,7 @@ export function scatter(index){
       if(!far){
         let g=pendenza(p.x,p.z)
         if(g>1)for(const [dd,dl] of TREAD){
-          const D=d+dd,L=l+dl,k=ground(D,L);if(k.wall||Math.abs(L)<41&&onWall(D,L+3*Math.sign(L))||pendenza(k.x,k.z)>.9||!offRoad(k.x,k.z,3.5)||inWater(k.x,k.z,.9))continue
+          const D=d+dd,L=l+dl,k=soil(D,L);if(k.wall||Math.abs(L)<41&&onWall(D,L+3*Math.sign(L))||pendenza(k.x,k.z)>.9||!offRoad(k.x,k.z,3.5)||inWater(k.x,k.z,.9))continue
           p.set(k.x,k.base+p.y-p.base,k.z);p.base=k.base;p.at=D;p.off=L;g=pendenza(p.x,p.z);break
         }
         if(g>1.4)return
@@ -741,8 +772,18 @@ export function scatter(index){
       if(n>records.length-STRIDE*80)break
       const d=start+CHUNK*(k+fir())/300,l=s*(6.5+fir()**1.6*112),h=6+8*fir(),yaw=fir()*TAU
       if(ranges(d,bridges,25)||ranges(d,tunnels,14))continue
-      const E=ground(d,l).y+real.datum
+      const E=chart(d,l).y+real.datum
       if(E<real.treeline-330||E>real.treeline+10)continue
+      tree(d,l,4,h,yaw,Math.abs(l)>26)
+    }
+    // Where they shorten to the height of a man they stand closer: as many again, or the last kilometre under the tree line was a white slope with a few sticks on it.
+    const nani=random(index*457+2203)
+    for(const s of [-1,1])for(let k=0;k<340;k++){
+      if(n>records.length-STRIDE*80)break
+      const d=start+CHUNK*(k+nani())/340,l=s*(6.5+nani()**1.35*112),h=5+7*nani(),yaw=nani()*TAU
+      if(ranges(d,bridges,25)||ranges(d,tunnels,14))continue
+      const E=chart(d,l).y+real.datum
+      if(E<real.treeline-215||E>real.treeline+25)continue
       tree(d,l,4,h,yaw,Math.abs(l)>26)
     }
     // Fir regeneration: the closed spruce-fir floor is a thicket of young
@@ -753,7 +794,7 @@ export function scatter(index){
       if(n>records.length-STRIDE*80)break
       const d=start+CHUNK*(k+young())/220,l=s*(5.5+young()**1.5*34),h=1+4.2*young()**1.4,yaw=young()*TAU
       if(ranges(d,bridges,25)||ranges(d,tunnels,14))continue
-      const E=ground(d,l).y+real.datum
+      const E=chart(d,l).y+real.datum
       if(E<real.treeline-380||E>real.treeline-40)continue
       tree(d,l,4,h,yaw,Math.abs(l)>26,false,true)
     }
@@ -800,7 +841,7 @@ export function scatter(index){
       if(group<.42&&k%3){a=clamp(px+(group-.21)*19,7.2,150);d=clamp(pd+(age-.5)*7,start,end-.01)}else{px=a;pd=d}
       const l=s*a,gap=Math.sin(d*.107+a*.071+s)*Math.sin(a*.131-d*.053+s*2)>.6
       if(ranges(d,tunnels,14)||ranges(d,towns,10)||plaza(d,l))continue
-      const g=ground(d,l),E=g.y+real.datum
+      const g=chart(d,l),E=g.y+real.datum
       // By a bridge the banks are wooded too, clear of the stream.
       if(ranges(d,bridges,25)&&(a<12||quiet(g.x,g.z)<.95))continue
       // tall hardwood and pine in the valleys, fir shortening up the climb
@@ -825,7 +866,7 @@ export function scatter(index){
         tree(d,l,id,h,yaw,false,true)
       }
       for(let k=0;k<Math.min(end,t1+40)-Math.max(start,t0-40);k+=6){
-        const d=Math.max(start,t0-40)+k+vr()*6,a=14+vr()*vr()*90,l=s*a,p=ground(d,l),h=13+9*vr(),yaw=vr()*TAU,pk=vr()
+        const d=Math.max(start,t0-40)+k+vr()*6,a=14+vr()*vr()*90,l=s*a,p=chart(d,l),h=13+9*vr(),yaw=vr()*TAU,pk=vr()
         if(n>records.length-STRIDE*60)break
         if(vr()>.25+a/120||nearWall(p.x,p.z,4)||plaza(d,l))continue
         tree(d,l,pk<.55?0:pk<.7?1:pk<.82?2:3,h,yaw,a>40,true)
@@ -849,7 +890,7 @@ export function scatter(index){
       if(p.wall||p.y+real.datum>860||!offRoad(p.x,p.z,2.3)||inWater(p.x,p.z,.6)||cleared(p.x,p.z)||sosta(p.x,p.z,1.3)||nearBuilding(p.x,p.z)||sommerso(p.x,p.z)||sink(p.x,p.z)>1||pendenza(p.x,p.z)>1.25||signPocket(d,l,1.3,1.3)>.01)return
       // (the strip that the map calls built or lawn along every road counts as the wood behind it, as for the trees; on bare rock nothing grows)
       const cover=landCover(p.x,p.z),c=cover&15;if(c===4)return
-      if((c===1||c===2||c===6)&&!(fitto&&cover>>4>5)){const q=ground(d,l+Math.sign(l)*32),e=landCover(q.x,q.z);if((e&15)!==0&&(e&15)!==7&&!(fitto&&e>>4>5))return}
+      if((c===1||c===2||c===6)&&!(fitto&&cover>>4>5)){const q=chart(d,l+Math.sign(l)*32),e=landCover(q.x,q.z);if((e&15)!==0&&(e&15)!==7&&!(fitto&&e>>4>5))return}
       const faggio=fitto&&size>.8&&siteHash(d,l,51)>.8 // (a young beech among them, twice as high)
       const h=Math.min(size,(tetto(d,l)-p.y)/(faggio?2.95:1.9));if(h<.62)return
       // (Half of them are saplings of the wood itself and have its colours, only that their red is deep, down to rust, not the scarlet of a crown in the sun: in the shade
@@ -909,5 +950,20 @@ export function scatter(index){
     n+=STRIDE
   },treeSites)
   // Loose rock by geology instead of the survey's sprinkle.
-  return real?libera(detriti(index,records.slice(0,n),offRoad)):records.slice(0,n)
+  const sown=real?libera(detriti(index,records.slice(0,n),offRoad)):records.slice(0,n)
+  if(!real?.treeline)return sown
+  // The lists of the subalpine belt (above) thin out away from the road, and a slope that faces it is seen from the front: with a tree every four or five metres it was
+  // white from 40 m on, up to the closed rows of the far wood (fila.js). So from 34 m on they stand as close as beside the road. Last of all: whatever steps aside for a
+  // trunk (stones, brush) stays where it is.
+  const from=n,fronte=random(index*631+1789)
+  for(const s of [-1,1])for(let k=0;k<740;k++){
+    if(n>records.length-STRIDE*4)break
+    const d=start+CHUNK*(k+fronte())/740,l=s*(34+116*fronte()),h=5+7*fronte(),yaw=fronte()*TAU
+    if(ranges(d,bridges,25)||ranges(d,tunnels,14))continue
+    const E=chart(d,l).y+real.datum
+    if(E<real.treeline-215||E>real.treeline+25)continue
+    tree(d,l,4,h,yaw,true)
+  }
+  const all=new Float32Array(sown.length+n-from);all.set(sown);all.set(records.subarray(from,n),sown.length)
+  return all
 }

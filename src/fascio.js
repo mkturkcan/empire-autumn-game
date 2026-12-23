@@ -8,13 +8,14 @@
 // Where two levels meet, a skirt hangs down behind the edge. A change of level moves nothing by more than that part of a pixel, so nothing pops.
 import * as T from 'three'
 import {intera} from './primo.js'
+import {apparecchio} from './leggero.js'
 
 const {abs,min,max,ceil,hypot}=Math
 export const BLOCK=64
 // ?maglia=0: everything as it was, to compare.
 export const sottile=typeof document!=='undefined'&&!/[?&]maglia=0/.test(globalThis.location?.search??'')
-// How far a surface may lie off its place, as a share of the distance: about .6 of a pixel in a picture of 1440 lines.
-export const SCARTO=4e-4
+// How far a surface may lie off its place, as a share of the distance: about .6 of a pixel in a picture of 1440 lines. (A phone draws half as many lines.)
+export const SCARTO=4e-4*(apparecchio.scarto??1)
 
 // Which way the diagonal of a square of s cells runs: through the middle of the square it was cut from.
 const corner=(B,i,j,s,d)=>s===B/2?[i-s,(i-s)/B+(j-s)/B&1?j+s:j-s]:[((i+s)/d&1)?i+s:i-s,((j+s)/d&1)?j+s:j-s]

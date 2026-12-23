@@ -6,9 +6,11 @@
 import * as WorkerModule from './sviluppo-worker.js?worker&inline'
 import {baths} from './sviluppo-bagni.js'
 import {pacco} from './deposito.js'
+import {apparecchio} from './leggero.js'
+import {pieno,svuotato} from './arrivi.js'
 
 export const canDevelop=typeof fetch==='function'&&typeof createImageBitmap==='function'&&typeof OffscreenCanvas==='function'
-const LANES=Math.max(2,Math.min(10,(globalThis.navigator?.hardwareConcurrency??4)*5>>4))
+const LANES=Math.max(2,Math.min(apparecchio.darkroom,(globalThis.navigator?.hardwareConcurrency??4)*5>>4))
 // itch.io: where memory is short a worker may never answer (seen on Dec 22, the bar stood at 57 % for ever). Its picture goes to another one.
 const PATIENCE=pacco?45e3:0
 const idle=[],queue=[],waiting=new Map()
@@ -42,6 +44,7 @@ function hire(){
 function advance(){
   clearTimeout(rest)
   while(queue.length){
+    if(pieno())return // (a phone: what is decoded goes to the card first, arrivi.js)
     const w=idle.pop()??hire()
     if(!w){
       if(!broken||made)return
@@ -55,6 +58,7 @@ function advance(){
   }
   if(idle.length&&idle.length===made)rest=setTimeout(close,8000)
 }
+svuotato(advance)
 // (__sviluppato: the list that tools/itch-probe.mjs reads to learn which picture is used in which size)
 export const develop=(kind,job)=>{
   globalThis.__sviluppato?.push([kind,job.url??job.base,job.size??(job.max<4096?job.max:0)])

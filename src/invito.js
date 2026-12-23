@@ -137,7 +137,7 @@ export const invito={
   leave(v){
     this.farewell()
     const q=new URLSearchParams(location.search)
-    q.set('route',v.road);q.set('drive',v.id);q.delete('play')
+    q.set('route',v.road);q.set('drive',v.id);q.delete('play');q.delete('own')
     location.search=q.toString()
   },
   // The drive has begun: the address no longer asks for it (a reload is a visit like any other).

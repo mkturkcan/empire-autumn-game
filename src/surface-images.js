@@ -3,15 +3,12 @@ import {asset} from './asset.js'
 import {lite,rich} from './leggero.js'
 import {pacco} from './deposito.js'
 
-// Half-size base mip on handhelds. These are distant panoramas and the
+// Half-size base mip on phones (halves, apparecchi.js). These are distant panoramas and the
 // architecture atlases, all addressed in continuous UV coordinates.
 // Leave road markings, near foliage, signage, paint and instruments alone.
 const compact=new Set(['luce.webp','tramonto.webp','aretes.webp','treeline.webp',
   'villages.webp','stella.webp','bridges.webp','forte.webp','tunnels.webp'])
 
-export function handheld(coarse,width,height){
-  return !!coarse&&Math.min(width,height)>0&&Math.min(width,height)<=960
-}
 export function mipSize(file,w,h,small,maxSide){
   let shift=small&&compact.has(file)?1:0
   while(Math.max(w,h)/2**shift>maxSide&&shift<12)shift++
@@ -30,9 +27,9 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,16))
 // roughness or occlusion in alpha, independent of the RGB data.
 // Retain the reduced source so WebGL can restore it after a context loss.
 export class SurfaceImages {
-  constructor(touch,index,maxSide,redraw,source=new T.ImageLoader()){
-    this.touch=touch
-    this.small=lite&&!rich||touch&&index<=1
+  constructor(halves,index,maxSide,redraw,source=new T.ImageLoader()){
+    this.halves=halves
+    this.small=lite&&!rich||halves&&index<=1
     this.maxSide=maxSide||8192
     this.redraw=redraw
     this.source=source
@@ -64,7 +61,7 @@ export class SurfaceImages {
     return texture
   }
   select(index){
-    const small=lite&&!rich||this.touch&&index<=1
+    const small=lite&&!rich||this.halves&&index<=1
     if(small===this.small)return
     this.small=small
     // Scrubbing through presets must not enqueue full texture sets.

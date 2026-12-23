@@ -37,6 +37,7 @@ const paths={
   calendar:'<path d="M4 6h16v14H4zM4 10h16M8 3v4m8-4v4m-8 7h3v3H8z"/>',
   gauge:'<path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/><circle cx="12" cy="14.500" r="1.200"/>',
   check:'<path d="m4 12 5 5L20 6"/>',
+  cloud:'<path d="M7 18a4.4 4.4 0 0 1-.5-8.8A5.6 5.6 0 0 1 17.3 8 5 5 0 0 1 17 18z"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
   road:'<path d="M3 21 9 3m6 0 6 18m-9-1v-5m0-4V8m0-3V3"/>',
   steer:'<circle cx="12" cy="12" r="9.5"/><path d="M3 10q9-2 18 0M3 11q8 1 8 10m2 0q1-9 8-10"/><circle cx="12" cy="12" r="1"/>',

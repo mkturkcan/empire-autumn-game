@@ -27,10 +27,18 @@ vec3(0.149,0.125,0.085),vec3(0.353,0.317,0.258),vec3(0.191,0.169,0.116),vec3(0.1
 // Of a card w is the measure of its density; LONTA is what its cover is multiplied with, in the old way, from where on a leaf is less than a point.
 export const paritaRicca=/*glsl*/`#define APERTO(a) (a)
 const vec4 PARI[12]=vec4[12](
-vec4(0.87,0.982,1.021,0.51),vec4(0.836,0.796,0.84,0.485),vec4(0.901,0.962,1.098,0.714),vec4(0.641,0.569,0.76,0.534),vec4(0.976,1.054,0.999,0.988),vec4(0.669,0.624,0.715,0.907),vec4(1.046,1.13,1.103,0.938),vec4(0.495,0.613,0.803,0.754),vec4(0.974,0.992,0.94,1.011),vec4(0.834,0.804,0.718,0.852),vec4(0.95,0.981,0.947,0.945),vec4(0.677,0.638,0.753,0.823));
+vec4(0.861,0.953,0.963,0.525),vec4(0.836,0.796,0.84,0.485),vec4(0.934,0.972,1.031,0.785),vec4(0.641,0.569,0.76,0.534),vec4(0.948,0.994,0.934,0.953),vec4(0.669,0.624,0.715,0.907),vec4(1.028,1.02,0.991,0.92),vec4(0.495,0.613,0.803,0.754),vec4(0.946,0.954,0.895,1.045),vec4(0.834,0.804,0.718,0.852),vec4(0.96,0.971,0.893,0.97),vec4(0.677,0.638,0.753,0.823));
 const vec3 FUSTO[6]=vec3[6](
 vec3(0.182,0.146,0.093),vec3(0.388,0.336,0.256),vec3(0.229,0.195,0.125),vec3(0.237,0.179,0.124),vec3(0.647,0.586,0.495),vec3(0.498,0.446,0.304));
 const float LONTA[6]=float[6](.6,.63,.855,.73,.86,.855);
+// A tree keeps its leaves on the way (tools/livelli.mjs WAYS): in the small pictures of its texture a bough has fewer and fewer points over the cut, and an oak that was full at 30 m
+// had half of its leaves at 64 and a third at 130. RADE: what is added to the alpha of a bough there, in place of w above. PRESSO: a painted crown up to 130 m from the eye, where
+// the real tree has just been; it goes over into the row above by 420, which fits the far slopes.
+// VERSI: how much more light a bough gets with the sun behind the eye than against it, to be as bright as the leaves it stands for from both sides.
+const float RADE[6]=float[6](-.2,-.07,-.005,-.015,.085,-.01),VERSI[6]=float[6](.07,.05,.07,.085,.03,0.);
+const vec4 PRESSO[6]=vec4[6](
+vec4(1.21,1.14,1.015,0.93),vec4(0.781,0.645,0.686,0.878),vec4(0.931,0.906,0.846,1.01),vec4(0.573,0.65,0.75,0.835),vec4(0.86,0.835,0.697,0.95),vec4(0.743,0.7,0.768,0.97));
+vec4 dipinta(int k,float via){return mix(PRESSO[k],PARI[k*2+1],smoothstep(130.,420.,via));}
 `
 // A painted crown knows where its leaf masses are and not its leaves: from 60 m on it was a smooth cloud of one colour with the outline of cut paper. The numbers
 // of leaves thrown on each other (raggio, fronda-ricca.js) lie over it. A leaf is there if its number is below the density of the mass around it, and what
@@ -408,12 +416,13 @@ export const fondoVert=/*glsl*/`
 varying vec4 vTaglio;
 `+aghiPari+'#ifdef GRANA\n'+paritaRicca+'#else\n'+parita+'#endif\n'+/*glsl*/`
 // x: the alpha of the picture times this, y: and this added, z: share of the leaves that are gone, w: how far it shows its face
-vec4 taglia(float sp,float pick,float high,float giro,bool far,bool middle){
+vec4 taglia(float sp,float pick,float high,float giro,bool far,bool middle,float via){
   bool ago=sp>5.5;int kind=sp<6.5?0:sp>7.5?1:pick<.50013?2:3,specie=int(min(5.,sp)+.5);
   float loss=ago?0.:max(.36*snowCover,.42*smoothstep(.3,1.,fract(pick*9.17))*(.45+.55*high));
   if(giro<.999&&!far&&!ago)loss=max(loss,1.02-giro);
 #ifdef GRANA
-  if(far&&!ago)return vec4(snowCover<.5?LONTA[specie]-1.:0.,PARI[specie*2+1].w,loss,giro); // (a painted crown: x is added where leaves are too small, y is the measure of its density)
+  if(far&&!ago)return vec4(snowCover<.5?LONTA[specie]-1.:0.,dipinta(specie,via).w,loss,giro); // (a painted crown: x is added where leaves are too small, y is the measure of its density)
+  if(!ago)return middle&&snowCover<.5?vec4(RADE[specie],PARI[specie*2].w-1.,loss,giro):vec4(0.,0.,loss,giro); // (leaves: what is added to the alpha, x in the coarse mips and y in the fine ones)
 #endif
   return vec4(ago&&far?CARTA[kind].w:ago&&middle?FOLTO[kind].w:1.,!ago&&snowCover<.5&&(far||middle)?PARI[specie*2+(far?1:0)].w-1.:0.,loss,giro);
 }
@@ -484,7 +493,7 @@ void main(){
     float k=coord.y>.375?granoFin(lod):0.,legno=smoothstep(.5,.62,fa.b);
     if(k>0.)a=chiomaAlfa(fa,lod,grano(coord,lod,vTree.w,vTree.x).x,k*(1.-legno),vTaglio.y);
     pieno=(1.-k)*(1.-.6*k)*(1.-legno)*vTaglio.x; // (where both patterns are at work, each fills gaps of the other)
-  }else{a*=vTaglio.x;pieno=vTaglio.y;}
+  }else if(ago||far){a*=vTaglio.x;pieno=vTaglio.y;}else pieno=mix(vTaglio.y,vTaglio.x,sat(.385*lod-.54));
 #else
   float a=fa.a*vTaglio.x,pieno=vTaglio.y;
 #endif

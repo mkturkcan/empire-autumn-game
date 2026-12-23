@@ -18,7 +18,7 @@ export const plates=[
 ]
 const key='empire-autumn-plates'
 function roadPlates(loader,frames,note,car,place){
-  if(loader.classList.contains('front'))return ()=>{} // (the featured drives stand there: invito.js)
+  if(loader.classList.contains('front')||new URLSearchParams(location.search).has('own'))return ()=>{} // (the featured drives stand there: invito.js; or the road that was chosen: its picture stays)
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   let front=0,timer,closed=false,index=1
   // The page itself names the road that is loading (index.html). Pictures of the other five say where they were taken, in the place of the keys.

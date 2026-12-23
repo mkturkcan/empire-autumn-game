@@ -23,7 +23,8 @@ export const stats=list=>'<div class="dataRows">'+list.map(([label,val])=>'<div>
 const onPad={Enter:'A',Esc:'B',W:'A',C:'Y',V:'LS',R:'X','Q / E':'LB RB',B:'View',Z:'LS'} // (B and Z: compare and undo in the workshop)
 let pad=false
 export const holdPad=v=>{pad=!!v}
-export const hints=(...list)=>'<div class="hints">'+list.map(([id,label,key])=>'<button data-action="'+id+'"><kbd>'+(pad&&onPad[key]?segno(onPad[key]):key)+'</kbd>'+label+'</button>').join('')+'</div>'
+// (keyed: only says which key does what the page itself does under a finger; not shown on a touch screen)
+export const hints=(...list)=>'<div class="hints">'+list.map(([id,label,key])=>'<button data-action="'+id+'"'+(label==='Select'||/^(de|in)crease$|^nextTab$/.test(id)?' class="keyed"':'')+'><kbd>'+(pad&&onPad[key]?segno(onPad[key]):key)+'</kbd>'+label+'</button>').join('')+'</div>'
 export const medal=(m,big='')=>'<i class="medal m'+(m||0)+' '+big+'"'+(m?' title="'+['','Bronze','Silver','Gold'][m]+'"':'')+'></i>'
 // Level and credits of the player, on every page but the title's picture.
 export const driver=app=>{

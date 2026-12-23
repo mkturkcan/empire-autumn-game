@@ -3,6 +3,7 @@ import {quando} from './primo.js'
 import {impactPrograms} from './damage.js'
 import {warmRealBuildings} from './real-buildings.js'
 import {peso,respiro} from './sgombero.js'
+import {arrivi} from './arrivi.js'
 import {darkroom} from './sviluppo.js'
 import {modelsLeft} from './scan.js'
 import {inViaggio} from './vegetation.js'
@@ -80,7 +81,7 @@ export async function warmDevice(g,progress,interior=false,idle=[]){
   const [resolve,isolate,scatter,film,air]=g.optics.passes
   const seen=new Set()
   const main=[g.car,g.reflector,g.stage,g.sky,g.nature.root,g.basin.root,g.sprigs?.root,g.ivy?.root,
-    g.trails?.mesh,g.leaves?.mesh,lite&&g.precipitation?.own?null:g.precipitation?.mesh,...(g.precipitation?.snow?.layers.map(l=>l.mesh)??[])]
+    g.trails?.mesh,g.leaves?.mesh,g.precipitation?.near?null:g.precipitation?.mesh,...(g.precipitation?.snow?.layers.map(l=>l.mesh)??[])]
   // What only comes with a race: the paint of cars that wear a livery (the light game, vernice.js), all five opponents in the first picture of the start,
   // the plain one of the traffic when the player's car wears one, and the ghost of a time trial.
   if(globalThis.__scan!=='half'||/[?&]wreck=1/.test(globalThis.location?.search??'')){
@@ -122,7 +123,7 @@ export async function warmDevice(g,progress,interior=false,idle=[]){
     deep&&(Array.isArray(v)||v.constructor===Object)?loose(v,deep-1):[])
   if(g.optics.meterPass)main.push(g.optics.meterPass)
   if(g.optics.plate)main.push(g.optics.plate.pass) // (the light game: its film as a table, lastra.js)
-  for(const m of [g.pioggia,g.pioggia?.schizzi,g.pioggia?.plume,g.lumi,g.erba,g.erba?.near,g.erba?.far,g.erba?.caduta,g.erba?.orme,g.acqua?.bed,g.acqua?.onde,g.acqua?.streams,g.acqua?.riva,g.sagoma])main.push(...loose(m))
+  for(const m of [g.pioggia,g.precipitation?.near?.lands,lite?null:g.precipitation?.near,lite?null:g.pioggia?.plume,g.lumi,g.erba,g.erba?.near,g.erba?.far,g.erba?.caduta,g.erba?.orme,g.acqua?.bed,g.acqua?.onde,g.acqua?.streams,g.acqua?.riva,g.sagoma])main.push(...loose(m))
   // Five more that only the first picture asked for: the turf from above (prato.js), the share of the sun, a face of the mirror, shadows of shrubs and logs.
   if(g.erba&&!lite)main.push(new T.Mesh(g.sky.geometry,piota().material))
   if(g.graffio?.rig.sunTrace.value)main.push(g.graffio.forma(g.optics))
@@ -153,8 +154,8 @@ export async function warmDevice(g,progress,interior=false,idle=[]){
     jobs.sort((a,b)=>effort(b)-effort(a)||bulk(b)-bulk(a))
   }
   enlist(programs,g.mainTarget)
-  // (the near rain of the light game falls on the finished picture, scroscio.js: a program for the canvas, like the film)
-  const canvas=[film,...g.optics.wetFilm?[g.optics.wetFilm]:[],...lite&&g.precipitation?.own?[g.precipitation.mesh]:[]]
+  // (the near rain of the light game falls on the finished picture, sopra.js: programs for the canvas, like the film)
+  const canvas=[film,...g.optics.wetFilm?[g.optics.wetFilm]:[],...lite&&g.precipitation?.near?.meshes||[]]
   enlist(canvas,null)
   const textures=new Set()
   if(g.crashes?.wear?.image)textures.add(g.crashes.wear)
@@ -330,6 +331,7 @@ export async function warmDevice(g,progress,interior=false,idle=[]){
     rest=await prova(g,all,(v,odd)=>progress?.(.5+.5*v,odd?'Adapting to your graphics card':v<.5?'Preparing the light':'Lighting the road',1),globalThis.__scan==='half'?Infinity:LONG);trace?.('first draws',all.length-rest.length,Math.round(performance.now()-began),'later '+rest.length)}
   await warmRealBuildings(g.realBuildings,r,g.camera)
   for(const k of lent)if(u[k].value===far)u[k].value=null
+  await arrivi.chiudi()
   r.getContext?.().scalo?.close()
   poi(g,()=>g.quiet?.()??true,rest).catch(e=>console.warn('poi',String(e)))
   if(relay)await rincorsa(g)

@@ -3,9 +3,14 @@
 // streaming and shadows) drives on. Whatever differs then is a pop, however
 // well motion hides it.
 // Usage: node tools/pops.mjs <outDir> <route>@<from>-<to>[,<from>-<to>...] [<route>@...]
-//   Env: STEP=2 metres per look, HOLD=10 metres before the picture moves on, FRAMES=4 frames averaged per look
+//   Env: STEP=2 metres per look, HOLD=10 metres before the picture moves on, FRAMES=8 frames averaged per look (the outlines of a frame lie a fraction
+//        of a point beside those of the last, over and over in eight places, optics.js: with three of them half of all that was counted in a wood was that)
 //        SKY=afternoon WEATHER=3 QUALITY=<profile index, default last> VIEW=0 WIDTH=1920 HEIGHT=1080 TOP=24 pictures per road
+//        NEAR=0 BEYOND=1e9 only what stands so many metres from the car; HIDE=<regular expression> meshes and groups of that name are left out (the trees sway and hide the rest)
 //        STEP=40 HOLD=40: one large step for each place. Shows the slow changes too: two levels that dissolve into each other but do not match
+// broad: the same in blocks of 16 points: whole boughs and trees that turn brighter, darker, thinner. In motion the eye sees these and not the single leaf.
+// sudden: of these the ones that change by more than HARD=10 of 255 within one step, two metres, five frames on the road. Less than that per step is a slow
+// dissolve, which nobody sees beside leaves that move by twenty points in the same time.
 // Writes <route>.json, a sheet of the strongest (before | after, 100 %) and a table: what changed (class and distance
 // are read off the switches themselves: levels of detail, chunks, blocks of trees, parked cars, shadow maps).
 import fs from 'node:fs'
@@ -19,7 +24,7 @@ const [out,...roads]=own?process.argv.slice(2):['']
 if(own&&(!out||!roads.length)){console.error('usage: node tools/pops.mjs <outDir> <route>@<from>-<to>[,...] ...');process.exit(2)}
 if(own)fs.mkdirSync(out,{recursive:true})
 const env=(k,v)=>process.env[k]??v
-const base={style:env('SKY','afternoon'),weather:+env('WEATHER',3),q:+env('QUALITY',-1),view:+env('VIEW',0),step:+env('STEP',2),hold:+env('HOLD',10),frames:+env('FRAMES',4),top:+env('TOP',24),low:+env('LOW',3.2)}
+const base={style:env('SKY','afternoon'),weather:+env('WEATHER',3),q:+env('QUALITY',-1),view:+env('VIEW',0),step:+env('STEP',2),hold:+env('HOLD',10),frames:+env('FRAMES',8),top:+env('TOP',24),low:+env('LOW',3.2),hard:+env('HARD',10),near:+env('NEAR',0),beyond:+env('BEYOND',1e9),hide:env('HIDE','')}
 
 // Runs in the page, once: the picture camera and the switches.
 const install=async()=>{
@@ -111,7 +116,7 @@ const install=async()=>{
   P.differ=(a,b)=>{const l=[];for(const [k,q] of b){const p=a.get(k);if(!p||p.v!==q.v)l.push({what:k.split('|')[0]+' '+(p?p.v:'-')+' > '+q.v,dist:q.dist,at:q.at,r:q.r})}for(const [k,p] of a)if(!b.has(k))l.push({what:k.split('|')[0]+' '+p.v+' > -',dist:p.dist,at:p.at,r:p.r});return l}
 }
 // Runs in the page for one stretch.
-const drive=async({from,to,step,hold,frames,style,weather,q,view,top,low})=>{
+const drive=async({from,to,step,hold,frames,style,weather,q,view,top,low,hard,near,beyond,hide})=>{
   const {app,game}=window,P=window.__pops,s=app.state,cam=game.camera,wait=ms=>new Promise(r=>setTimeout(r,ms)),raf=()=>new Promise(requestAnimationFrame),{heading}=await import('/src/route.js')
   const profiles=(await import('/src/fidelity.js')).profiles
   app.prefs.quality=q<0?profiles.length-1:q;app.prefs.dynamic=true;app.still=false;app.plan=null;app.quality()
@@ -120,6 +125,8 @@ const drive=async({from,to,step,hold,frames,style,weather,q,view,top,low})=>{
   P.hold=null;P.log=false;P.switched={};P.adopt(true)
   for(let i=0;i<30;i++){window.show(from,style,view,null,1.38);await wait(100)}
   for(const t of s.traffic)t.active=false;s.traffic.length=0
+  const via=hide&&new RegExp(hide),veil=()=>{if(via)game.scene.traverse(o=>{if(via.test(o.name))o.traverse(m=>{if(m.isMesh||m.isPoints||m.isLine)m.layers.mask=0})})}
+  veil()
   const W=480,H=270,gl=game.r.domElement,canvas=(w,h)=>{const c=new OffscreenCanvas(w,h),x=c.getContext('2d',{willReadFrequently:false});x.imageSmoothingQuality='high';return {c,x}}
   const small=canvas(W,H),shots=[canvas(gl.width,gl.height),canvas(gl.width,gl.height)],N=W*H
   let time=50,at=from
@@ -152,9 +159,9 @@ const drive=async({from,to,step,hold,frames,style,weather,q,view,top,low})=>{
     g2.readPixels(0,0,W,H,g2.RGBA,g2.FLOAT,far);g2.texParameteri(g2.TEXTURE_2D,g2.TEXTURE_COMPARE_MODE,cmp);g2.bindFramebuffer(g2.FRAMEBUFFER,null);game.r.resetState()
   }
   const pops=[],best=[],V=cam.position.clone(),e2=cam.matrixWorld.clone()
-  let noise=0,looks=0
+  let noise=0,looks=0,broad=0,sudden=0
   for(let base=from;base<to-1e-6;base+=hold){
-    P.hold=null;P.log=false;await frame(base);P.freeze();game.optics.valid=false
+    P.hold=null;P.log=false;await frame(base);veil();P.freeze();game.optics.valid=false
     for(let i=0;i<8;i++)await frame(base)
     let last=await look(base,frames,shots[0]),state=P.look(),flip=0
     // An empty picture never pops: better no result than a clean one that means nothing.
@@ -168,7 +175,13 @@ const drive=async({from,to,step,hold,frames,style,weather,q,view,top,low})=>{
       for(let y=0;y<H;y++)for(let x=0;x<W;x++){
         const k=y*W+x;if(y>H*.45&&Math.abs(x-W/2)<W*.16||x<left||x>=right)continue
         const c=(Math.abs(now[k*3]-last[k*3])+Math.abs(now[k*3+1]-last[k*3+1])+Math.abs(now[k*3+2]-last[k*3+2]))/3
-        if(c>low)flag[k]=c;rest+=Math.min(c,low);count++
+        const m=far[((H-1-y)*W+x)*4]
+        if(c>low&&m>=near&&m<=beyond)flag[k]=c;rest+=Math.min(c,low);count++
+      }
+      for(let y=0;y+4<=H;y+=4)for(let x=0;x+4<=W;x+=4){
+        if(y>H*.42&&Math.abs(x+2-W/2)<W*.17||x<left||x+4>right)continue
+        let r=0,g=0,b=0;for(let j=0;j<4;j++)for(let i=0;i<4;i++){const k=((y+j)*W+x+i)*3;r+=now[k]-last[k];g+=now[k+1]-last[k+1];b+=now[k+2]-last[k+2]}
+        const c=(Math.abs(r)+Math.abs(g)+Math.abs(b))/48,m=far[((H-3-y)*W+x+2)*4];if(c>2&&m>=near&&m<=beyond){broad+=c*16;if(c>hard)sudden+=c*16}
       }
       noise+=rest/count;looks++
       const seen=new Uint8Array(N),f=gl.width/W
@@ -208,7 +221,7 @@ const drive=async({from,to,step,hold,frames,style,weather,q,view,top,low})=>{
   P.hold=null
   if(!(noise>0))throw Error('no two looks differ at all: nothing was measured')
   for(const p of pops)if(p.pic){const u=new Uint8Array(await (await p.pic.convertToBlob({type:'image/jpeg',quality:.92})).arrayBuffer());let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));p.jpg=btoa(t);delete p.pic}
-  return {pops,noise:noise/looks,looks,width:gl.width,switched:P.switched}
+  return {pops,noise:noise/looks,looks,broad,sudden,width:gl.width,switched:P.switched}
 }
 
 // One road (<route>@<from>-<to>,...) in a browser that is open already; other: what differs from the settings above.
@@ -228,7 +241,7 @@ export const one=async(browser,PORT,road,out,other={})=>{
       const t1=Date.now(),r=await page.evaluate(drive,{from,to:to??from+100,...opt})
       all.push(...r.pops)
       const total=r.pops.reduce((a,p)=>a+p.score,0)
-      console.log(`${id} ${from}-${to} w${opt.weather} q${opt.q}  pops ${r.pops.length}  sum ${total.toFixed(0)}  per 100 m ${(total/(to-from)*100).toFixed(0)}  rest ${r.noise.toFixed(2)}  (${Math.round((Date.now()-t1)/1000)} s, ${r.width} px)  switched: ${Object.entries(r.switched).map(([k,n])=>n+' '+k).join(', ')||'none'}`)
+      console.log(`${id} ${from}-${to} w${opt.weather} q${opt.q}  pops ${r.pops.length}  sum ${total.toFixed(0)}  per 100 m ${(total/(to-from)*100).toFixed(0)}  broad ${(r.broad/(to-from)*100).toFixed(0)}  sudden ${(r.sudden/(to-from)*100).toFixed(0)}  rest ${r.noise.toFixed(2)}  (${Math.round((Date.now()-t1)/1000)} s, ${r.width} px)  switched: ${Object.entries(r.switched).map(([k,n])=>n+' '+k).join(', ')||'none'}`)
     }
     all.sort((a,b)=>b.score-a.score)
     // by class

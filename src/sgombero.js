@@ -4,6 +4,7 @@
 // The browser asks for them again only if it loses the WebGL context; main.js
 // reloads the page then. A texture that is redrawn later must not come here.
 import {pressa} from './pressa.js'
+import {arriva} from './arrivi.js'
 let count=0,bytes=0,press=null
 export const sgombrato=()=>({count,bytes})
 // Try-out switch until the pictures are compared: ?bc=1.
@@ -21,6 +22,7 @@ export function sgombera(t,settled=()=>true){
     // sending nothing over it.
     t.source.dataReady=false
   }
+  arriva(t) // (a phone: up it goes, now)
   return t
 }
 // Sends a picture through the press (pressa.js) on its way to the card: a quarter of the

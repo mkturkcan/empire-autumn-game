@@ -87,6 +87,9 @@ test('The address starts the right drive and nothing invalid breaks the page',()
   for(const v of drives)assert.deepEqual(open('?lite=1&route='+v.road+'&drive='+v.id),{state:'front still open',first:false,url:'?lite=1&route='+v.road+'&drive='+v.id,on:v.id,name:v.name})
   for(const bad of ['?route=ny73&drive=neve','?drive=neve','?route=whiteface&drive=nowhere','?route=whiteface&drive=__proto__','?drive=']){const r=open(bad);assert.equal(r.state,'front',bad);assert.equal(r.on,null,bad)}
   assert.equal(open('?route=nowhere').state,'')
+  // A road picked on the page of all roads: its own picture and name, not the cards; and it is remembered.
+  const own=open('?route=ny86&own=1',{'empire-autumn-invito':'neve'});assert(!/front/.test(own.state)&&!own.first&&own.on===null,own.state);assert.equal(own.name,'Wilmington Notch')
+  assert.match(open('?route=ny86').state,/front/)
   // Tools and invitations go straight on.
   for(const tool of ['?test=1','?diagnostics=1','?route=ny73&play=race'])assert.equal(open(tool).state,'',tool)
   assert.equal(open('?route=ny73',{},true).state,'');assert.equal(open('?route=ny73&title=1',{},true).state,'front')

@@ -29,7 +29,7 @@ export const raggiGLSL=/*glsl*/`
     vec2 t=((p.xz-terrainLightRect.xy)/terrainLightRect.z+.5)/terrainLightSize;
     t=clamp(t,.5/terrainLightSize,1.-.5/terrainLightSize);
     vec2 g=textureLod(terrainLightMap,vec3(t*lightTile,3.),0.).rg;
-    return smoothstep(.02,.16,g.x+g.y)*dot(textureLod(terrainLightMap,vec3(t*lightTile,1.),0.).rgb,sunPick);
+    return smoothstep(.02,.16,g.x+g.y)*smoothstep(.4375,.5625,dot(textureLod(terrainLightMap,vec3(t*lightTile,1.),0.).rgb,sunPick));
   }
   // Is the air at this place in the sun? Near map, then the far one.
   float sunlit(vec3 now,vec3 last,vec3 far,float pick){

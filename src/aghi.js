@@ -313,10 +313,23 @@ bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool car
     // (side twigs of a dead bough: every second one has broken off, no two boughs alike)
     if(!card&&morto>.5&&vento.w>=1.&&chi(id+floor(vento.w)*3.7,s+3.)<.5)return false;
   }
+#ifdef RICCO
+  float cede=1.; // how much of its width a shoot has that is just coming or going
+#endif
 #ifndef DEPTH
   if(card&&!folto&&passId<.5&&abs(keep)<.99999){
+#ifdef RICCO
+    // (the near tree loses those with the highest numbers first, the same on every one, so that they stand at the end of its lists: cambio.js resta. Beyond META a
+    // grown tree has the lower half of the numbers, a small one fewer from the start)
+    float gg=clamp(.6/mis,1.,2.6),n=fract(vento.w)*max(2.,gg*gg/.65);n=keep<0.?turno(fract(vento.w),info.z,pick):1.-(n>1.?n-1.:n);
+#else
     float n=turno(fract(vento.w),info.z,pick);
+#endif
+#ifdef RICCO
+    cede=clamp((abs(keep)*1.4-(keep<0.?n:1.-n))*2.5,0.,1.);if(cede<.001)return false;
+#else
     if(keep<0.?n>=-keep:1.-n>=keep)return false;
+#endif
   }
 #endif
   // every second tree is the mirror image
@@ -336,7 +349,7 @@ bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool car
 #ifdef DEPTH
       if(vento.w<.4)return false;
 #else
-      float via=passId<.5?smoothstep(0.,1.,(length(playerPos.xz-instanceMatrix[3].xz)/max(.2,mis)-(v<8?fronde.x:fronde.y)-6.*fract(id*.618+pick*7.))/7.):1.;
+      float via=passId<.5?smoothstep(0.,1.,(length(playerPos.xz-instanceMatrix[3].xz)/max(.2,mis)-(v<8?fronde.x:fronde.y)+20.-6.*fract(id*.618+pick*7.))/27.):1.;
       w*=vento.w<.4?1.-via:via;if(w<1e-4)return false;
 #endif
     }
@@ -350,7 +363,12 @@ bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool car
     if(!folto){
       // A small tree has fewer shoots, not smaller ones: a needle keeps its size.
       float g=clamp(.6/mis,1.,2.6);
+#if defined(RICCO)&&!defined(DEPTH)
+      if(g>1.&&fract(vento.w)>.65/(g*g))return false; // (by their number: the list of a small tree ends there, cambio.js quanti)
+      w*=cede;
+#else
       if(g>1.&&fract(fract(vento.w)*7.31+id*.137+s)>1.3/(g*g))return false;
+#endif
       L*=g*(1.+.2*rado);w*=g*(1.+rado);
 #if defined(RICCO)&&!defined(DEPTH)
       // (cambio.js META: every second shoot gets thinner and thinner and is gone, its neighbour takes over its width)
@@ -497,6 +515,7 @@ float neveRami(vec2 uv,bool small,float pick,float lod,float seed){
   return sat(((I.z-I.w)*(floor(f+w)-floor(f-w))+I.x-I.y)/(2.*w));
 }
 `
+// (rows of far firs, fila.js: they need the picture under its own name)
 export const aghiFrag=/*glsl*/`
   {
     bool far=LONTANA,folto=!far&&vMode.x<1.95;
@@ -506,6 +525,13 @@ export const aghiFrag=/*glsl*/`
     vec4 pari=far?CARTA[riga]:folto?FOLTO[riga]:vec4(1.);
     vec2 tc=coord*(far?vec2(2048.,4096.):vec2(4096.,2560.));
     vec4 fa=far?texture2D(treeline,coord,-.5):texture2D(foglie,coord,-.5);
+#ifdef FARWOOD
+    vec2 qui=coord;float alto=vMode.y,lato=vMode.z;
+    if(coord.x>1.5){float y;fa=fila((coord-vec2(2.,0.))*8.,floor(vMode.w),N.y,vTree.w,texelLod(tc),qui,y,lato);alto+=y-coord.y*8.;}
+#else
+#define qui coord
+#define alto vMode.y
+#endif
     // (the smaller a spray is on the picture, the more of what shows is its bright rim, a
     // shoot like a bough: measured from 20 to 110 m, so no tree grows paler as it recedes)
     if(folto){float lt=smoothstep(2.2,4.1,texelLod(tc));pari.w*=1.-.4*lt;pari.x*=1.-LONTANO[int(kind)]*lt;}
@@ -543,15 +569,15 @@ export const aghiFrag=/*glsl*/`
 #ifdef PREPASS
     gl_FragColor=vec4(0.);return;
 #endif
-    vec4 fb=far?texture2D(impostorN,coord,-.5):texture2D(foglieN,coord,-.5);
+    vec4 fb=far?coord.x>1.5?textureLod(impostorN,qui,max(0.,lod-.5)):texture2D(impostorN,coord,-.5):texture2D(foglieN,coord,-.5);
     float a,inner;vec3 nb,nl;
     if(far){
       vec3 tn=fb.xyz*2.-1.;vec2 fw=normalize(N.xz);a=fb.a;
 #ifdef FARWOOD
-      tn.x*=vMode.z; // mirrored crowns (lontano.js)
+      tn.x*=lato; // mirrored crowns (lontano.js)
 #endif
       nb=safeNorm(vec3(fw.y*tn.x+fw.x*tn.z,tn.y,-fw.x*tn.x+fw.y*tn.z));
-      a=min(1.,a*1.18)*mix(1.,mix(.05,1.,smoothstep(.3,.9,vMode.y)),away);inner=pari.x*mix(1.,mix(.25,1.,smoothstep(.25,.85,vMode.y)),away);
+      a=min(1.,a*1.18)*mix(1.,mix(.05,1.,smoothstep(.3,.9,alto)),away);inner=pari.x*mix(1.,mix(.25,1.,smoothstep(.25,.85,alto)),away);
       nl=safeNorm(nb+V*pari.y);
     }else{
       // (a bough has its light on its axis, but what one sees of it are the shoots on this
@@ -578,7 +604,7 @@ export const aghiFrag=/*glsl*/`
     // twigs brown, beard lichen pale grey green (painted as light wood)
     c=mix(c,mix(vec3(.09,.08,.068)*(.5+fa.g*1.3)*(far?mix(.42,.95,smoothstep(.3,.7,a)):1.),vec3(.2,.225,.175)*(.35+fa.g*.9),smoothstep(.56,.72,fa.g)),wood);
     if(snowCover>.01){
-      if(far)pad=snowCover*neveRami(coord,kind==1.,vTree.w,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y));
+      if(far)pad=snowCover*neveRami(qui,kind==1.,vTree.w,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y));
       if(!far){c=mix(c,vec3(.36,.385,.42)*(.45+1.1*fa.g),snowCover*nevePolvere*(1.-wood));
       c=mix(c,NEVETONO(fa.g),pad*.95);inner=mix(inner,.72+.28*inner,pad);}
       else{c=mix(c,vec3(.79,.825,.97)*mix(vec3(.7,.76,.86),vec3(1.),smoothstep(.1,.7,inner+.2))*mix(vec3(.5,.6,.78),vec3(1.),neveCima),pad*.93);inner=mix(inner,.3+.7*inner,pad);}

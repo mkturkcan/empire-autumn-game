@@ -1,7 +1,7 @@
 import {icon} from './icons.js'
 import {clamp,real} from './route.js'
 import {schermo} from './schermo.js'
-import {lite,machine,rich} from './leggero.js'
+import {lite,apparecchio,rich} from './leggero.js'
 import * as rete from './staffetta.js'
 
 export const touchLabels={
@@ -12,11 +12,17 @@ export const touchLabels={
   controlSize:['Small','Medium','Large'],
   contrast:['Subtle','Standard','Strong']
 }
+// (an iPad calls itself a Mac)
+const device=Math.min(globalThis.screen?.width||0,globalThis.screen?.height||0)>=600?'tablet':'phone'
+const graphics={
+  phone:'Auto finds the best picture this '+device+' can hold and corrects itself while you drive. Low draws fewer points: less heat, and the battery lasts longer.',
+  mac:'Auto and Mac are the graphics made for Apple’s chips'+(rich?', on this one with full textures, more plants and long shadows':'')+'; the size of the picture corrects itself while you drive. Those marked PC are made for PC graphics cards: a browser on a Mac usually cannot start them, and the game then comes back to Mac by itself.',
+  pc:'Auto finds the best this computer can hold and corrects itself while you drive. Low is a light version of the game for older computers, tablets and phones: changing to or from it loads the road again when you leave this page.'
+}
 export const groups=[
   ['Video',[
     // (names on a Mac: scelta.js)
-    ['quality','Graphics',machine.mac&&!machine.handheld?'Auto and Mac are the graphics made for Apple’s chips'+(rich?', on this one with full textures, more plants and long shadows':'')+'; the size of the picture corrects itself while you drive. Those marked PC are made for PC graphics cards: a browser on a Mac usually cannot start them, and the game then comes back to Mac by itself.':
-      'Auto finds the best this computer can hold and corrects itself while you drive. Low is a light version of the game for older computers, tablets and phones: changing to or from it loads the road again when you leave this page.'],
+    ['quality','Graphics',graphics[apparecchio.kind]],
     ['dynamic','Adaptive resolution','Adjust resolution while driving to keep the picture moving smoothly.'],
     ['frameLimit','Frame limit','30 FPS keeps a laptop cool and its battery going. Display follows your screen’s refresh rate.'],
     ['motion','Motion blur','A short exposure: only the ground close to the car streaks at speed. The road ahead stays sharp.'],
@@ -48,7 +54,7 @@ export const groups=[
   ['Audio',[
     ['muted','Sound','Mute or restore the entire mix.'],
     ['sfx','Engine & road','Adjust the engine, traffic, weather and impact sounds.'],
-    ['music','Music','Set the volume of the in-car soundtrack.'],
+    ['music','Music','Set the volume of the music, on the road and on the title page.'],
     ['track','Track','Press N while driving to switch tracks.']
   ]],
   ['Touch',[
@@ -56,7 +62,8 @@ export const groups=[
     ['reach','Steering travel','Short needs less thumb movement to reach full lock.'],
     ['leftPedals','Pedal side','Swap steering and pedals for left-handed driving.'],
     ['controlSize','Control size','Choose touch targets that fit your hands.'],
-    ['contrast','Visibility','Set the contrast of the controls over the road.']
+    ['contrast','Visibility','Set the contrast of the controls over the road.'],
+    ['scuola','Practice the controls','Choose the steering again and try every control once. The car keeps an easy pace meanwhile.']
   ]]
 ]
 export function lockReason(app,key){
@@ -65,8 +72,9 @@ export function lockReason(app,key){
   if(s.pair&&['traffic','rival','cinematic'].includes(key))return 'Private drive'
   if(event&&['traffic','cinematic'].includes(key)||s.competing&&key==='rival')return s.racing?'Off in trial':'Off in race'
   if((key==='cinematic'||key==='impact')&&app.reducedMotion.matches)return 'Reduced motion'
-  if(key==='reach'&&app.prefs.steering===1)return 'Slider only'
-  if(key==='motion'&&lite&&real)return machine.mac?'PC graphics only':'From Medium on' // (the short last pass of the light game smears nothing, corto.js)
+  if(key==='reach'&&app.prefs.steering===1)return 'Not for buttons'
+  if(key==='scuola'&&(s.pair||event&&s.started))return s.pair?'Private drive':'After the race'
+  if(key==='motion'&&lite&&real)return apparecchio.own||apparecchio.presets<3?'PC graphics only':'From Medium on' // (the short last pass of the light game smears nothing, corto.js)
   if(key==='fullscreen'&&!schermo.can)return 'Unavailable'
   return ''
 }
@@ -83,6 +91,7 @@ export function preferenceRows(app,labels,group,less=group===0?rete.ridotti?.()?
     const blocked=lockReason(app,key)
     let control,extra=''
     if(blocked)control='<span class="disabledReason">'+blocked+'</span>'
+    else if(key==='scuola')control='<span class="end">Start</span>'
     else if(key==='sfx'||key==='music'){
       const percent=Math.round(100*p[key])
       return '<label class="row soundLevel" data-action="'+action+'"><span>'+title+'</span><input aria-label="'+title+'" type="range" min="0" max="100" step="1" value="'+percent+'" style="--volume:'+percent+'%"><output>'+percent+'%</output></label>'

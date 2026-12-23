@@ -79,7 +79,7 @@ export function parseVehicle(buf,index,lite=false){
   function group(){
     const [n,i]=new Uint32Array(buf,p,2);p+=8
     const v=new Int16Array(buf,p,n*8);p+=n*16
-    const idx=new Uint32Array(buf,p,i);p+=i*4
+    const idx=new Uint32Array(buf,p,i).slice();p+=i*4 // (a view would keep the whole file)
     const g=new T.BufferGeometry()
     const pos=new Float32Array(n*3), normal=new Int16Array(n*3), surface=new Uint8Array(n*2)
     let usura=null // (the two spare bytes of a corner, if anything is in them: age and dirt, 0 to 127, or the way a lamp's cover looks: vernice.js, dressLamps)

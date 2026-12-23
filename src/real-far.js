@@ -8,7 +8,7 @@ import * as T from 'three'
 import {real,landCover,conifer,mix,smooth,noise,farHeight} from './route.js'
 import {TAKE,raster,toRoad,distante} from './vicinanza.js'
 import {pendioFrag,lontanoVertex,SINK} from './pendio.js'
-import {lite} from './leggero.js'
+import {lite,snello} from './leggero.js'
 import {lontanoLieve} from './lieve.js'
 import {relay} from './staffetta.js'
 import {farSunGLSL,farGroundGLSL,montiUniforms} from './monti.js'
@@ -200,7 +200,7 @@ function* farLean(u,whole){
   Object.assign(u,{farLie:{value:tex},farFine:{value:new T.Vector4(X0,Z0,1/step,0)},farWide:{value:new T.Vector4(g.x0,g.z0,1/g.step,W+1)},farSize:{value:new T.Vector4(W-1,H-1,1/PW,1/PH)}})
   const mat=new T.ShaderMaterial({name:'Skyline • survey ground',vertexShader:lieVertex,fragmentShader:common+lontanoLieve.replace(lieHead,()=>lieFragment).replace(lieMain,()=>lieMain+'\n  vec4 lie_=lie(),vFar=vec4(lie_.z,(lie_.w-.502)*32.,0.,0.);vec3 N=vec3(lie_.x*2.00787-1.00393,0.,lie_.y*2.00787-1.00393);N.y=sqrt(max(.0025,1.-dot(N,N)));'),uniforms:u,defines:sea?{LONTANO:1,BASIN:1}:{LONTANO:1}})
   const m=new Fascio(geo,mat,pieces),root=new T.Group();m.name='Skyline • 20 m';m.layers.set(7);m.renderOrder=8;m.userData.part=true;m.userData.whole=whole;m.land=orizzonte()
-  root.name='Skyline • survey';root.add(m);root.userData.note=`${pieces.length} pieces, ${pos.length/3} corners, ${(finest/3e3).toFixed(0)} k triangles at the finest`
+  root.name='Skyline • survey';root.add(snello(m));root.userData.note=`${pieces.length} pieces, ${pos.length/3} corners, ${(finest/3e3).toFixed(0)} k triangles at the finest`
   return root
 }
 function farMesh(u){

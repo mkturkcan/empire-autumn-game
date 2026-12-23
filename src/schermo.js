@@ -6,7 +6,8 @@ const KEY='empire-autumn-screen'
 export const schermo={
   // The player has just left it with F or in the settings, not with the key of the browser (src/cornice.js asks and forgets).
   own:false,
-  get can(){return page()?.fullscreenEnabled!==false},
+  // (an iPhone gives the whole screen to films only: it knows no requestFullscreen at all)
+  get can(){const d=page();return !!d&&d.fullscreenEnabled!==false&&typeof d.documentElement?.requestFullscreen==='function'},
   get on(){return !!page()?.fullscreenElement},
   // The player prefers a window: kept for the next visit.
   get window(){try{return localStorage.getItem(KEY)==='window'}catch{return false}},

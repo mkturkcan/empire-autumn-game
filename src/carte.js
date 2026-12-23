@@ -15,6 +15,8 @@ import {presi,luceFoglie} from './fronda.js'
 import {PINO,SOLO} from './aghi.js'
 import {mix} from './miscela.js'
 import {lite} from './leggero.js'
+import {filaVert,filaFrag,altaFila} from './fila.js'
+import {real} from './route.js'
 
 const f2=x=>x.toFixed(2)
 // (the light of light.js, asked at a corner: there is no pixel there)
@@ -28,7 +30,7 @@ varying vec4 vA; // the way it faces (xz), how much of it is there, sun
 varying vec4 vB; // species, its number, colour code, how deep in the wood
 varying vec3 vD; // distance: 0 beside the road .. 1 where a crown is a few pixels; 1 a far crown, 0 the tree line; sun on the mist there
 `
-export const vertice=(NEAR,FAR,LAST)=>corners+varying+(lite?'#define VENTO_PRATO 1\n':'')+ventoGLSL+ramaGLSL+sorteggioGLSL+fustoGLSL+crownBoundGLSL+/*glsl*/`
+export const vertice=(NEAR,FAR,LAST)=>corners+varying+(lite?'#define VENTO_PRATO 1\n':'')+ventoGLSL+ramaGLSL+sorteggioGLSL+fustoGLSL+crownBoundGLSL+filaVert+/*glsl*/`
 uniform float woodScale,woodRear,odometer,mirrorWood;
 uniform vec4 woodRange;
 uniform vec2 terrainReach,piccoli; // (piccoli: cambio.js, the way to a tree counts by its size)
@@ -51,7 +53,7 @@ void main(){
   P=vInk=vAir=vVia=vec3(0.);vC=vA=vB=vec4(0.);vD=vec3(0.);
   vec4 A=instanceMatrix[0],B=instanceMatrix[1],C=instanceMatrix[2],D=instanceMatrix[3];
   vec3 q=D.xyz,local;
-  float x=position.x,t=position.y,code=C.w,keep=1.,sc=max(.02,C.z),pick,sp,out_,H,bow,high,top;bool bare;vec2 c;
+  float x=position.x,t=position.y,code=C.w,keep=1.,quanti=0.,sc=max(.02,C.z),pick,sp,out_,H,bow,high,top;bool bare;vec2 c;
   vec2 to=cameraPosition.xz-q.xz;float dist=max(length(to),.01);vec2 toward=to/dist,right=vec2(toward.y,-toward.x);
   if(C.y<.5){
     // The tree line. In and out as in vegetation.js: over the middle trees, before the far crowns, by the station of the road.
@@ -103,20 +105,27 @@ void main(){
       // in the corridor of the road's own wood they come as the planted trees leave
       float edge=delta<0.?woodRear:woodRange.w;
       keep=max(smoothstep(.824*woodRange.w,woodRange.w,dist),smoothstep(.866*edge,edge,abs(delta)));
-      if(keep<.001)return;
+      ${altaFila?`float folla=floor(B.w/2048.),s3=fract(A.z*17.3),E=q.y+${real.datum.toFixed(1)};if(keep<.999){${altaFila}}
+      `:''}if(keep<.001)return;
     }
     q.y+=C.x*smoothstep(.84,.98,abs(delta)/(delta>0.?terrainReach.x:terrainReach.y))-dist*dist*7.85e-8;
     sc=C.z*mix(.7,1.,smoothstep(.02,.4,grow))*grow;pick=A.z;
     // cell: column of the picture + 8 x species + 128 x bare (1 in snow, 2 always) + 1024 if mirrored
-    int cell=int(B.w+.5),col=cell&7,snow=cell>>7&3;sp=float(cell>>3&15);
+    // + 2048 x how many firs stand on it (fila.js); then A.y is its width in pictures
+    int cell=int(B.w+.5),col=cell&7,snow=cell>>7&3,folla=cell>>11;sp=float(cell>>3&15);
     bool con=sp>5.5;float slot=sp<5.5?floor(sp*.5):sp>6.5&&sp<7.5?4.:3.,k=con?.125:.25;
     bare=snow>1||snow>0&&snowCover>.3;
-    c=vec2((float(col)+(.5+x*(cell>1023?-1.:1.))*.987+.0065)*k,(7.-slot-(bare?5.:0.)+t*.987+.0065)*.125);
+    c=vec2((float(col)+(.5+x*((cell&1024)!=0?-1.:1.))*.987+.0065)*k,(7.-slot-(bare?5.:0.)+t*.987+.0065)*.125);
     float w=x*A.x*(1.+(t-.55)*A.y)+A.w*t;
     local=vec3(right.x*w,(t*B.x-.84)*B.y-B.z,right.y*w)*sc;
     H=(B.x-.84)*B.y;bow=(t*B.x-.84)*B.y/H;H*=sc;out_=9.*sc;
     top=.24;high=t+.34*(big-.45);
     vec2 s=instanceColor.gb;
+    if(folla>0){
+      float su=dot(s,right);w=x*A.x;c.x=2.+(x+.5)*A.y*.125;code=su*A.x/(A.y*B.x*B.y);
+      quanti=16.*filaPasso(float(folla),(dot(s,toward)-(cameraPosition.y-q.y)/dist)/(B.x*B.y*sc));
+      local=vec3(right.x*w,(t*B.x-.84)*B.y-B.z+su*w,right.y*w)*sc;
+    }
     vInk=vec3(instanceColor.r*mix(.68,1.1,smoothstep(-.12,.62,dot(vec3(-s.x,1.,-s.y),sun)*inversesqrt(1.+dot(s,s)))));vD.xy=vec2(smoothstep(60.,330.,dist),1.);
   }
   // it leans with the wind like the 3D tree it stands for (vento.js)
@@ -127,7 +136,7 @@ void main(){
   vC=vec4(c,high,sat((t-top)/(1.-top)));
   shadeLite=true;
   vA=vec4(toward,keep,surfaceLight(P+sun*out_,vec3(0.,.6,0.)));
-  vec3 wood=groveAt(P);vB=vec4(sp,pick,code,1.-exp(-1.6*(wood.x+1.2*wood.y)));
+  vec3 wood=groveAt(P);vB=vec4(sp+quanti,pick,code,1.-exp(-1.6*(wood.x+1.2*wood.y)));
   if(groundMist.z>2e-6)vD.z=mix(.35,1.,ridgeSun(P));
   vAir=aerial(vec3(0.),P);vVia=aerial(vec3(1.),P)-vAir; // (the air only adds and takes: two numbers say it all)
 }`
@@ -138,9 +147,9 @@ uniform float damp,trapasso;
 uniform vec2 canopySample;
 #define keep vA.z
 #define DENTRO vB.w
-`+presi+luceFoglie+/*glsl*/`
+`+presi+luceFoglie+filaFrag+/*glsl*/`
 void main(){
-  float sp=vB.x,pick=vB.y,code=vB.z,away=vD.x;bool ago=sp>5.5,fines=!ago&&vC.y<.375,lontano=vD.y>.5;
+  float sp=mod(vB.x,16.),pick=vB.y,code=vB.z,away=vD.x,alto=vC.z;vec2 qui=vC.xy;bool ago=sp>5.5,fines=!ago&&vC.y<.375,lontano=vD.y>.5;
   float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy+canopySample*311.,vec2(.06711056,.00583715))));
   if(keep<.9999){
     // one level turns into the next by pieces of the crown near by, farther off by single points
@@ -149,7 +158,13 @@ void main(){
     if(n>=keep)discard;
   }
   vec4 fa=texture2D(treeline,vC.xy,-.5);
-  float lod=texelLod(vC.xy*vec2(2048.,ago?4096.:2560.));int kind=sp<6.5?0:sp>7.5?1:pick<.50013?2:3,specie=int(min(5.,sp)+.5);
+  float lod=texelLod(vC.xy*vec2(2048.,ago?4096.:2560.));
+  if(vC.x>1.5){
+    // (a row of firs, fila.js)
+    float t=(vC.y*8.-3.0065)/.987,y,verso;
+    fa=fila(vec2((vC.x-2.)*8.,t),floor(vB.x*.0625),code,pick,lod,qui,y,verso);alto+=y-t;code=0.;
+  }
+  int kind=sp<6.5?0:sp>7.5?1:pick<.50013?2:3,specie=int(min(5.,sp)+.5);
   // (many alike on a slope: each hardwood lacks other pieces of its outline)
   if(lontano&&!ago&&!fines){
     vec2 c=vec2(fract(vC.x*4.)-.5,fract(vC.y*8.));
@@ -169,9 +184,9 @@ void main(){
   if(morto)wood=1.;
   // The crown of a card is a dome.
   vec3 V=cameraPosition-P;float reach=length(V);V/=max(reach,1e-3);
-  vec3 d=normalize(vec3((fract(vC.x*(ago?8.:4.))-.5)*2.6,(fract(vC.y*8.)-.58)*2.2,.75));
+  vec3 d=normalize(vec3((fract(qui.x*(ago?8.:4.))-.5)*2.6,(fract(qui.y*8.)-.58)*2.2,.75));
   vec2 fw=normalize(vA.xy);vec3 nb=normalize(vec3(fw.y*d.x+fw.x*d.z,d.y,-fw.x*d.x+fw.y*d.z)),nl,c,col;
-  float a=min(1.,clamp(.3+.55*length(d.xy)+.15*d.y,0.,1.)*1.18),giro=mix(1.,mix(.05,1.,smoothstep(.3,.9,vC.z)),away),aperto=APERTO(a)*giro;a*=giro;float inner=mix(1.,mix(.25,1.,smoothstep(.25,.85,vC.z)),away);
+  float a=min(1.,clamp(.3+.55*length(d.xy)+.15*d.y,0.,1.)*1.18),giro=mix(1.,mix(.05,1.,smoothstep(.3,.9,alto)),away),aperto=APERTO(a)*giro;a*=giro;float inner=mix(1.,mix(.25,1.,smoothstep(.25,.85,alto)),away);
   float sh=vA.w,expo=smoothstep(0.,.72,a),soak=damp*rainCloud*(1.-snowCover);
   if(ago){
     inner*=pari.x*(.55+.9*fa.g);nl=normalize(nb+V*pari.y);
@@ -180,7 +195,7 @@ void main(){
     c*=mix(al*.55,al*1.08,sat(al));
     c=mix(c,mix(vec3(.09,.08,.068)*(.5+fa.g*1.3)*.5,vec3(.2,.225,.175)*(.35+fa.g*.9),smoothstep(.56,.72,fa.g)),wood);
     if(snowCover>.01){
-      pad=snowCover*(morto?.4:neveRami(vC.xy,sp>6.5&&sp<7.5,pick,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y)));
+      pad=snowCover*(morto?.4:neveRami(qui,sp>6.5&&sp<7.5,pick,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y)));
       c=mix(c,neveColore(inner,sh),pad*.93);inner=mix(inner,.4+.6*inner,pad);
     }
     col=aghiLuce(c,a,nb,nl,inner,sh,V,1.,1.)*(1.-.2*soak*(1.-pad));

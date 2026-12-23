@@ -11,6 +11,7 @@ import {fallHueGLSL} from './bosco.js'
 import {mix as flora} from './miscela.js'
 import {fogliaGLSL} from './vento.js'
 import {aghiGLSL,aghiFrag,neveAghiGLSL} from './aghi.js'
+import {filaFrag} from './fila.js'
 
 export const treeWindGLSL=/*glsl*/`
 uniform vec4 windGust;
@@ -311,6 +312,9 @@ float raggio(float sv,float fade,float px){
 #endif
 #ifdef RAMI2
 ${aghiGLSL}${neveAghiGLSL}
+#ifdef FARWOOD
+${filaFrag}
+#endif
 #endif
 // Light on leaves. One face of a blade throws back rho, the other lets tau
 // through, deeper in colour; which one we see is the leaf's own angle to sun

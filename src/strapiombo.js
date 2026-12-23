@@ -19,7 +19,7 @@ import {pietraGLSL} from './litica.js'
 import {rockMean} from './terreno.js'
 import {roadSuns} from './meridiana.js'
 import {poseGLSL} from './neve.js'
-import {lite} from './leggero.js'
+import {lite,snello} from './leggero.js'
 import {farWoodMaterial} from './vegetation.js'
 import {mix as flora,mixGLSL} from './miscela.js'
 import {schiarisci,Fascio,sottile} from './fascio.js'
@@ -825,9 +825,10 @@ export function loadBalze(u,{light=common,saggio=false}={}){
     await rest
     const uniforms={...u,balzeRete:tex.rete,balzePelle:tex.pelle,balzeTinta:tex.tinta,balzeOre:tex.ore,balzeTrama:tex.trama,balzePrato:tex.prato}
     if(few){
-      const m=new Fascio(few.geometry,new T.ShaderMaterial({name:'Balze',vertexShader:vertexFitto,fragmentShader:light+fragment,uniforms}),few.pieces);m.name='Balze • face';m.layers.set(7);m.renderOrder=7.5;m.land=orizzonte();root.add(m)
+      const m=new Fascio(few.geometry,new T.ShaderMaterial({name:'Balze',vertexShader:vertexFitto,fragmentShader:light+fragment,uniforms}),few.pieces);m.name='Balze • face';m.layers.set(7);m.renderOrder=7.5;m.land=orizzonte();root.add(snello(m))
       rete.dispose();tex.rete.value=null
       root.userData.note=`${sheets.length} sheets, ${few.pieces.length} pieces, ${few.points} corners, ${(few.triangles/1e6).toFixed(2)} M triangles at the finest, pictures ${N}, mesh ${M}`
+      sheets=null // (3 MB of heights that nobody asks for again)
       return
     }
     // --- meshes: squares of 32 cells, those without rock left out ---

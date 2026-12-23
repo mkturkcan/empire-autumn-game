@@ -82,7 +82,7 @@ function* nucleo(Q,m){
     const p=roadPoint(d+1,s*RAIL,0),c=Q.cell(p.x,p.z),a=roadPoint(d,s*I,0),z=roadPoint(d,0,0),hint=[z.x-a.x,0,z.z-a.z],out=hint.map(v=>-v),g=p.y-.05
     // the foot stands .3 m below the lower of the two heights as drawn (PLACEMENT's measurement)
     const y0=(q,l)=>{const p=roadPoint(q,s*l,0);return suolo(p.x,p.z)},toe=q=>clamp(Math.min(y0(q,O),y0(q,O+.35))-roadPoint(q,s*O,0).y-.3,-5.5,-.55),t0=da===s*d?piede:toe(d),t1=toe(d+2);da=s*(d+2);piede=t1
-    for(const [M,F,C,y] of [rich?[c.D,{...far,seed:249},cap,H+m.h*.62]:[c.D,near,near,H+m.h*.28],[c.F,far,cap,H+m.h-.01]]){ // (rich: the stones end after 84 m, there the printed ones stand; seed 249: real-casa.js draws mortar up to there)
+    for(const [M,F,C,y] of [rich?[c.D,{...far,seed:249},cap,H+m.h*.62]:[c.D,near,near,H+m.h*.28],[c.F,far,cap,H+m.h-.01]]){ // (rich: the stones end between 163 and 214 m, there the printed ones stand; seed 249: real-casa.js draws mortar up to there)
       const S={...F,g,e:g+H+.2},K={...C,g,e:g+H+.4},x=rich?fila(d,s):d // (rich: where these two metres stand in the picture of the stones)
       M.face([V(d,s*I,-.25),V(d+2,s*I,-.25),V(d+2,s*I,y),V(d,s*I,y)],[x,-.25,x+2,-.25,x+2,y,x,y],S,hint)
       M.face([V(d,s*O,t0),V(d+2,s*O,t1),V(d+2,s*O,y),V(d,s*O,y)],[d+31,t0,d+33,t1,d+33,y,d+31,y],{...far,g,e:g+H+.2},out)

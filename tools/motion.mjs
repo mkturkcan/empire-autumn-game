@@ -111,6 +111,7 @@ for(const road of roads){
   try{
     const [id,at]=road.split('@'),t0=Date.now(),page=await browser.newPage({viewport:{width:+env('WIDTH',3840),height:+env('HEIGHT',2160)},deviceScaleFactor:1}),errors=[]
     page.on('pageerror',e=>errors.push(String(e).slice(0,200)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,200))})
+    if(process.env.PATCH)await (await import('file:///'+path.resolve(process.env.PATCH).replaceAll('\\','/'))).default(page) // edits for this page only, as in pops.mjs
     await page.goto(`http://localhost:${PORT}/?test=1&samples=1&route=${id}${process.env.QS?'&'+process.env.QS:''}`)
     await page.waitForFunction('window.ready===true&&typeof window.show==="function"',null,{timeout:420000})
     const length=await page.evaluate(async()=>(await import('/src/route.js')).LENGTH),places=at?at.split(',').map(Number):[.05,.27,.5,.72,.93].map(f=>Math.round(f*length/10)*10),all=[]

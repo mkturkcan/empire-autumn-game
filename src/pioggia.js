@@ -3,9 +3,8 @@ import {quad,preserveTags} from './weather.js'
 import {roadPoint,heading,grade,bank,real} from './route.js'
 import {LampGlow,Drumming} from './bagliori.js'
 import {Temporale} from './temporale.js'
-import {Schizzi} from './schizzi.js'
 import {Pennacchio} from './pennacchio.js'
-import {lite} from './leggero.js'
+import {lite,rich} from './leggero.js'
 import {vento,ventoGLSL} from './vento.js'
 import {sgocciola} from './stille.js'
 
@@ -23,10 +22,10 @@ import {sgocciola} from './stille.js'
 // as noise, and a drop on the glass would smear.
 //   lensDrops  the beads as a height field: weight, slope, size
 //   lensScene  last frame, small and soft: what a bead shows upside down
-//   rainNear   the drops falling within 16 m (scroscio.js): sky-lit cover in
-//              alpha, light of lamps and sun in rgb
-// Rain farther off is three procedural sheaths round the direction it
-// falls in as seen from the moving car, and the curtains of the showers.
+//   rainNear   falling drops, splashes and plumes (rovescio.js, pennacchio.js):
+//              sky-lit cover in alpha, light of lamps and sun in rgb. The light
+//              game draws them onto the finished picture instead (sopra.js)
+// Rain farther off is showers that stand in the landscape (veloGLSL).
 
 const {sin,cos,min,max,abs,sqrt,cbrt,floor,hypot}=Math
 const storms=real&&!lite // the curtains ride on the fronts that bend the trees (vento.js)
@@ -40,8 +39,9 @@ export const lensUniforms={
   rainLens:{value:new T.Vector4(1,1,0,0)},
   // apparent fall (view space) and two directions across it
   rainFall:{value:new T.Vector3(0,-1,0)},rainSide:{value:new T.Vector3(1,0,0)},rainFore:{value:new T.Vector3(0,0,1)},
-  // two directions of the world across the way the rain really falls, for the showers in the distance
-  hangSide:{value:new T.Vector3(1,0,0)},hangFore:{value:new T.Vector3(0,0,1)},
+  // The showers in the distance (veloGLSL): world x and z of where the drops land that are at a point in view, against the air that carries
+  // the showers; up in view space, and the way the car has come; the eye over the road; the picture of them.
+  velaS:{value:new T.Vector4()},velaC:{value:new T.Vector4()},velaUp:{value:new T.Vector4(0,1,0,0)},velaEye:{value:3},cortina:{value:null},
   // own headlights: forward offset of the lamps from the eye, eye height over them, power
   rainBeam:{value:new T.Vector4()},
   // what a drop shows of the sky and the land behind it, metres it falls while the shutter is open;
@@ -60,17 +60,6 @@ export const lensUniforms={
 // (read when the film pass takes these uniforms: the table of the wind is not made before the lights are)
 if(storms)for(const k of ['ventoA','ventoB','ventoC','ventoD','ventoE','ventoRect','ventoMap','ventoTab','ventoPari','ventoRun','ventoOmbra'])
   Object.defineProperty(lensUniforms,k,{enumerable:true,get:()=>vento.uniforms()[k]})
-// Far off a shower falls in shafts, fine ones in broad ones, all along the way the drops take. They hang in the valley and lean with the wind; the drops
-// at the car come toward it. (Turned about that way too, the shafts were straight dark bars across the mist, all from the point the car drives to.)
-const shafts=run=>/*glsl*/`
-  uniform vec3 hangSide,hangFore;
-  float shaftAt(vec3 r){
-    vec2 q=vec2(dot(r,hangSide),dot(r,hangFore));
-    float l=dot(q,q),turn=l>1e-8?atan(q.y,q.x)*.15915494+.5:.5;
-    float s=textureLod(gustMap,vec2(turn*9.+${run?'ventoRun*.0009765625':'gustS.w*.0011'},.37),0.).g*.6+textureLod(gustMap,vec2(turn*37.-${run?'ventoRun*.001953125':'gustS.w*.0023'},.71),0.).r*.4;
-    return mix(1.,.55+1.2*smoothstep(.34,.66,s),smoothstep(.0064,.09,l));
-  }
-`
 // Composite helpers, compiled into optics' film pass.
 export const lensGLSL=(storms?'\n  uniform float clock;\n'+ventoGLSL:'')+/*glsl*/`
 ${lite?'':'  uniform sampler2D lensDrops,lensScene,rainNear;\n'}  uniform vec4 lensRain,rainLens,rainBeam,rainTone,rainSun;
@@ -187,11 +176,10 @@ ${real?`    if(lensRain.z<.5){
     float g=textureLod(gustMap,l*vec2(.0105,.0052)+vec2(.31,.17),0.).r*.62+textureLod(gustMap,l*vec2(.034,.021)+.73,0.).g*.38;
     return smoothstep(.36,.68,g);
   }
-${lite?'  uint mescola(uint x){x=(x^(x>>15))*742196333u;x=(x^(x>>12))*695872825u;return x^(x>>15);}\n':''}  uint pcg(uint v){uint s=v*747796405u+2891336453u,w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}
+${real?'':/*glsl*/`  uint pcg(uint v){uint s=v*747796405u+2891336453u,w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}
   vec2 dropDice(float i,float j,int k){uint a=pcg(uint(int(i))+pcg(uint(int(j))+pcg(uint(k))));return vec2(a&65535u,a>>16u)*(1./65535.);}
-${shafts(storms)}  // The rain behind the single drops of scroscio.js: three sheaths of drops round the
-  // direction it falls in, finer than a pixel, and beyond them the showers: every
-  // front of gusts carries denser rain through the valley, a grey curtain that leans with its fall.
+`}  uniform sampler2D cortina;
+  // The drops themselves are rovescio.js's; the full game brings them in a layer (sopra.js). Beyond them the showers (veloGLSL).
   vec3 rainSheets(vec3 c,vec2 uv,float code){
     if(rainLens.w+steamTone.w+bowTone.w+leafOn<=.004)return c;
     float zz=1.-code*code*.3156167;
@@ -199,51 +187,26 @@ ${shafts(storms)}  // The rain behind the single drops of scroscio.js: three she
     vec3 r=vec3((uv*2.-1.)*rainLens.xy,-1.);
     if(steamTone.w>.004)c=steam(c,r,uv,dist);
     if(bowTone.w>.004){float l=length(r);c=bow(c,r/l,dist*l);}
-    // After the rain the leaves go on dripping. (The light game draws the near drops onto the finished picture: scroscio.js, sopra.)
+    // After the rain the leaves go on dripping.
 ${lite?'    if(rainLens.w<=.004)return c;\n':/*glsl*/`    vec4 near=texture2D(rainNear,uv);
     if(rainLens.w<=.004){
       if(leafOn>.004)c=mix(c,rainTone.rgb*1.6,near.a)+near.rgb*near.rgb*4.;
       return c;
     }
 `}    float rl=length(r),far=dist*rl;r/=rl;
-    float ca=dot(r,rainFall);
-    vec2 q=vec2(dot(r,rainSide),dot(r,rainFore));
-    float sa=length(q),turn=atan(q.y,q.x)*.15915494+.5;
     // Light that a drop there throws on toward the eye.
     float to=max(0.,dot(r,rainSun.xyz)),to4=to*to*to*to;
     vec3 spark=mix(vec3(dot(rainKey,vec3(.3,.59,.11))),rainKey,.5)*(rainSun.w*(.11+.5*to4+2.6*to4*to4*to4));
-    float acc=0.,lit=0.,here=.5,sheet=0.,fine=min(1.,sqrt(.00067/max(displayPixel.y,.00067)));
-${lite?/*glsl*/`    // One sheath, 10.5 metres round the eye. Whether a thread runs through this pixel at all is asked first: seven of eight need nothing more.
-    float along=10.5/max(sa,.03);
-    if(sa>.03&&far>along*.97){
-      float col=turn*1100.,id=floor(col);
-      uint a1=mescola(uint(int(id))+77u);
-      float y=(10.5*ca/sa-rainLens.z)/.65+float(a1>>16)*(17./65536.),cell=floor(y),seg=(y-cell-.5)*.65;
-      uint a2=mescola(a1+uint(int(cell))*2654435769u);
-      vec2 h=vec2(a2&65535u,a2>>16)*(1./65535.);
-      float pix=along*max(displayPixel.y,.00067)*rainLens.y/rl,soft=.0034*max(0.,1.-along*.143),w=sqrt(1.7e-6+soft*soft+1.2*pix*pix);
-      float x=((col-id-.5-(h.y-.5)*max(0.,.72-36.68*w))*.05998-(fract(h.x*71.3)-.5)*.17*seg)/w;
-      if(abs(x)<1.){
-        float front=mix(.45,rainFront(r*along),smoothstep(.16,.5,sa));
-        if(h.x<=(.5+.35*rainLens.w)*mix(1.,.35+1.1*front,gustK)){
-          vec2 k=fract(h.yx*vec2(19.7,43.1)+h*3.1);
-          float len=rainTone.w*sa,l=.5*rainTone.w*(.4+1.1*k.y),line=1.-x*x,s=1.-smoothstep(l*.35,l+w,abs(seg-(h.x-.4)*.3));
-          acc=line*line*s*smoothstep(along*.97,along*1.03,far)*min(.27,5.3e-6/(1.066*w*(.78*len+1.07*w))*rainGain*3.)*smoothstep(.12,.6,sa)*min(2.5,-.7*log(.006+k.x));
-          if(rainBeam.z>.01){
-            vec3 p=r*along;
-            float f=-p.z-rainBeam.x,yy=p.y+rainBeam.y;
-            lit=acc*smoothstep(.5,4.,f)*exp(-lensSq(p.x/(.9+.33*max(f,0.))))*(1.-smoothstep(-.1,.35+.03*max(f,0.),yy))/(1.+f*f*.004);
-          }
-        }
-      }
-    }
-`:/*glsl*/`    if(sa>.03)for(int i=0;i<3;i++){
+${real?'':/*glsl*/`    // The old road: three sheaths of drops round the direction the rain falls in, finer than a pixel.
+    float acc=0.,lit=0.,fine=min(1.,sqrt(.00067/max(displayPixel.y,.00067))),ca=dot(r,rainFall);
+    vec2 q=vec2(dot(r,rainSide),dot(r,rainFore));
+    float sa=length(q),turn=atan(q.y,q.x)*.15915494+.5;
+    if(sa>.03)for(int i=0;i<3;i++){
       float D=i==0?10.5:i==1?19.:36.,count=i==0?1100.:i==1?1700.:2500.,along=D/sa;
       float open=smoothstep(along*.97,along*1.03,far);
       if(open<=0.)continue;
       // Along the axis of the fall every sheath shrinks to a point: no fronts there, they closed to rings.
       float front=mix(.45,rainFront(r*along),smoothstep(.16,.5,sa));
-      if(i==0)here=front;
       float col=turn*count,id=floor(col),lane=dropDice(id,3.,i).x;
       float y=(D*ca/sa-rainLens.z)/.65+lane*17.,cell=floor(y),seg=(y-cell-.5)*.65;
       vec2 h=dropDice(id,cell,i+5),k=fract(h.yx*vec2(19.7,43.1)+h*3.1);
@@ -263,43 +226,57 @@ ${lite?/*glsl*/`    // One sheath, 10.5 metres round the eye. Whether a thread r
         lit+=a*smoothstep(.5,4.,f)*exp(-lensSq(xx/(.9+.33*max(f,0.))))*(1.-smoothstep(-.1,.35+.03*max(f,0.),yy))/(1.+f*f*.004);
       }
     }
-`}    if(far>40.){
-      // Each curtain hides a little of what is behind it: denser where the front
-      // is, with the slant of the fall, and moving on with the wind.
-${lite?`  #ifdef VELO
-      vec4 veil3=textureLod(cortina,uv,0.);float f0=veil3.x,f1=veil3.y,f2=veil3.z,shaft=2.*veil3.w; // (worked out once for some thirty pixels: velo below)
-  #else
-`:''}      float f0=rainFront(r*62.),f1=far>130.?rainFront(r*150.):0.,f2=far>300.?rainFront(r*340.):0.;
-      float shaft=shaftAt(r);
-${lite?'  #endif\n':''}      sheet=f0*f0*.12*smoothstep(48.,75.,far)+f1*f1*.2*smoothstep(130.,180.,far)+f2*f2*.27*smoothstep(300.,420.,far);
-      sheet*=shaft*gustK*(1.-.75*smoothstep(.62,.95,uv.y))*rainLens.w;
-      c=mix(c,rainHaze*(1.06+.25*dot(rainSun.xyz,r)*rainSun.w)+spark*.12,1.-exp(-sheet*1.25));
-    }
     // (no more sun in them than this, or faint and strong ones burn out to the same white)
     // A drop holds the light of the whole sky: a bright thread before dark woods, but before the sky itself,
     // mist or shining water it hardly shows. (On a small picture a thread is a pixel wide, too wide: fainter.)
-    float even=smoothstep(.7,2.4,dot(c,vec3(.3,.59,.11))/(dot(rainTone.rgb,vec3(.3,.59,.11))+1e-4));
-    c=mix(c,max(rainTone.rgb*mix(2.1,1.25,even)+spark*.9,c*.97),min(.52,acc*fine));
+    float pale=smoothstep(.7,2.4,dot(c,vec3(.3,.59,.11))/(dot(rainTone.rgb,vec3(.3,.59,.11))+1e-4));
+    c=mix(c,max(rainTone.rgb*mix(2.1,1.25,pale)+spark*.9,c*.97),min(.52,acc*fine));
     c+=vec3(1.,.93,.8)*lit*rainBeam.z*3.2;
-${lite?'    return c;\n':/*glsl*/`    float gusty=mix(1.,.5+.95*here,gustK)*(1.-.5*even);
-    c=mix(c,rainTone.rgb,min(.9,near.a*gusty));
-    return c+near.rgb*near.rgb*4.*gusty;
+`}    if(far>56.){
+      // As much of each of the four stretches of the way as lies before what stands there. (A shower before a dark wood is grey: the wood
+      // takes half of the light from it. As bright as the open sky it was white smoke.)
+      vec4 part=clamp((vec4(far)-vec4(56.,150.,400.,1000.))/vec4(94.,250.,600.,1960.),0.,1.);
+      c=mix(c,rainHaze*(.86+.2*dot(rainSun.xyz,r)*rainSun.w)+spark*.05,1.-exp(-dot(part,textureLod(cortina,uv,0.))));
+    }
+${lite?'    return c;\n':/*glsl*/`    // (before the sky itself, mist or shining water a drop hardly shows)
+    float much=1.-.8*smoothstep(.6,2.1,dot(c,vec3(.3,.59,.11))/(dot(rainTone.rgb,vec3(.3,.59,.11))+1e-4));
+    c=mix(c,rainTone.rgb,min(.9,near.a*much));
+    return c+near.rgb*near.rgb*4.*much;
 `}  }
 `
-// The curtains of the light game. How thick the showers hang 62, 150 and 340 m off and where their shafts stand depends on the direction alone and changes slowly
-// across the picture: eight reads and an arc tangent for every pixel of a 4K screen, half of what rain cost there. The small pass of optics.js (scatter)
-// writes them into a second picture instead, one point for some thirty pixels, and the last pass reads that one.
+// The showers in the distance. Each is a place in the landscape where it rains harder, some hundred metres wide, finer ones within; it leans with its
+// fall, for how hard it rains at a point is read where its drops will land, and the wind takes it along. The way from 56 m to three kilometres is added up in
+// steps of 16, 32 and 104 m, and the steps stand still in the landscape too: they come nearer as the car drives. (They were three curtains at a fixed distance
+// from the eye, so they slid over the hills with the car, and up the slopes, like smoke.) From 300 m on shreds of the cloud hang in it, halfway up the slopes,
+// before the trees and the ground behind them alike. (Laid on the ground alone, light.js mistStrips, they were snow between dark firs.) It changes slowly across the picture: the small pass of optics.js
+// (scatter) writes it into a second picture, one point for some thirty pixels, how much hangs in each of four stretches of the way, and the last pass reads that.
 export const veloGLSL=/*glsl*/`
   uniform sampler2D gustMap;
-  uniform vec4 gustS,gustC,rainLens;
+  uniform vec4 velaS,velaC,velaUp,rainLens;
+  uniform float velaEye;
   layout(location=1) out highp vec4 tenda;
-  float frontAt(vec3 p){
-    vec2 l=vec2(dot(p,gustS.xyz)+gustS.w,dot(p,gustC.xyz)+gustC.w);
-    return smoothstep(.36,.68,textureLod(gustMap,l*vec2(.0105,.0052)+vec2(.31,.17),0.).r*.62+textureLod(gustMap,l*vec2(.034,.021)+.73,0.).g*.38);
-  }
-${shafts(false)}  vec4 velo(vec2 uv){
+  vec4 velo(vec2 uv){
     vec3 r=normalize(vec3((uv*2.-1.)*rainLens.xy,-1.));
-    return vec4(frontAt(r*62.),frontAt(r*150.),frontAt(r*340.),.5*shaftAt(r));
+    vec2 go=vec2(dot(r,velaS.xyz),dot(r,velaC.xyz)),l0=vec2(velaS.w,velaC.w);
+    float up=dot(r,velaUp.xyz),top=up>.08?240./up:2960.;
+    vec4 sum=vec4(0.);
+    for(int i=0;i<56;i++){
+      bool vicino=i<16,mezzo=i<35;
+      vec3 g=vicino?vec3(16.,56.,0.):mezzo?vec3(32.,296.,16.):vec3(104.,872.,35.);
+      float t=g.y+(float(i)-g.z+.5-fract(velaUp.w/g.x))*g.x,a=max(t-.5*g.x,g.y),b=min(min(t+.5*g.x,vicino?296.:mezzo?872.:2952.),top);
+      if(b<=a)continue;
+      // (each picture as coarse as a point of this pass is at that distance: a finer one shimmered, another sample with every metre)
+      vec2 l=l0+go*t;float z=log2(t),y=velaEye+up*t;
+      float d=.55*textureLod(gustMap,l*.00083+vec2(.31,.17),z-8.).r+.3*textureLod(gustMap,l*.0029+vec2(.73,.41),z-6.2).g+.15*(mezzo?textureLod(gustMap,l*.0113+.5,z-4.2).r:.5);
+      d=.12+2.1*smoothstep(.47,.64,d);
+      if(!vicino&&y>10.&&y<250.){
+        vec4 m=textureLod(gustMap,l*.0019+vec2(.13,.57),z-6.8),k=textureLod(gustMap,l*.0067+y*vec2(.0031,-.0017),z-5.);
+        float q=(y-92.-110.*(m.b-.5)-46.*(k.r-.5))/(15.+30.*m.r);
+        d+=11.*exp(-q*q)*smoothstep(.5,.7,m.g+.4*(k.g-.5));
+      }
+      sum+=d*max(vec4(0.),min(vec4(b),vec4(150.,400.,1000.,2960.))-max(vec4(a),vec4(56.,150.,400.,1000.)));
+    }
+    return sum*rainLens.w/2000.;
   }
 `
 const dropVertex=/*glsl*/`
@@ -362,7 +339,8 @@ export class Pioggia{
     if(scene&&real){
       this.glow=new LampGlow(scene,u)
       // (the light game has the plain crowns on the road and no drops on the lens)
-      if(!lite){this.drums=new Drumming(scene,u,rng(7717));this.schizzi=new Schizzi(u);this.plume=new Pennacchio(u,lensUniforms.rainSun)}
+      if(!lite)this.drums=new Drumming(scene,u,rng(7717))
+      if(!lite||rich)this.plume=new Pennacchio(u,lensUniforms.rainSun) // (phones and weaker Macs: contact-trails.js throws up a mist instead)
     }
     u.wet=u.damp
     u.rainRate=u.rain
@@ -636,8 +614,6 @@ export class Pioggia{
     const x=this.a.set(1,0,0);if(abs(f.x)>.9)x.set(0,1,0)
     x.addScaledVector(f,-x.dot(f)).normalize();this.b.crossVectors(f,x)
     L.rainFall.value.copy(f);L.rainSide.value.copy(x);L.rainFore.value.copy(this.b)
-    f.set(w.x*lean,-7.4,w.y*lean).normalize();x.set(1,0,0).addScaledVector(f,-f.x).normalize();this.b.crossVectors(f,x)
-    L.hangSide.value.copy(x).transformDirection(cam.matrixWorldInverse);L.hangFore.value.copy(this.b).transformDirection(cam.matrixWorldInverse)
     // Vapour: only in sun on a wet road, so after the rain.
     const u=this.u,mist=(u.mistLift?.value??0)*(1-u.rainCloud.value)*(1-u.under.value)*(real?1:0)
     if(mist>.01){
@@ -673,6 +649,13 @@ export class Pioggia{
     L.gustC.value.set(w.x*e[2]-w.y*e[0],w.x*e[6]-w.y*e[4],w.x*e[10]-w.y*e[8],(o.z-gp.y)*w.x-(o.x-gp.x)*w.y)
     L.gustK.value=L.gustMap.value?.35+.65*w.w:0
     }
+    {
+      // (the showers lean with the mean wind: with each gust all of them would swing)
+      const P=this.vela??={x:0,z:0},U=real?vento.U*vento.on:3,X=w.x*U*.11,Z=w.y*U*.11,y=o.y-car.y
+      P.x+=w.x*dt*(4+U);P.z+=w.y*dt*(4+U)
+      L.velaS.value.set(e[0]+X*e[1],e[4]+X*e[5],e[8]+X*e[9],o.x+X*y-P.x);L.velaC.value.set(e[2]+Z*e[1],e[6]+Z*e[5],e[10]+Z*e[9],o.z+Z*y-P.z)
+      L.velaUp.value.set(e[1],e[5],e[9],(s.d||0)%416);L.velaEye.value=y
+    }
     const front=(car.x-cam.position.x)*h.x+(car.z-cam.position.z)*h.z+2.1
     L.rainBeam.value.set(front,cam.position.y-car.y-.64,this.u.lampsOn.value,0)
   }
@@ -680,15 +663,16 @@ export class Pioggia{
   // scene: the live part of the scene target; game: the renderer, for the last picture's depth.
   render(r,width,height,previous,rain,cam,scene,game){
     if(this.plume&&game&&this.s)this.plume.update(this.s,game.car,game.underway??game.trafficPool,game.localCars,game.trails?.sample)
-    if(this.plume?.live)lensUniforms.leafOn.value=1
+    if(this.plume?.live&&!lite)lensUniforms.leafOn.value=1
     const wet=lensUniforms.lensRain.value.x>0,falls=lensUniforms.rainLens.value.w>.004||lensUniforms.leafOn.value>.004
     if(scene)lensUniforms.lensFrame.value.set(1/scene.z,1/scene.w)
     const steams=lensUniforms.steamTone.value.w>.004
-    if(lite&&rain?.near){
-      const near=rain.near
-      if(!near.eye)near.join(game.optics)
-      near.inside=this.inside;near.aim(cam,height,falls)
-      if(!this.pane)return // (only the panes of the cockpit want the small picture)
+    const near=rain?.near
+    if(near){
+      near.inside=this.inside;near.lens=game?.lens;this.plume?.tune(game?.view?.density||.87,this.inside);near.aim(cam,height,falls)
+      // (what lands is drawn once: the older crowns on the road and on the paint are for machines without the map of places)
+      if(near.land(r,game,cam,this.time)){this.splash.mesh.visible=false;if(this.drums)this.drums.mesh.visible=false}
+      if(lite&&!this.pane)return // (it draws them later, onto the finished picture; only the panes of the cockpit want the small one)
     }
     if(!wet&&!falls&&!steams)return
     const size=(t,k)=>{const w=max(4,Math.round(width/k)),h=max(4,Math.round(height/k));if(t.width!==w||t.height!==h)t.setSize(w,h)}
@@ -707,19 +691,11 @@ export class Pioggia{
         r.setRenderTarget(this.copy);r.render(this.copyMesh,this.camera)
       }
     }
-    if(falls&&!(lite&&rain?.near)){
+    if(falls&&!(lite&&near)){
       if(rain)size(this.near,1)
       else if(this.near.width>4)this.near.setSize(4,4)
-      const lands=rain&&this.schizzi&&game&&this.u.rain.value>.02&&this.u.under.value<.9&&
-        this.schizzi.choose(r,game.optics,game.mainTarget,cam,game.car,this.time,this.inside,game.force||!game.optics.valid&&!this.schizzi.live)
-      if(this.schizzi&&!lands)this.schizzi.live=false
-      // (what lands is drawn once: the older crowns on the road and on the paint are for machines without the map)
-      if(lands){this.splash.mesh.visible=false;if(this.drums)this.drums.mesh.visible=false}
       r.setRenderTarget(this.near);r.clear(true,false,false)
-      if(rain?.near)rain.near.inside=this.inside
-      if(rain)this.plume?.render(r,cam,previous,height,game?.view?.density||.87,this.inside)
-      if(lands)this.schizzi.render(r,cam,previous,height,game.view?.density||.87)
-      rain?.render(r,cam,previous,height)
+      near?.render(r,previous)
     }
     r.setClearColor(this.was,alpha)
     r.setRenderTarget(old)

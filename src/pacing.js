@@ -29,7 +29,8 @@ export class FramePacer {
     this.filtered=0
     this.shown=0
   }
-  every(rate){return Math.max(this.hold,this.hz?refreshes(this.hz,rate):1)}
+  // (Safari calls a page 30 times a second to save power, and inside another page, as on itch.io, until the first touch: a picture for two of those would be 15.)
+  every(rate){return this.hz?Math.max(this.hold>1?Math.max(1,Math.round(this.hz/32)):1,refreshes(this.hz,rate)):this.hold}
   // Pictures a second that come of the wish on this screen.
   rate(wish){return this.hz?this.hz/this.every(wish):this.hold>1?30:wish||60}
   // The quick quarter of the callbacks shows the screen, the others were waiting for work.

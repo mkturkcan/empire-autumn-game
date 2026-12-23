@@ -7,6 +7,7 @@ import {mix,kindOf} from './miscela.js'
 import {real,LENGTH} from './route.js'
 import * as Far from './real-far.js'
 import {materialImage} from './surface-images.js'
+import {quanti,largo,ISOLE} from './fila.js'
 
 const {floor,min,max,abs,sqrt,pow,round,sin,cos,fround}=Math
 const K=fround(.1031),S=fround(33.33),fr=x=>x-floor(x),sat=x=>x<0?0:x>1?1:x,step=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t)},lerp=(a,b,t)=>a+(b-a)*t
@@ -47,6 +48,8 @@ export function campo(texture){
 const kinds=mix&&[mix.oak,mix.maple,mix.birch].map(l=>{const sum=l.reduce((a,s)=>a+s[0],0);let t=0;return l.map(([w,s],i)=>[i===l.length-1?1:t+=w/sum,s])}),SIZES=[[17.37,19.37],[18.54,19.09],[16.42,22.58],[11.125,22.224],[8.6,16.827]]
 const sr=-sin(real?.rot??0),cr=-cos(real?.rot??0),datum=real?.datum??0,least=real?.water!=null?.6:-5000,tl=real?.treeline
 
+const isole=ISOLE.map(Number)
+const SEAT=96/14 // metres from one seat to the next (lontano.js TILE, SIDE)
 export class Semina{
   // land: the maps of lontano.js (maps, outland): heights, canopy, their frame. no: where no crown may stand. seats: the seats of a tile [x,z,…].
   constructor(land,no,seats,fields){
@@ -84,10 +87,11 @@ export class Semina{
       let q=F(x*.0063+.37,z*.0063+.11);const dx=(q[0]-.5)*17,dz=(q[1]-.5)*17;x+=dx;z+=dz
       const w=this.wood((x-land.x0)*this.pw,(z-land.z0)*this.ph),road=w[0]*500,station=w[1]*LENGTH,cover=w[2],share=w[3]
       if(road<13||cover<.12)continue
-      const s1=hash(x*.73+1.7,z*.73+1.7);if(s1>step(.05,.75,cover)*.96)continue
+      const s1=hash(x*.73+1.7,z*.73+1.7),posto=step(.05,.75,cover)*.96;if(!tl&&s1>posto)continue
       const v=this.vieta((x-no.at.x)*no.at.z,(z-no.at.y)*no.at.w),wet=v[1];if(v[0]>.5)continue
       const g=this.ground(x,z),y=g[0],y2=g[1],sx=g[2],sz=g[3],s=sx*sx+sz*sz
       if(max(y,y2)<least||wet>.4&&s<.004)continue
+      if(tl){const f=F(x*isole[0]+isole[1],z*isole[0]+isole[1]);if(lerp(s1,1-step(isole[2],isole[3],.55*f[0]+.45*f[2]),step(tl-90,tl+10,y+datum))>posto)continue}
       const ny=1/sqrt(1+s)
       if(hash(x*.53+2.9,z*.53+2.9)<(Far.farLand?step(.33,.45,(1-ny)*.75+.2*(F(x*.0113+.31,z*.0113+.31)[0]-.5)):step(.46,.62,1-ny+.3*(F(x*.00564,z*.00564)[2]-.5))))continue
       const s2=hash(x*.61+9.2,z*.61+9.2),s3=hash(x*.57+4.4,z*.57+4.4),s4=hash(x*.67+6.1,z*.67+6.1),E=y+datum,north=-(sx*sr+sz*cr)
@@ -112,13 +116,15 @@ export class Semina{
       if(tl)scale*=(1-.55*step(tl-200,tl+30,E))*(1-.5*step(tl,tl+90,E))
       scale*=1+.2*tree
       const lean=(fr(s3*37.7)-.5)*(con?.05:slot>1?.26:.12),wx=(con?slot===4?1.05+.4*s1:.7+.25*s1:slot>1?.62+.5*s1:.42+.3*s1)*(ring<1.5?1:ring<3?1.45:2.3),wy=(con?.85+.3*s5:slot>1?.72+.5*s5:.92+.4*s5)*(ring<1.5?1:ring<3?1.08:1.2)
+      // (the closed fir wood of the heights: rows of several, fila.js. How many, and how many pictures wide the card is, go with it)
+      const quadro=W*(.86+.3*s1)*(ring<1.5?1:ring<3?1.25:1.9),folla=slot===4&&E>850&&pine>.7?quanti(SEAT*ring,quadro*scale):0
       const taper=con?.3*(s5-.5):slot>1?.1+1.1*s6:1.1*s6-.45,bare=code>.0004?level>6?2:fr(s1*37)>(slot===0?.6:slot===1?.5:.36)?1:0:0
       let col=floor(s4*3.999)
       if(con){col=floor(fr(s4*17.3)*3.999);if(slot===4&&s1>=.50013&&!col)col=1+floor(fr(s4*29.7)*2.999);col+=4*(slot===3?tree:s1>=.50013?1:0)}
       const sp=slot<3?slot*2+alt:slot+3+2*tree,tono=lerp(hash(cx*2.7+8.8,cz*2.7+8.8),fr(s4*13.7),.5)
       // (nor do these stand on poles: some crowns reach down to their neighbours' foot)
       const sink=1.6+(con?0:slot<2?.17*s6*H:0)
-      M.push(W*wx,taper,s1,lean*H, H,wy,sink,col+8*sp+128*bare+(s6<.5?1024:0), (y<-5000?0:y2-y),ring+big*.989,scale,code, x,y<-5000?y2:y,z,station+(road<146+6*s1?0:1e6))
+      M.push(folla?quadro*largo(folla):W*wx,folla?largo(folla):taper,s1,lean*H, H,wy,sink,col+8*sp+128*bare+(s6<.5?1024:0)+2048*folla, (y<-5000?0:y2-y),ring+big*.989,scale,code, x,y<-5000?y2:y,z,station+(road<146+6*s1?0:1e6))
       C.push((con?.72+.42*tono:.62+.46*tono)*(1-.22*gola),sx,sz);X.push(s2,1.6+(.3+.22*s5)*H*wy)
     }
     return {n:X.length/2,M:Float32Array.from(M),C:Float32Array.from(C),X:Float32Array.from(X)}

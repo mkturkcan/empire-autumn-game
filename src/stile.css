@@ -3,12 +3,13 @@
    Rules: deep night green, autumn gold, white. One slant (9 degrees) for every
    cut. Fast out, soft settle; forward comes from the right, back from the left.
    Only transform and opacity move. Nothing blurs the 3D picture. */
+:root{--vh:1vh}@supports(height:1dvh){:root{--vh:1dvh}} /* (index.html) */
 :root{
  --night:#06120e;--night2:#0b1f18;--pine:#14392d;--moss:#2a6350;--gold:#ffb52e;--amber:#ff8f1f;--white:#f7f5ee;--ink:#0a1510;
  --dim:#bdcbc2;--faint:#9fb2a7;--line:#e4f4ea26;--good:#86efb9;--bad:#ff8a63;
  --type-text:Bahnschrift,Officina,"DIN Alternate","Avenir Next Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",Arial,sans-serif;
  --type-show:Empire,"DIN Condensed","Avenir Next Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",Arial,sans-serif;
- --u:min(1vw,1.7778vh);
+ --u:min(1vw,calc(1.7778*var(--vh)));
  --t1:max(11px,calc(.76*var(--u)));--t2:max(12.5px,calc(.92*var(--u)));--t3:max(14px,calc(1.1*var(--u)));
  --t4:max(17px,calc(1.56*var(--u)));--t5:max(25px,calc(2.9*var(--u)));--t6:max(38px,calc(5.6*var(--u)));
  --s1:max(4px,calc(.42*var(--u)));--s2:max(8px,calc(.85*var(--u)));--s3:max(12px,calc(1.35*var(--u)));
@@ -180,11 +181,11 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 @media (orientation:landscape){
  #overlay:is(.routes,.course,.events,.finish,.pause,.settings,.controls,.credits,.route,.lookouts,.standings,.splits,.race,.trial,.lobby):before{background:linear-gradient(180deg,#06120e94,transparent 15%)}
  :is(.racesPage,.coursePage,.finishPage,.pausePage):before,:is(.racesPage,.coursePage,.finishPage,.pausePage):after{content:"";position:absolute;z-index:-1;top:0;bottom:0;transform:skewX(calc(-1*var(--lean)));background:linear-gradient(0deg,#06120ef0,#06120ed6)}
- :is(.racesPage,.coursePage,.finishPage,.pausePage):before{left:-20vh;width:calc(20vh + var(--side) + var(--left) + 3.2*var(--u));box-shadow:inset -3px 0 var(--gold)}
- :is(.racesPage,.coursePage,.finishPage,.pausePage):after{right:-20vh;width:calc(20vh + var(--side) + var(--right) + 4.4*var(--u));box-shadow:inset 3px 0 #dcefe466}
+ :is(.racesPage,.coursePage,.finishPage,.pausePage):before{left:calc(-20*var(--vh));width:calc(calc(20*var(--vh)) + var(--side) + var(--left) + 3.2*var(--u));box-shadow:inset -3px 0 var(--gold)}
+ :is(.racesPage,.coursePage,.finishPage,.pausePage):after{right:calc(-20*var(--vh));width:calc(calc(20*var(--vh)) + var(--side) + var(--right) + 4.4*var(--u));box-shadow:inset 3px 0 #dcefe466}
  /* One list, one blade: the rest of the picture is the car's. */
  .sidePage{--one:calc(31*var(--u) + 90px)}.sidePage.wide{--one:calc(41*var(--u) + 90px)}.settingsPage{--one:calc(55.1*var(--u) + 100px)}
- :is(.sidePage:not(.pausePage):not(.garagePage),.settingsPage):before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:-20vh;width:calc(20vh + var(--side) + var(--one) + 3.2*var(--u));transform:skewX(calc(-1*var(--lean)));background:linear-gradient(0deg,#06120ef0,#06120ed6);box-shadow:inset -3px 0 var(--gold)}
+ :is(.sidePage:not(.pausePage):not(.garagePage),.settingsPage):before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:calc(-20*var(--vh));width:calc(calc(20*var(--vh)) + var(--side) + var(--one) + 3.2*var(--u));transform:skewX(calc(-1*var(--lean)));background:linear-gradient(0deg,#06120ef0,#06120ed6);box-shadow:inset -3px 0 var(--gold)}
  :is(.sidePage:not(.pausePage):not(.garagePage),.settingsPage) .foot{justify-content:flex-end;flex-direction:row-reverse}
  .topBar .driver{text-shadow:0 1px 10px #06120eb8}
  #overlay.enter :is(.sidePage:not(.pausePage):not(.garagePage),.settingsPage):before{animation:bladeIn var(--calm) var(--out) both;--from:-6vw}
@@ -209,8 +210,8 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .page.title{display:block;padding:0;pointer-events:none}
 .page.title .topBar{position:absolute;inset:var(--side) var(--side) auto;align-items:flex-start;text-shadow:0 1px 12px #06120eb8}
 #overlay .mark .brand{font-size:max(26px,calc(3.3*var(--u)));text-shadow:0 1px 12px #06120e8c}
-.titleFoot{position:absolute;left:calc(100vw - var(--side) - 46.6vw);right:var(--side);top:74vh;height:20.5vh;display:grid;grid-template-rows:auto minmax(0,1fr);gap:max(5px,calc(.62*var(--u)));pointer-events:auto}
-.page.title>.foot{position:absolute;left:var(--side);right:var(--side);bottom:max(2px,.7vh);align-items:center;pointer-events:auto}
+.titleFoot{position:absolute;left:calc(100vw - var(--side) - 46.6vw);right:var(--side);top:calc(74*var(--vh));height:calc(20.5*var(--vh));display:grid;grid-template-rows:auto minmax(0,1fr);gap:max(5px,calc(.62*var(--u)));pointer-events:auto}
+.page.title>.foot{position:absolute;left:var(--side);right:var(--side);bottom:max(2px,calc(.7*var(--vh)));align-items:center;pointer-events:auto}
 .page.title .hints{align-self:center;font-size:var(--t1)}.page.title .hints button{min-height:0}
 .thisRoad{display:flex;align-items:center;gap:.75em;margin:0;font-size:var(--t2);line-height:1.2;color:var(--dim);white-space:nowrap;overflow:hidden}.thisRoad b{color:var(--white);font-weight:600}.thisRoad .shield{margin-left:.3em}
 #overlay .strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:max(4px,calc(.42*var(--u)));margin:0 0 0 .4em}
@@ -221,11 +222,18 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .strip .tileText b{font-size:max(14px,calc(1.3*var(--u)));white-space:nowrap}
 .strip .tileText small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* (quiet, all of them: the bright button on this page is the one of the chosen card) */
-.strip .first,[data-n="8"] .strip .tile:nth-child(5){grid-column:span 2}.strip .first:not(.selected) :is(b,.tilePic){color:var(--gold)}.strip .wide{display:none}
+.strip .first,[data-n="8"] .strip [data-action=roads]{grid-column:span 2}.strip .first:not(.selected) :is(b,.tilePic){color:var(--gold)}.strip .wide{display:none}
 .strip .first .tileText b{font-size:max(16px,calc(1.6*var(--u)))}
+.strip .handOnly{display:none}
 @media (max-height:720px),(max-width:1240px){.strip .tilePic{display:none}.strip .tile{padding-inline:.9em .5em}}
 @media (max-height:640px){.strip .tileText small,.thisRoad .wide{display:none}}
-@media (max-aspect-ratio:1/1){.titleFoot{left:var(--side);top:81vh;height:15vh}.page.title .driver{display:none}}
+@media (max-aspect-ratio:1/1){
+ .titleFoot{left:var(--side);top:calc(80.5*var(--vh));height:calc(14.5*var(--vh));grid-template-rows:minmax(0,1fr)}.titleFoot .thisRoad,.page.title :is(.driver,.hints),.strip .deskOnly{display:none}.strip .handOnly{display:grid}
+ #overlay .strip{gap:4px}
+ #overlay [data-n="8"] .strip{grid-template-columns:1.32fr 1fr 1fr 1.22fr}[data-n="8"] .strip :is(.first,[data-action=roads]){grid-column:auto}
+ .strip .tile{padding:.2em .2em .1em .7em}.strip .tileText b,.strip .first .tileText b{font-size:clamp(12.5px,3.35vw,22px)}.strip .tileText small{display:none}
+ .page.title>.foot{bottom:calc(env(safe-area-inset-bottom,0px)*.5)}.page.title .links button{min-height:calc(4.4*var(--vh))}
+}
 .atlas{display:grid;justify-items:end;text-align:right;gap:.4em;text-shadow:0 1px 6px #06120ecc}
 .stateMap{width:calc(12.4*var(--u));height:auto}
 .stateMap path{fill:#06120e9e;stroke:#dcefe4b0;stroke-width:3.2;stroke-linejoin:round}
@@ -245,23 +253,23 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
    part; open, the whole picture stands above the plate with the facts. menu.js
    (layLanes) sets --pw --ph --shut --wide in pixels. */
 .lanes{position:absolute;inset:0;overflow:hidden;--thin:9.6vw;--open:calc(100vw - (var(--n) - 1)*var(--thin));--band:max(226px,calc(19.6*var(--u)))}
-.row.lane{position:absolute;inset:0 auto 0 0;width:calc(var(--open) + 24vh);min-height:0;padding:0;display:block;overflow:visible;z-index:calc(var(--i) + 1);white-space:normal;color:var(--white);font-weight:460;
+.row.lane{position:absolute;inset:0 auto 0 0;width:calc(var(--open) + calc(24*var(--vh)));min-height:0;padding:0;display:block;overflow:visible;z-index:calc(var(--i) + 1);white-space:normal;color:var(--white);font-weight:460;
  transform:translate3d(calc(var(--i)*var(--thin) + var(--past,0)*(var(--open) - var(--thin))),0,0);transition:transform var(--calm) var(--out)}
 .row.lane:is(.selected,:focus-visible){color:var(--white);font-weight:460}
 .row.lane:before,.row.lane:after{display:none}
 .lane .pic{position:absolute;inset:0;transform:skewX(calc(-1*var(--lean)));transform-origin:0 0;overflow:hidden;background:var(--night2)}
-.lane:first-child .pic{left:-30vh}.lane:first-child .pic img{left:30vh}
-.lane .pic img{position:absolute;top:0;left:0;max-width:none;width:var(--pw,178vh);height:var(--ph,100vh);transform:skewX(var(--lean)) var(--shut,translate3d(-20vh,0,0));transform-origin:0 0;transition:transform var(--long) var(--out)}
-.lane.selected .pic img{transform:skewX(var(--lean)) var(--wide,translate3d(-20vh,0,0))}
+.lane:first-child .pic{left:calc(-30*var(--vh))}.lane:first-child .pic img{left:calc(30*var(--vh))}
+.lane .pic img{position:absolute;top:0;left:0;max-width:none;width:var(--pw,calc(178*var(--vh)));height:var(--ph,calc(100*var(--vh)));transform:skewX(var(--lean)) var(--shut,translate3d(calc(-20*var(--vh)),0,0));transform-origin:0 0;transition:transform var(--long) var(--out)}
+.lane.selected .pic img{transform:skewX(var(--lean)) var(--wide,translate3d(calc(-20*var(--vh)),0,0))}
 .lane .pic:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#06120ef2,#06120e94 43.48%,transparent) 0 calc(100% + 1px)/100% calc(46% + 1px) no-repeat,linear-gradient(180deg,#06120e8f,transparent) 0 0/100% 20% no-repeat;box-shadow:inset 3px 0 #06120e,inset 5px 0 #dcefe466}
 .lane.selected .pic:after{box-shadow:inset 5px 0 var(--gold)}.lane:first-child .pic:after{box-shadow:none}
 .lane .pic:before{content:"";position:absolute;inset:auto 0 0;height:var(--band);z-index:1;background:linear-gradient(180deg,#0b1f18,#06120e 80%);box-shadow:inset 0 3px var(--gold);transform:translate3d(0,103%,0);transition:transform var(--calm) var(--out)}
 .lane.selected .pic:before{transform:none}
-.laneName{position:absolute;left:calc(var(--thin)*.36 - 13vh);bottom:calc(3vh + 6*var(--u));width:max-content;transform:rotate(-81deg);transform-origin:0 100%;transition:opacity var(--quick) linear}
+.laneName{position:absolute;left:calc(var(--thin)*.36 - calc(13*var(--vh)));bottom:calc(calc(3*var(--vh)) + 6*var(--u));width:max-content;transform:rotate(-81deg);transform-origin:0 100%;transition:opacity var(--quick) linear}
 .laneName b{font:400 max(16px,calc(2*var(--u)))/1 var(--type-show);text-transform:uppercase;white-space:nowrap;text-shadow:0 2px 14px #06120ee6}
 .lane.selected .laneName{opacity:0}
-.laneCard{position:absolute;left:0;bottom:0;height:var(--band);width:calc(var(--open) - 14vh);padding:max(12px,calc(1.3*var(--u))) 0 max(42px,calc(4.4*var(--u))) var(--side);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--s3);opacity:0;pointer-events:none;transform:translate3d(calc(2.4*var(--u)),0,0);transition:opacity var(--quick) linear,transform var(--calm) var(--out)}
-.lane:not(:first-child) .laneCard{left:-9vh}
+.laneCard{position:absolute;left:0;bottom:0;height:var(--band);width:calc(var(--open) - calc(14*var(--vh)));padding:max(12px,calc(1.3*var(--u))) 0 max(42px,calc(4.4*var(--u))) var(--side);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--s3);opacity:0;pointer-events:none;transform:translate3d(calc(2.4*var(--u)),0,0);transition:opacity var(--quick) linear,transform var(--calm) var(--out)}
+.lane:not(:first-child) .laneCard{left:calc(-9*var(--vh))}
 .lane.selected .laneCard{opacity:1;transform:none;transition-delay:70ms}
 .laneText{display:grid;gap:max(5px,calc(.62*var(--u)));justify-items:start;align-content:center}
 .laneText .kicker{white-space:nowrap}.laneCard>.tag{position:absolute;right:0;top:max(12px,calc(1.3*var(--u)))}
@@ -302,7 +310,7 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 :is(.soundLevel,.slide) output{min-width:3.6em;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 /* the page Controls: two drawings (tastiera.js) 920 units wide, as large as the page and the height of the window let them be */
 .controlsPage.drawn>.stack{overflow:auto;scrollbar-width:none;padding-bottom:2px}
-.tasti{width:min(100%,calc(150vh - 38*var(--u)));min-width:min(100%,460px)}
+.tasti{width:min(100%,calc(calc(150*var(--vh)) - 38*var(--u)));min-width:min(100%,460px)}
 .tasti h2{margin:0 0 var(--s1)}
 .tasti svg{display:block;width:100%;height:auto;overflow:visible}
 .tasti svg text{font:560 20px/1 var(--type-text);fill:var(--white);text-anchor:middle}
@@ -378,6 +386,76 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .creditsPage>.stack{overflow:hidden}
 .quietLink{font-size:var(--t2);color:var(--dim);min-height:36px}.quietLink:hover{color:var(--gold)}.foot>.links{display:flex;gap:max(18px,calc(1.8*var(--u)))}
 .madeBy{margin:0;font-size:var(--t2);line-height:1.3;color:var(--dim);white-space:nowrap}@media (max-width:760px){.madeBy{display:none}}
+/* ---- the other side of the title page: the road that the player has chosen, over its film (fronte.js) ----
+   The four cards fly down into one small row beside the tiles; what stood under them is the running picture. */
+#overlay.title:before{opacity:0;transition:opacity .45s linear;background:linear-gradient(90deg,#06120ed9,#06120e94 36%,#06120e26 62%,transparent) 0 0/70% 100% no-repeat,linear-gradient(0deg,#06120ef7,#06120ee0 42%,#06120e66 76%,transparent) 0 calc(100% + 1px)/100% calc(44% + 1px) no-repeat}
+#overlay.title.road:before{opacity:1}
+#overlay.title.road .iv{background-color:#06120e00;--side4:calc(var(--side) + 1.5*var(--vh) + .4vw);--row:calc(85.4*var(--vh))}
+#overlay.title .iv{transition:background-color .5s linear}
+#overlay.title .iv-floor{transition:transform .62s var(--e),opacity .36s linear}
+#overlay.title.road .iv-floor,#overlay.title.road :is(.iv-text,.iv-go,.iv-fall,.iv-win:after){opacity:0}
+#overlay.title.road .iv-fall{display:none}
+#overlay.title.road .iv-move{animation-play-state:paused}
+#overlay.title .iv-big .iv-win{clip-path:inset(0 0 calc(100*var(--vh) - var(--h)) 0)}
+#overlay.title.road .iv-card{z-index:5}
+#overlay.title.road .iv-card .iv-win{transform:translate3d(var(--x),var(--row),0) scale(var(--z)) skewX(-9deg)}
+#overlay.title.road .iv-card .iv-pic{transform:skewX(9deg) translate3d(-9vw,calc(-8*var(--vh)),0) scale(1.17)}
+#overlay.title.road .iv-card[data-drive=neve]{--z:.118;--x:var(--side4)}
+#overlay.title.road .iv-card[data-drive=pioggia]{--z:.118;--x:calc(var(--side4) + 12.4vw)}
+#overlay.title.road .iv-card[data-drive=pioggia] .iv-win:after{box-shadow:none}
+#overlay.title.road .iv-card[data-drive=oro]{--z:.0838;--x:calc(var(--side4) + 24.8vw)}
+#overlay.title.road .iv-card[data-drive=dopo]{--z:.0838;--x:calc(var(--side4) + 33.8vw)}
+.playlist.row{position:absolute;left:var(--side);top:calc(74*var(--vh));width:calc(43.6vw + 1.6*var(--vh));height:calc(20.5*var(--vh));align-items:flex-start;padding:calc(1.5*var(--vh)) 1em 0 calc(3.4*var(--vh));pointer-events:auto;gap:.6em}
+.playlist.row:before{background:linear-gradient(180deg,#102b21b8,#0b1f1899 46%,#0b1f1800 54%);box-shadow:inset 0 2px #dcefe42e}
+.playlist.row:is(.selected,:focus-visible){color:var(--gold)}
+.playlist.row:is(.selected,:focus-visible):before{box-shadow:inset 0 0 0 max(2px,calc(.16*var(--u))) var(--gold)}.playlist.row:after{display:none}
+.playlist>svg{margin-top:.12em}
+.playlist b{display:block;font:400 max(16px,calc(1.9*var(--u)))/1 var(--type-show);text-transform:uppercase}
+.playlist small{display:block;margin-top:.25em;font-size:var(--t1);line-height:1.3;color:var(--dim);font-weight:460}
+.viaRoad{position:absolute;left:var(--side);bottom:calc(30.5*var(--vh));width:min(54vw,calc(64*var(--u)));display:grid;justify-items:start;gap:calc(1.05*var(--u));pointer-events:auto;text-shadow:0 1px 14px #06120eb8}
+.viaRoad .kicker{font-size:var(--t2)}
+#overlay .viaRoad h1{font-size:calc(7.2*var(--u));line-height:.86;letter-spacing:-.004em;margin:-.03em 0 0 -.02em;text-wrap:balance}
+#overlay .viaRoad h1.long{font-size:calc(5.8*var(--u))}
+.viaWay{margin:0;display:flex;align-items:center;gap:.6em;font-size:max(15px,calc(1.72*var(--u)));font-weight:600;line-height:1.2}
+.viaWay .shield{font-size:.8em}
+.viaRoad .figures{margin:0}
+.viaAct{display:flex;flex-wrap:wrap;gap:max(6px,calc(.6*var(--u)));margin-top:calc(.5*var(--u));text-shadow:none}
+.viaAct .row{width:auto;min-height:max(44px,calc(3.7*var(--u)));padding-inline:1.3em}
+.viaAct .row.go{min-width:calc(17*var(--u));font-size:max(20px,calc(2.1*var(--u)))}
+.viaAct .row.go:after{background:linear-gradient(90deg,var(--gold),#ffc766)}
+.viaAct .row:not(.go):before{background:linear-gradient(180deg,#102b21cc,#0b1f18e6);box-shadow:inset 0 2px #dcefe42e}
+/* what one side does not have */
+#overlay.title:not(.road) :is(.viaRoad,.playlist){pointer-events:none}
+#overlay.title:not(.road) .roadOnly,#overlay.title.road .cardsOnly{display:none}
+.viaRoad>*,.playlist,.thisRoad.row{transition:opacity .34s linear .16s,transform .5s var(--out) .14s}
+.viaRoad>:nth-child(2){transition-delay:.18s}.viaRoad>:nth-child(3){transition-delay:.22s}.viaRoad>:nth-child(4){transition-delay:.26s}.viaRoad>:nth-child(5){transition-delay:.3s}
+#overlay.title:not(.road) .viaRoad>*{opacity:0;transform:translate3d(-34px,0,0);transition-delay:0s;transition-duration:.16s}
+#overlay.title:not(.road) .playlist{opacity:0;transition-delay:0s;transition-duration:.12s}
+#overlay.title.road .thisRoad{opacity:0;transform:translate3d(28px,0,0);transition-delay:0s;transition-duration:.16s}
+/* the way there from the cards */
+.thisRoad.row{width:auto;justify-self:start;min-height:0;padding:.34em 1em .26em .9em;margin-left:.4em;max-width:100%;font-size:var(--t2)}
+.thisRoad.row:before{background:#dcefe414;box-shadow:none;inset:0}.thisRoad.row:is(.selected,:focus-visible) :is(b,span:not(.shield)){color:var(--ink)}.thisRoad.row>svg{margin-left:.1em}
+@media (max-height:480px) and (orientation:landscape){
+ #overlay.course .relief,.placeLine{display:none} /* (no room: 20 points for the map, and the medal's words would run into the line of the places) */
+ #overlay.title.road .iv{--row:calc(78.5*var(--vh))}
+ .playlist.row{top:calc(67*var(--vh));height:calc(22*var(--vh));padding-top:calc(2.6*var(--vh))}.playlist small{display:none}
+ #overlay.title.road .madeBy{display:none}
+ .viaRoad{bottom:calc(36*var(--vh));width:58vw;gap:5px}.viaRoad .figures{display:none}.viaRoad .kicker{font-size:11.5px}
+ #overlay .viaRoad h1{font-size:min(44px,calc(12*var(--vh)))}#overlay .viaRoad h1.long{font-size:min(38px,calc(10.4*var(--vh)))}
+ .viaAct{flex-wrap:nowrap}.viaAct .row{min-height:44px;padding-inline:min(1em,1.5vw);font-size:min(14px,1.85vw);white-space:nowrap}.viaAct .row.go{min-width:min(132px,17vw);font-size:19px}
+}
+@media (max-aspect-ratio:1/1){
+ #overlay.title .iv-big .iv-win{clip-path:none}
+ #overlay.title.road .iv{--row:calc(70.5*var(--vh));--side4:var(--side)}
+ #overlay.title.road .iv-card .iv-win{transform:translate3d(var(--x),var(--row),0) scale(var(--z)) skewX(0deg)}
+ #overlay.title.road .iv-card .iv-pic{transform:none}
+ #overlay.title.road .iv-card[data-drive=neve]{--z:.22;--x:calc(var(--side) + 6px)}#overlay.title.road .iv-card[data-drive=pioggia]{--z:.22;--x:calc(var(--side) + 6px + 22.8vw)}
+ #overlay.title.road .iv-card[data-drive=oro]{--z:.455;--x:calc(var(--side) + 6px + 45.6vw)}#overlay.title.road .iv-card[data-drive=dopo]{--z:.455;--x:calc(var(--side) + 6px + 66.6vw)}
+ .playlist.row{top:calc(64.6*var(--vh));width:calc(100vw - 2*var(--side));height:calc(14.4*var(--vh));padding:calc(1.1*var(--vh)) .8em 0}.playlist small{display:none}.playlist.row:before{transform:none}
+ .viaRoad{bottom:calc(37.6*var(--vh));width:calc(100vw - 2*var(--side));gap:9px}
+ #overlay .viaRoad h1{font-size:min(12vw,calc(7*var(--vh)))}#overlay .viaRoad h1.long{font-size:min(11vw,calc(6.4*var(--vh)))}
+ .viaAct{width:100%}.viaAct .row.go{flex:1 1 100%}.viaAct .row:not(.go){flex:1 1 40%;min-height:42px}
+}
 /* (where the tiles above it begin) */
 @media (min-width:1000px) and (min-aspect-ratio:5/4){.page.title .madeBy{position:absolute;left:calc(53.4vw - 2*var(--side) + .4em)}}
 .garagePage .carGrid{grid-template-columns:1fr 1fr}
@@ -415,20 +493,32 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 }
 /* a phone held sideways */
 @media (max-height:480px) and (orientation:landscape){
- #overlay .strip{gap:3px}
- .strip .tile{min-width:0;height:60px;padding:.55em .5em .5em .95em}.strip .first{flex:2.6 1 0;min-width:190px}
- .strip .tileText b{font-size:14px}.strip .first .tileText b{font-size:22px}
- .strip .tile:not(.first) .tileText small{display:none}.strip .tilePic svg{width:17px}
- .strip .first .tilePic{display:none}.strip .first .tileText small{font-size:11px}
+ /* (the pictures give up some height, index.html: two whole rows of buttons for a thumb lie beside the small cards, and nothing lies on them) */
+ .titleFoot{top:calc(67*var(--vh));height:calc(30*var(--vh));grid-template-rows:minmax(0,1fr)}.titleFoot .thisRoad,.page.title .hints,.strip .deskOnly{display:none}.strip .handOnly{display:grid}
+ #overlay .strip{gap:4px}
+ #overlay [data-n="8"] .strip{grid-template-columns:1.32fr 1fr 1fr 1.16fr}[data-n="8"] .strip :is(.first,[data-action=roads]){grid-column:auto}
+ .strip .tile{min-width:0;padding:.3em .25em .2em .8em}.strip .tileText b,.strip .first .tileText b{font-size:14px}
+ .page.title>.foot{position:static}.page.title .links{position:absolute;left:var(--side);bottom:max(0px,calc(env(safe-area-inset-bottom,0px) - 14px))}.page.title .links button{min-height:40px;font-size:13px}
+ .page.title .madeBy{position:absolute;left:var(--side);top:calc(var(--side) + 32px);margin:0;font-size:12.5px;color:var(--white);text-shadow:0 0 2px #06120e,0 1px 6px #06120e,0 0 14px #06120e}
  .medalTargets{gap:.9em}.medalTargets span{display:none}
  .row .aside{display:none}
+ /* settings: tabs and "Back" on the left, the list as high as the screen, the words about it beside it */
+ .settingsPage{--one:calc(100vw - 2*var(--side));grid-template-rows:minmax(0,1fr)}.settingsPage .topBar{display:none}
+ #overlay.settings .sheet{grid-template-columns:112px minmax(0,1fr) 24vw;grid-template-rows:auto minmax(0,1fr);gap:8px 14px}#overlay.settings .sheet .pageHead{grid-column:1}#overlay.settings .sheet .pageHead h1{font-size:23px}
+ #overlay.settings .settingTabs{grid-row:2}#overlay.settings .settingTabs button{padding:.5em .9em .4em;font-size:16px;min-height:36px}
+ #overlay.settings .setList{grid-area:1/2/3/3;scrollbar-width:none}#overlay.settings .optionHelp{grid-area:1/3/3/4;padding:6px 0 0;font-size:13px}
+ .settingsPage>.foot{position:absolute;left:var(--side);bottom:calc(12px + env(safe-area-inset-bottom,0px)*.6)}.settingsPage .hints button:not([data-action=back]),.settingsPage .foot .help{display:none}
+ /* pause: two columns, so that the whole list stands on the page */
+ #overlay.pause{--left:56vw;--right:26vw}.pausePage .topBar{display:none}.pausePage{grid-template-rows:minmax(0,1fr) auto}
+ .sidePage.pausePage .cols>.stack{width:auto}.pausePage .rows{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px}.pausePage .rows .row{min-height:40px}.pausePage .rows .row.go{grid-column:1/-1;min-height:44px}.pausePage .row.apart{margin-top:0}
+ .pausePage>.foot{position:absolute;right:var(--side);bottom:calc(10px + env(safe-area-inset-bottom,0px)*.6)}
  /* results: place, time, what is next; the table and what it paid */
  #overlay.finish .finishPage h1{font-size:46px}.finishPage .stack .dataRows,.earn li:not(.sum){display:none}
  .finishPage .viewer{justify-content:flex-start;overflow:auto;scrollbar-width:none}.lapChart :is(td,th){padding:.36em .4em .26em}
 }
-@media (max-height:480px) and (max-width:760px) and (orientation:landscape){.strip .tileText b{font-size:12.5px}.strip .tile{padding-left:.75em;padding-right:.3em}.strip .first{min-width:172px}.strip .first .tileText small{font-size:10.5px}}
+@media (max-height:480px) and (max-width:760px) and (orientation:landscape){.strip .tileText b,.strip .first .tileText b{font-size:12px}.strip .tile{padding-left:.7em;padding-right:.2em}}
 @media (max-width:820px) and (orientation:portrait){
- :root{--u:min(1.9vw,1.05vh);--thin:11vh}
+ :root{--u:min(1.9vw,calc(1.05*var(--vh)));--thin:calc(11*var(--vh))}
  #overlay:before{background:linear-gradient(0deg,#06120ef5 0,#06120ed9 52%,#06120e8c 78%,#06120e66)}
  .cols{display:block;overflow:auto;scrollbar-width:none}
  .cols>.stack,.sidePage .cols>.stack,.sidePage>.stack{width:auto;overflow:visible;padding-right:.7em;margin-right:-.7em}
@@ -438,14 +528,11 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
  .hints{gap:0 1em;flex-wrap:wrap}.foot>.help:empty{display:none}.foot{gap:var(--s2);flex-wrap:wrap}
  .gridList ol{grid-template-columns:1fr 1fr}
  #overlay.title:before{background:linear-gradient(0deg,#06120ef5 0,#06120ed0 46%,#06120e33 72%,#06120e59)}
- #overlay .strip{display:grid;grid-template-columns:1fr 1fr;overflow:visible;gap:5px}
- .strip .tile{min-width:0;height:auto;min-height:58px;grid-template-columns:auto 1fr;grid-template-rows:auto;align-items:center;gap:.7em}
- .strip .first{grid-column:1/-1;min-height:74px}.strip .tilePic{align-self:center}
  .stateMap{width:27vw}.courseName .pair{white-space:normal}
  #overlay .mark .brand{font-size:25px}
  #overlay .opening h1,#overlay .opening h1.long{font-size:min(44px,11.4vw);max-width:none}
  /* roads as bands, one above the other */
- .lanes{top:calc(92px + env(safe-area-inset-top,0px));bottom:52px;--thin:9vh;--open:calc(100dvh - 144px - (var(--n) - 1)*var(--thin))}
+ .lanes{top:calc(92px + env(safe-area-inset-top,0px));bottom:52px;--thin:calc(9*var(--vh));--open:calc(100dvh - 144px - (var(--n) - 1)*var(--thin))}
  .row.lane{inset:0 0 auto 0;width:100%;height:calc(var(--open) + 8vw);transform:translate3d(0,calc(var(--i)*var(--thin) + var(--past,0)*(var(--open) - var(--thin))),0)}
  .lane .pic{transform:skewY(-3deg);transform-origin:0 0}.lane:first-child .pic,.lane:first-child .pic img{left:0}
  .lane .pic:before{display:none}
@@ -460,11 +547,12 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
  #overlay.settings .settingTabs{flex-direction:row;overflow-x:auto;grid-row:auto;scrollbar-width:none;margin:0 calc(-1*var(--side));padding:0 var(--side)}
  #overlay.settings .settingTabs button{flex:none;font-size:15px;min-height:42px}
  #overlay.settings .optionHelp{grid-column:1}
- .garagePage>.stack{margin-top:34vh}
+ .garagePage>.stack{margin-top:calc(34*var(--vh))}
+ .placeLine{display:none}
  .reel{flex-wrap:wrap;bottom:56px;right:var(--side)}
  .photo .tip{flex-wrap:wrap;gap:2px 10px;max-width:58vw}.photo .hints button{padding:.4em .8em}
 }
-@media (pointer:coarse){.row{min-height:46px}.hints button{min-height:44px}.swatch{width:44px}#overlay kbd{display:none}.hints button{padding:0 .9em;position:relative;isolation:isolate}.hints button:before{content:"";position:absolute;inset:4px 0;z-index:-1;transform:skewX(-9deg);background:#dcefe41f}.hints{gap:.5em}}
+@media (pointer:coarse){.row{min-height:46px}.hints .keyed{display:none}.hints button{min-height:44px}.swatch{width:44px}#overlay kbd{display:none}.hints button{padding:0 .9em;position:relative;isolation:isolate}.hints button:before{content:"";position:absolute;inset:4px 0;z-index:-1;transform:skewX(-9deg);background:#dcefe41f}.hints{gap:.5em}}
 
 /* ---- the cut (taglio.js) ---- */
 #cut{position:fixed;inset:0;z-index:6;overflow:hidden;pointer-events:none;font-family:var(--type-text);color:var(--white);contain:strict}
@@ -477,6 +565,8 @@ kbd{font:560 .92em/1 var(--type-text);display:inline-flex;align-items:center;jus
 .bladeTag b{font:400 3.6em/.8 var(--type-show);color:var(--gold)}
 .bladeTag small{display:block;font-weight:460;color:var(--dim)}.bladeTag em{display:block;font-style:normal;font-weight:560;color:#ffd27a}
 .bladeTag:not(:empty):after{content:"";position:absolute;left:-1.1em;right:-1.6em;bottom:-.75em;height:4px;background:var(--paint,var(--gold));transform:skewX(calc(-1*var(--lean)))}
+/* (upright, a blade has 125 points for a rival at half its height and 80 at its foot) */
+@media (max-width:500px) and (orientation:portrait){.bladeTag{bottom:44%;flex-direction:column;align-items:flex-start;gap:.25em}.bladeTag:not(:empty):before{inset:-.8em -.8em -.7em -.7em}.bladeTag:not(:empty):after{left:-.7em;right:-.8em;bottom:-.7em}}
 .cutTitle{position:absolute;left:var(--side);bottom:calc(4*var(--u) + 12px);display:grid;gap:.3em;text-shadow:0 2px 22px #06120ecc}
 .cutTitle b{font:400 max(40px,calc(8*var(--u)))/.86 var(--type-show);text-transform:uppercase;letter-spacing:-.006em}
 .cutTitle small{font-size:max(14px,calc(1.6*var(--u)));font-weight:600;color:var(--gold)}

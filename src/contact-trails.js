@@ -2,7 +2,7 @@ import * as T from 'three'
 import {quad,preserveTags} from './weather.js'
 import {common} from './light.js'
 import {heading,roadPoint,random,smooth,tunnelShade,clamp,real} from './route.js'
-import {lite} from './leggero.js'
+import {lite,rich} from './leggero.js'
 import {scie} from './velo.js'
 import {lampade} from './scroscio.js'
 import {stilleVertex,stilleFragment,presta} from './stille.js'
@@ -346,9 +346,9 @@ export class ContactTrails{
         if(real)this.puff(time-delay,p,vx,rise,vz,scale,.34+.42*rnd(),min(.12,.02+spray*.2)*(1-0.55*splash)*(player?1:.8),0)
         else this.puff(time-delay,p,vx,rise,vz,scale,.324+.32*rnd(),(.093+spray*.187)*(player?1:1.55),0)
         // The tyre throws far more drops than puffs.
-        // (The light game has no water of its own behind the cars, pennacchio.js: there the veil does it, with single fine drops in it. Each goes its own way, is no
+        // (Phones and weaker Macs have no water of their own behind the cars, pennacchio.js: there the veil does it, with single fine drops in it. Each goes its own way, is no
         // brighter than the sky makes it and gone after a car's length. Thrown by the handful from one place they lay side by side like strokes of chalk.)
-        if(real&&lite)for(let k=player?1+2.5*splash|0:0;k>0;k--){
+        if(real&&lite&&!rich)for(let k=player?1+2.5*splash|0:0;k>0;k--){
           if(rnd()>.17+spray*.847)continue
           const late=rnd()*dt,j=vel*late,off=.04+.18*rnd(),out=sign*(.3+rnd()*(2.6+2.4*splash)),run=back*(.6+speed*(.03+.12*rnd())+rnd()*2.4)
           p.x=ox+sign*c*off-v*j;p.z=oz+sign*v*off+c*j

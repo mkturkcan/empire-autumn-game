@@ -21,9 +21,9 @@ function films(g){
   }
   if(p?.target){
     a(p.target,p.mesh);a(p.copy,p.copyMesh)
-    a(p.near,p.schizzi?.mesh,...Object.values(p.plume??{}))
-    a(lite?null:p.near,g.precipitation?.own&&g.precipitation.mesh) // (the light game lets the near drops fall on the finished picture, scroscio.js)
-    a(p.schizzi?.maps?.[0],p.schizzi?.placer)
+    const near=g.precipitation?.near
+    a(lite?null:p.near,...near?.meshes??[]) // (the light game draws them onto the finished picture, sopra.js)
+    a(near?.lands.maps[0],near?.lands.placer)
   }
   a(g.mirrorTex,g.materials?.['hill mirror'])
   const l=g.lumi;if(l)a(l.target??HALF,l.mesh,l.copia,l.auto,...l.standing?.children??[])
@@ -80,7 +80,7 @@ export function vera(o){
 // compiler be slow, the loading screen waits for the first kind; the others follow behind the title and in the menu (prova, poi.js).
 function rango(g,interior){
   const later=new Map(),p=g.pioggia,sky=g.rig?.weather,mark=(n,...roots)=>{for(const x of roots.flat())if(x?.isMaterial)later.set(x,n);else x?.traverse?.(o=>{for(const m of [o.material].flat())if(m?.isMaterial)later.set(m,n)})}
-  if(sky!==2&&sky!==5)mark(1,p?.mesh,p?.copyMesh,p?.schizzi?.mesh,p?.schizzi?.placer,Object.values(p?.plume??{}),g.optics?.wetFilm,g.precipitation?.own?g.precipitation.mesh:null)
+  if(sky!==2&&sky!==5)mark(1,p?.mesh,p?.copyMesh,g.optics?.wetFilm,g.precipitation?.near?.meshes??null,g.precipitation?.near?.lands.placer??null)
   if(sky!==4)mark(2,(g.precipitation?.snow?.layers??[]).map(l=>l.mesh))
   mark(2,interior?null:g.cockpit?.root,interior?null:g.cockpit?.sunMap?.scene,g.impactPrograms??[],g.crashes?.root,g.crashes?.stay,g.timing?.root,g.rival?.car,/livery/.test(g.livery?.material.name)?g.livery:null)
   // (a crash comes sooner than any of those: the crumpled sheet of the player's own car, poi.js)

@@ -82,7 +82,7 @@ export class Filare{
         const X=M[k+12],Z=M[k+14],dx=X-x,dz=Z-z,f=dx*fx+dz*fz
         if(!steep&&(f<-12||Math.abs(dx*fz-dz*fx)*c-f*s>14))continue
         const px=X-p.x,pz=Z-p.z,near=Math.sqrt(px*px+pz*pz),delta=M[k+15]-odo
-        if(near>last||delta>last||delta<-rear||M[k+11]<=.5&&near+3<(range.y-M[k+3])*anzitempo(M[k+10],M[k+11]))continue
+        if(near>last||delta>last||delta<-rear||M[k+11]<=.5&&near+5<(range.y-M[k+3])*anzitempo(M[k+10],M[k+11]))continue
         if(n>=this.who.length){const w=new Uint32Array(n*2),v=new Uint16Array(n*2);w.set(this.who);v.set(ring);this.who=w;this.ring=v;this.order=new Uint32Array(n*2);S.stamp=-1;return this.gather(cam)}
         const t=Math.min(RINGS-1,Math.sqrt(dx*dx+dz*dz)/STEP|0);this.who[n]=b<<20|i;ring[n++]=t;at[t+1]++;if(t>=SMALL/STEP&&giovane(M,k))yo++
       }

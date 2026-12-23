@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {SurfaceImages,handheld,mipSize} from '../src/surface-images.js'
-import {renderPixelCap,profiles} from '../src/fidelity.js'
+import {SurfaceImages,mipSize} from '../src/surface-images.js'
+import {handheld} from '../src/apparecchi.js'
 
-test('Only handheld Auto and Low cap the offscreen buffers below their desktop preset',()=>{
-  assert.deepEqual(profiles.map(p=>renderPixelCap(p,false)),profiles.map(p=>p.pixels))
-  assert.deepEqual(profiles.map(p=>renderPixelCap(p,true)),[1280000,960000,...profiles.slice(2).map(p=>p.pixels)])
-})
-
-test('Phone profiles leave signs, paint, road texture and instrument art intact',()=>{
+test('A thumb and a small screen make a phone or a tablet, a touch monitor is none',()=>{
   assert.equal(handheld(false,375,812),false)
   assert.equal(handheld(true,844,390),true)
   assert.equal(handheld(true,390,844),true)
-  assert.equal(handheld(true,1400,1024),false)
+  assert.equal(handheld(true,1376,1032),true)
+  assert.equal(handheld(true,1920,1200),false)
+  assert.equal(handheld(true,0,0),false)
+})
+
+test('Half-size atlases leave signs, paint, road texture and instrument art intact',()=>{
   assert.deepEqual(mipSize('luce.webp',6144,1536,true,8192),[3072,768])
   assert.deepEqual(mipSize('villages.webp',3072,3072,true,8192),[1536,1536])
   assert.deepEqual(mipSize('aretes.webp',8192,768,false,8192),[8192,768])

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 // The game inside the frame of its own page, as in the itch.io package (tools/itch-zip.mjs): the page keeps the screen, the game only asks for it.
 const inner=new EventTarget(),shop=new Map(),told=()=>change?.()
 let change=null,screen=null,asked=0,refuse=false,active=true
-const page={fullscreenEnabled:true,addEventListener(k,f){if(k==='fullscreenchange')change=f},removeEventListener(){},get fullscreenElement(){return screen},async exitFullscreen(){screen=null;told()}}
+const page={fullscreenEnabled:true,documentElement:{requestFullscreen(){}},addEventListener(k,f){if(k==='fullscreenchange')change=f},removeEventListener(){},get fullscreenElement(){return screen},async exitFullscreen(){screen=null;told()}}
 const frame={id:'gioco',ownerDocument:page,async requestFullscreen(){asked++;if(refuse)throw TypeError('no');screen=frame;told()}}
 const store={getItem:k=>shop.get(k)??null,setItem:(k,v)=>shop.set(k,String(v)),removeItem:k=>shop.delete(k)}
 for(const [k,value] of Object.entries({frameElement:frame,window:globalThis,localStorage:store,sessionStorage:store,location:{search:''},focus(){},navigator:{userActivation:{get isActive(){return active}}},
@@ -57,4 +57,9 @@ test('a browser that says nothing: the game notices by itself that the screen is
   await press('KeyW');menu.page='';await shared();screen=frame;await new Promise(r=>setTimeout(r,300))
   screen=null;await new Promise(r=>setTimeout(r,300))
   assert.deepEqual(did,['show pause'])
+})
+test('a browser that keeps the whole screen for films (iPhone) is not asked for it',()=>{
+  const own=page.documentElement;assert.equal(schermo.can,true)
+  page.documentElement={};assert.equal(schermo.can,false);page.documentElement=own
+  page.fullscreenEnabled=false;assert.equal(schermo.can,false);page.fullscreenEnabled=true
 })

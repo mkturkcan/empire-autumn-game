@@ -54,7 +54,7 @@ async function send(res,data,cut){
   }
   res.end();return data.length
 }
-const type={html:'text/html',js:'application/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',webp:'image/webp',jpg:'image/jpeg',png:'image/png',mp3:'audio/mpeg',wav:'audio/wav',wasm:'application/wasm',glb:'model/gltf-binary',txt:'text/plain',br:'application/octet-stream'}
+const type={html:'text/html',js:'application/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',webp:'image/webp',jpg:'image/jpeg',png:'image/png',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',wasm:'application/wasm',glb:'model/gltf-binary',txt:'text/plain',br:'application/octet-stream'}
 // NEW=1, a true first visit: the graphics driver keeps a store of its own for all browsers, and after a day of tests it knows every program. So each
 // text gets a number of this run, in the page and in the worker of src/anticipo.js: nobody has ever seen it.
 const N=E.NEW?(1e5+Math.random()*8.9e5).toFixed(1):''

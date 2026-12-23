@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {sgombera} from './sgombero.js'
 
 // Lettering for the cars of the real roads: number plates, the marque on the
 // tail band, the State Police legend. Every character is a pen stroke of even
@@ -120,7 +121,7 @@ export function letters(){
   atlas.name='Plate and badge lettering'
   atlas.magFilter=T.LinearFilter;atlas.minFilter=T.LinearMipmapLinearFilter
   atlas.generateMipmaps=true;atlas.anisotropy=8;atlas.needsUpdate=true
-  return atlas
+  return sgombera(atlas)
 }
 const codes=s=>[...s].map(index).join(',')
 export const lettering=/*glsl*/`

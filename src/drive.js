@@ -282,6 +282,7 @@ export class Drive {
     }
     if(active&&this.autopilot)this.toggleCruise()
     if(this.autopilot)control=this.pace(dt)
+    else if(this.lezione)control=this.lezione(control,this) // (the school of the phone, scuola.js: the pace comes by itself, he only steers)
     if(!this.started&&(control.throttle>.01||this.vel>.21)){
       this.started=true
       this.event('start')

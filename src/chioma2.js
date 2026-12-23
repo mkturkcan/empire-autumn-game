@@ -14,7 +14,6 @@
 import {kinds,clamp,smooth,mix,add,sub,dot,cross,len,norm,lerp,UP,jit,random,lightField,curve,builder,tube,card,lontana,snella,stuoia} from './chioma-base.js'
 import {conifer} from './conifere.js'
 import {rich} from './leggero.js'
-import {QUARTO} from './cambio.js'
 export {kinds,pineForm,habits,firForm,turned,dipped} from './chioma-base.js'
 const {sin,cos,sqrt,abs,min,max,PI,pow,exp,floor,ceil,round,hypot,atan2}=Math
 
@@ -296,9 +295,9 @@ export function chioma(slot){
   g.userData.middle=mid.geometry()
   g.userData.middle.userData.lontana=lontana(mid,slot===2?.02:.045)
   g.userData.middle.userData.fronde=mid.fronde
-  g.userData.meta=hero.meta
+  g.userData.elenchi=hero.elenchi
   if(rich&&slot===4)g.userData.middle.userData.stuoia=stuoia(g.userData.middle,1.6)
-  if(rich&&slot<3)g.userData.snella=snella(hero,.012,QUARTO)
+  if(rich&&slot<3){g.userData.snella=snella(hero,.012,.022);const m=new Set();for(const [st,sides,n] of mid.canne)for(let i=0;i<n*(sides+1);i++)m.add(st+i);g.userData.middle.userData.sola=mid.idx.filter(i=>m.has(i))} // (sola: the middle mesh without its boughs, as long as the leaves are the near ones)
   g.userData.legno=hero.legno // indices of the wood; what follows can be thinned (conifere.js dirada)
   g.userData.counts={masses:(puffs||boughs).length,near:hero.idx.length/3,middle:mid.idx.length/3}
   return g

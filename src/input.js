@@ -50,13 +50,14 @@ export class Input {
       if(!app.ready)return
       this.controller=false
       unlock()
-      tilt.ask()
       const target=e.target.closest?.('[data-hold]')
       if(target&&!app.menu.page){
         e.preventDefault()
         this.deck.begin(e,target)
       }
     })
+    // (Safari on a phone: sound may begin, and the phone be asked how it is held, when a finger is lifted, not when it comes down)
+    for(const ev of ['pointerup','click'])addEventListener(ev,()=>{if(app.ready){app.audio.allow();tilt.ask()}})
     addEventListener('pointermove',e=>this.deck.move(e),{passive:true})
     for(const ev of ['pointerup','lostpointercapture','pointercancel'])addEventListener(ev,e=>this.deck.end(e.pointerId))
     addEventListener('resize',()=>this.deck.clear())

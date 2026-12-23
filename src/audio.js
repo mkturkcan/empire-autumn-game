@@ -8,8 +8,9 @@ import {colpo} from './colpo.js'
 import {scriviTutte} from './sonic-crash.js'
 import {Trombe} from './trombe.js'
 
-export const tracks=['Afterglow','Highline']
-const trackUrl=i=>asset('./sound/'+tracks[i]+'.mp3')
+export const tracks=['Afterglow','Highline','Cascade']
+// (the last one and the piece of the title page are our own: tools/songs.mjs)
+const trackUrl=i=>asset('./sound/'+tracks[i]+(i<2?'.mp3':'.m4a')),TITLE='./sound/Theme.m4a'
 const move=(param,to,now,seconds=.045)=>param.setTargetAtTime(to,now,seconds)
 function bus(ac,dest,gain=1){
   const node=ac.createGain()
@@ -164,6 +165,7 @@ export class AudioDirector{
     this.prefs=prefs
     this.i=prefs.track||0
     this.pause=false
+    this.front=false // the title page, and what one opens from there (menu.js): its own piece; from the first metre of a drive the player's song
     this.asleep=false
     this.level=1
     this.bird=5
@@ -193,10 +195,12 @@ export class AudioDirector{
     try{ac=this.early??new Context({latencyHint:'interactive'})}catch{return}
     this.early=null
     this.initGraph(ac)
+    this.songs=bus(ac,this.score,this.front?0:1)
+    this.title=this.piece(ac,TITLE)
     this.decks=[0,1].map(()=>{
       const el=document.createElement('audio')
-      el.preload=this.prefs.muted||!this.prefs.music?'none':'auto'
-      const fader=bus(ac,this.score,0)
+      el.preload=this.prefs.muted||!this.prefs.music||this.front?'none':'auto'
+      const fader=bus(ac,this.songs,0)
       ac.createMediaElementSource(el).connect(fader)
       el.addEventListener('ended',()=>{
         if(this.music===el)this.switchTrack((this.i+1)%tracks.length)
@@ -212,6 +216,33 @@ export class AudioDirector{
     this.apply()
     ac.resume().catch(()=>{})
     this.installMotor()
+  }
+  // Safari on a phone: an element may play once a finger was lifted while it loaded, and from then on at any time. So all three are loaded in the first such
+  // moment, or the song of a drive, which begins a second after the finger, would never be heard.
+  allow(){
+    if(this.ac?.state!=='running')this.start()
+    if(this.allowed||!this.title)return
+    this.allowed=true
+    for(const {el} of [this.title,...this.decks])if(el.paused)el.load()
+    this.musicPlay()
+  }
+  // It ends in silence and begins again.
+  piece(ac,url){
+    const el=document.createElement('audio'),fader=bus(ac,this.score,this.front?1:0)
+    el.preload=this.prefs.muted||!this.prefs.music||!this.front?'none':'auto';el.loop=true;el.src=asset(url)
+    ac.createMediaElementSource(el).connect(fader)
+    return {el,fader}
+  }
+  // The title page opens, or a drive begins: one fades into the other.
+  scene(front){
+    if(this.front===front)return
+    this.front=front
+    if(!this.ac||!this.title)return
+    const t=this.ac.currentTime
+    if(front)this.title.el.currentTime=0
+    move(this.title.fader.gain,front?1:0,t,front?.62:.44);move(this.songs.gain,front?0:1,t,front?.3:.38)
+    clearTimeout(this.sceneEnd);this.sceneEnd=setTimeout(()=>this.musicPlay(true),2600)
+    this.musicPlay()
   }
   initGraph(ac){
     this.ac=ac
@@ -320,10 +351,18 @@ export class AudioDirector{
     this.syncMotor()
     this.musicPlay()
   }
-  musicPlay(){
+  // over: what has faded out stops.
+  musicPlay(over){
     if(!this.music)return
+    const title=this.title?.el
     if(!this.prefs.music||this.prefs.muted||this.asleep){
       for(const {el} of this.decks)if(!el.paused)el.pause()
+      title?.pause()
+      return
+    }
+    if(over)if(this.front)for(const {el} of this.decks)el.pause();else title?.pause()
+    if(this.front&&title){
+      if(title.paused)title.play().catch(()=>{})
     }else if(this.music.paused&&!this.unavailable){
       // A gesture later on can retry if an autoplay policy rejects this one.
       this.music.play().catch(()=>{})
@@ -356,6 +395,7 @@ export class AudioDirector{
   }
   switchTrack(id){
     if(!tracks[id])return
+    this.scene(false) // (chosen in the settings: that one is heard, wherever they were opened)
     this.i=this.prefs.track=id
     this.unavailable=false
     if(this.music){

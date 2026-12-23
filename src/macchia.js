@@ -17,7 +17,7 @@
 import * as T from 'three'
 import {common} from './light.js'
 import {ventoGLSL} from './vento.js'
-import {CHUNK,LENGTH,PAVE,real,random,noise,ranges,bridges,sidePoint,offRoad,smooth} from './route.js'
+import {CHUNK,LENGTH,PAVE,real,random,noise,ranges,bridges,roadPoint,offRoad,smooth} from './route.js'
 import {signPocket} from './sign-sites.js'
 import {rasato} from './stima.js'
 import {STRIDE} from './scatter.js'
@@ -701,7 +701,7 @@ export class Macchia{
       // Every kind has its stands: it likes its own company.
       const near=noise(d*.041+j*17.3,s*(3.1+j)+a*.05)*.5+noise(d*.13+j*7.7,s*9.2+a*.11)*.35,colony=smooth(-.12*(k.colony??1),.42,near)*1.15
       if(t>=colony)continue
-      const l=s*a,p=sidePoint(d,l)
+      const l=s*a,p=roadPoint(d,l)
       if(p.y+(real?.datum??0)>(CIMA[k.id]??9e3)-120*id||k.da&&p.y+real.datum<k.da+120*id)continue
       if(!offRoad(p.x,p.z,k.near*.45)||signPocket(d,l,1.2*k.wide+.6,k.wide*1.1)>.02||rasato(p.x,p.z))continue
       const cx=floor(p.x/3),cz=floor(p.z/3),ceppi=legni?.get(cx*65536+cz);let free=true,q=0

@@ -259,7 +259,7 @@ void main(){
   vQ=position.xy*2.;
   P=c+(v[0]*vQ.x+v[1]*vQ.y*1.25)*r;
   float seen=1.-smoothstep(${(REACH*.75).toFixed(1)},${REACH.toFixed(1)},d);
-  vS=farina?vec3(s*91.,.85*(1.-exp(-age*6.))*pow(1.-k,1.5)*seen*smoothstep(1.6,6.,d),-r):vec3(s*91.,(1.-smoothstep(.45,1.,k))*(.3+.5*smoothstep(0.,.08,k))*seen,r*26.);
+  vS=farina?vec3(s*91.,.55*(1.-exp(-age*6.))*pow(1.-k,1.5)*seen*smoothstep(1.6,6.,d),-r):vec3(s*91.,(1.-smoothstep(.45,1.,k))*(.3+.5*smoothstep(0.,.08,k))*seen,r*26.);
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(P-cameraPosition),1.);
 }`
 const veloF=common+luceGLSL+/*glsl*/`
@@ -270,7 +270,10 @@ void main(){
   if(vS.z<0.){
     // powder: no grain to be seen, only how much of what is behind it is veiled
     float R=1.-dot(vQ,vQ);if(R<=0.)discard;
-    float n=.6*texture2D(fields,P.xz*.11+P.y*vec2(.17,.09)+vS.x).r+.4*texture2D(fields,P.xz*.37-P.y*vec2(.29,.41)+vS.x).g;
+    // (Its grain lies in its own plane, turned for each. Taken from the place in the world and pushed along by the height, it was the same slanting stripes in
+    // every cloud, and a gust in a whole wood of firs drew a hatching over the picture.)
+    float T=vS.x;vec2 G=mat2(cos(T),sin(T),-sin(T),cos(T))*vQ*-vS.z;
+    float n=.6*texture2D(fields,G*.085+T*vec2(.37,.71)).r+.4*texture2D(fields,G*.29-T*vec2(.53,.19)).g;
     float a=vS.y*R*smoothstep(.3,.72,n+.3*R-.12);
     if(a<.004)discard;
     shadeLite=true;
@@ -319,7 +322,8 @@ export class Scrollo{
       if(slot<3&&r()>.3||hypot(x-c.x,z-c.z)>REACH)continue // (a bare crown holds little)
       const back=cut?3.5*r():0,U=vento.at(x,z,false,-back).speed,was=vento.at(x,z,false,-back-1.4).speed
       // it goes in the front of the gust; what the gust has left behind holds on
-      if(r()>min(1,max(0,(U-2.4)/7))**1.6*(U>was?1:.22)+.002)continue
+      // (and never every tree at once: a strong front emptied all of them within sight, and one drove into a white wall)
+      if(r()>.34*min(1,max(0,(U-2.4)/7))**1.6*(U>was?1:.22)+.002)continue
       const H=ALTO[slot]*hypot(e[o+4],e[o+5],e[o+6]),az=2*PI*r(),m=5+floor(r()*6)
       let up=.55+.4*r()
       for(let j=0;j<m&&put<PUFFS;j++,put++){

@@ -8,7 +8,7 @@
 //  Moss covers the upper side of the old ones, leaves and dirt climb their foot.
 import * as T from 'three'
 import {common} from './light.js'
-import {CHUNK,LENGTH,PAVE,real,random,noise,ranges,bridges,sidePoint,offRoad,landCover} from './route.js'
+import {CHUNK,LENGTH,PAVE,real,random,noise,ranges,bridges,roadPoint,offRoad,landCover} from './route.js'
 import {signPocket} from './sign-sites.js'
 import {rasato} from './stima.js'
 import {scanModel} from './scan.js'
@@ -202,7 +202,7 @@ export class Legna{
       for(let m=0;m<k.n;m++){
         const d=(i+rng())*CHUNK,s=rng()<.5?-1:1,a=PAVE+3+rng()**1.25*44,size=k.size[0]+(k.size[1]-k.size[0])*rng()**1.7,id=rng(),dice=[rng(),rng(),rng(),rng()]
         if(d<-40||d>LENGTH+60||ranges(d,bridges,6)||noise(d*.05+j*9.1,s*4.7+a*.09)<-.25+.3*id)continue
-        const l=s*a,{x,z}=sidePoint(d,l),kind=landCover(x,z)&15
+        const l=s*a,{x,z}=roadPoint(d,l),kind=landCover(x,z)&15
         if(kind&&kind!==5||rasato(x,z)||!offRoad(x,z,k.log?1.5+size*.5:2.5)||signPocket(d,l,1.6,1.6)>.02)continue
         v.push(x,z,size,id,...dice)
       }

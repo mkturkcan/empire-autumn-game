@@ -76,6 +76,29 @@ test('The title page names the road that is loaded and its light, and leads ever
   a.menu.act('driveNow')
   assert(a.state.traffic.length&&!a.menu.page&&!a.sigla.on&&a.state.d===0&&!a.state.autopilot&&!a.state.started)
 })
+test('The title page has two sides, the featured drives and the road with its own film, and one button leads across each way',async()=>{
+  const {fronte,ownOf}=await import('../src/fronte.js'),a=app(),root=a.menu.root,on=()=>a.menu.items.map(e=>e.getAttribute('data-action')),has=n=>on().includes(n)
+  a.menu.fetching=Promise.resolve();a.sigla.begin();a.menu.show('title')
+  assert(!fronte.road&&!root.classList.contains('road'));assert(has('drive-neve')&&has('ownRoad')&&!has('featured')&&!has('route')&&!has('set-weather'))
+  // Everything on it belongs to one side or to both, and what lies on the other side cannot be reached.
+  const reach=()=>{for(const [k,css] of Object.entries(ownOf))for(const e of root.querySelectorAll(css))assert.equal(!!e.inert,(k==='road')!==fronte.road,k+' '+e.className)}
+  reach();await a.menu.act('ownRoad');reach()
+  assert(fronte.road&&root.classList.contains('road'));assert.equal(on()[0],'driveNow');assert.equal(a.menu.index,0);assert(has('featured')&&has('route')&&has('roads')&&!has('drive-neve')&&!has('ownRoad'))
+  assert.match(root.querySelector('.viaRoad').textContent,/Kaaterskill Clove/);assert(a.sigla.on,'the film runs on');sound(a,'road')
+  // Light and weather change without the page being made anew: the film shows them.
+  const box=root.querySelector('.viaRoad'),word=k=>root.querySelector('.viaRoad [data-action="set-'+k+'"]').textContent
+  for(const k of ['weather','sky']){const was=a.prefs[k],said=word(k);await a.menu.act('set-'+k);assert.notEqual(a.prefs[k],was);assert.notEqual(word(k),said);assert.equal(root.querySelector('.viaRoad'),box)}
+  // Out of another page one comes back to the side one left; Escape turns back to the cards.
+  await a.menu.act('garage');a.menu.key('Escape');assert(a.menu.page==='title'&&root.classList.contains('road'))
+  a.menu.key('Escape');await soon();assert(!fronte.road&&!root.classList.contains('road')&&has('drive-neve'));reach()
+  // The road that stands already, picked on the page of all roads, shows its side at once.
+  await a.menu.act('roads');await a.menu.act('road-ny23a');assert(a.menu.page==='title'&&fronte.road&&a.sigla.on)
+  await a.menu.act('featured');assert(!fronte.road)
+  // A featured drive waits behind the cards with its own car and weather; on the road's side stand the player's.
+  const {ospita}=await import('../src/ospite.js'),{driveOf}=await import('../src/invito.js'),mine=a.prefs.weather
+  ospita(a,driveOf('dopo'));a.prefs.weather=driveOf('dopo').weather===mine?mine:driveOf('dopo').weather
+  await a.menu.act('ownRoad');assert(!a.ospite&&fronte.road);assert.equal(a.prefs.weather,mine);await a.menu.act('featured')
+})
 test('The opening drive stays on the road, cuts through black and never leaves its stretch',()=>{
   const a=app(),s=a.state
   a.sigla.begin();a.menu.show('title')

@@ -48,15 +48,18 @@ const green=(f,k=1)=>{const a=f.C(-.95,1.12,-.5),b=f.C(-.1,.98,2.2),m=f.span(a),
 const card={azimuth:2.5,pitch:.06,radius:7.05,height:1,fov:44},push=[.045,-.07] // the picture of the first card (trial11.json (a trial script, not in this repository), neve G) and the shift of its lens: to the left and down
 // The last drive: it runs, slows down between these seconds of the film, and stands at the metre of the card.
 const halt={from:1.35,to:66*S,v:18,d:7085,l:1.38},gone=t=>{const a=halt.from,b=halt.to;if(t<=a)return t;if(t>=b)return a+(b-a)/2;const x=(t-a)/(b-a);return a+(b-a)*(x-x**3+x**4/2)} // (the integral of 1 - smoothstep)
+// How far the electric car has got away from the camera t seconds into its shot: nothing for a moment, then up to 9 m/s.
+const away=t=>{const b=1.7,x=max(0,t-.3)/b;return 9*b*(x<1?x**3-x**4/2:x-.5)}
 export const shots={
   // First light above the Hudson. A lamp opens its eye.
   fanale:{road:'ny218',len:4.2,at:2.4,clip:{sky:2,weather:3,car:9,from:4520,v:0,run:dress('Drive-In')},ready:f=>f.filament(),
     act:(f,t)=>{f.lamps=.02+(f.shot.top??1.8)*ease(34*S,42*S,t)*(1-.35*ease(54*S,57*S,t)*(1-ease(66*S,70*S,t)))}, // (the starter takes its share of the current)
     cam:(t,f)=>({eye:f.C(-1.335+.04*t,.676,3.46-.05*t),to:f.C(-.635,.596,2.16),fov:22,focus:f.C(-.655,.6,2.31),iris:.014,hand:.35}),
     over:(x,t,W,H)=>place(x,t,W,H,'NY 218','Storm King Highway',{at:.42}),fin:t=>({...sun,fade:ease(.05,1.2,t)})},
-  // The truck of an orchard against the sun, seen out of the grass.
+  // The truck of an orchard against the sun, seen out of the grass. The camera turns with it: the grille, beside the lens the door, then the tailgate. (Aimed at a point
+  // ahead of the truck it ran through that point and showed nothing but sky for a quarter of a second.)
   erba:{road:'whiteface',len:3.4,at:2,clip:{sky:2,weather:3,car:13,from:6690,v:15},
-    cam:(t,f)=>({eye:f.P(6728,4.3,.55),to:f.C(1.2,1.1,3.5),fov:34,focus:f.C(.4,.9,2.3),iris:.02}),fin:{...sun}},
+    cam:(t,f)=>{const k=ease(2.05,3,t),near=ease(1.8,2.45,t)-ease(2.65,3.3,t),to=f.C(mix(.7,.2,k),mix(1.1,1.2,k),mix(2.6,-2.3,k));return {eye:f.P(6728,4.3,.55),to,fov:34+13*near,focus:f.C(mix(.4,.9,near),.95,mix(2.3,-2.4,k)),iris:mix(.02,.008,near)}},fin:{...sun}},
   // The house on the summit, the road a thin line, the valley.
   castello:{road:'whiteface',len:4.2,at:3.6,clip:{sky:2,weather:3,car:12,from:7640,v:9},
     cam:(t,f)=>({eye:f.P(7700,40-1.2*t,30+.5*t),to:f.P(7920,82,8),fov:40,focus:300,iris:.004,hand:.5}),
@@ -110,10 +113,10 @@ export const shots={
   schianto:{road:'ny23a',len:3,at:.8,clip:{sky:1,weather:3,car:2,from:2970,ready:crash(.55)},lead:.66,rate:.012,
     ready:f=>f.dryCrash(),act:(f,t)=>{f.glass(t)},
     cam:(t,f)=>({eye:f.P(3003.5-.1*t,-4.6+.16*t,.85+.02*t),to:f.P(2999.5,-1.5,.75),fov:38-.6*t,focus:f.P(2999.8,-1.6,.8),iris:.012,hand:.25}),fin:{...sun,close:.35}},
-  // Snow. An electric car leaves without a sound, its light in the snow it throws up.
+  // Snow. An electric car leaves without a sound, its light in the snow it throws up. The camera rides close behind the red bar, then lets it go.
   coda:{road:'whiteface',len:4.2,at:1.6,clip:{sky:0,weather:4,car:8,from:4300,v:15},
     act:(f,t)=>{f.wake(t)},
-    cam:(t,f)=>({eye:f.P(4303.5+2.5*t,1.55,.7),to:f.C(.1,.8,-1),fov:26,focus:f.C(0,.7,-2.3),iris:.02,air:[14,95]}),
+    cam:(t,f)=>({eye:f.C(.2*(1-ease(.3,2,t)),.74,-4.4-away(t)),to:f.C(.05,.82,-1),fov:mix(33,25,ease(.2,2.4,t)),focus:f.C(0,.8,-2.4),iris:.014,air:[14,95],hand:.6}),
     over:(x,t,W,H)=>place(x,t,W,H,'NY 431','Whiteface Memorial Highway',{at:.42}),fin:{...snow,ev:-.5,air:[.36,.44,.56]}},
   // The plow comes out of the sun and throws its snow over the lens.
   lama:{road:'whiteface',len:2.5,at:1.4,much:1.25,clip:{sky:2,weather:4,car:11,from:6688.4,v:15},

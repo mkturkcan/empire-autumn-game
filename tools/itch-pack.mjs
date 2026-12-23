@@ -36,7 +36,7 @@ const mac=new Map();for(const [key,{uses:list}] of Object.entries(asked))if(key.
 const there=f=>fs.existsSync(path.join(pub,f)),always=(f,roads=WHO)=>{if(there(f))users.set(f,new Set(roads))}
 // Files that a short visit does not touch, or that belong to every road by their name.
 for(const id of ROADS){for(const f of fs.readdirSync(path.join(pub,'real')))if(f.startsWith(id+'.')&&/\.(json|bin|png)$/.test(f))always('real/'+f,[id,id+'-']);for(const k of ['plate.jpg','card.jpg'])always(`real/${id}.${k}`)}
-for(const f of ['sound/Afterglow.mp3','sound/Highline.mp3'])always(f)
+for(const f of fs.readdirSync(path.join(pub,'sound')))always('sound/'+f)
 // The cards of the featured drives (src/invito.js), the first thing on the page: they lie beside it, each on its own.
 for(const f of fs.readdirSync(path.join(pub,'invito')))always('invito/'+f)
 // The opening film (src/prologo.js), once it is there: two sizes, each on its own.

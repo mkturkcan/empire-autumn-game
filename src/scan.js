@@ -211,6 +211,7 @@ export function strati(t,layers,how){
   const {width,height}=t.image,one=width*height*4
   t.image.data={BYTES_PER_ELEMENT:1,byteLength:one*layers.length,subarray:from=>layers[from/one]}
   layers.forEach((_,i)=>t.addLayerUpdate(i))
+  if(how==='slope')t.userData.due=true // (torchio.js)
   return sgombera(how==='plain'?t:stampa(t,how==='slope'))
 }
 // height: whether a program reads the height in the alpha of the colour (that of the houses does not).

@@ -55,9 +55,9 @@ export class Sigla{
   get moving(){return this.on&&!!this.app.menu.page&&!parkedPages.includes(this.app.menu.page)}
   frameShot(){
     const s=shots[this.shot],t=this.clock,view=this.app.game?.canvas,tall=view&&view.clientWidth<.9*view.clientHeight
-    // The whole car stands above the strip of the menu, right of the road's name.
+    // The whole car stands above the strip of the menu, right of the road's name; on an upright phone, over it.
     const k=this.aside*this.aside*(3-2*this.aside),mix=(a,b)=>a+(b-a)*k,radius=s.radius+s.dolly*t
-    this.orbit={azimuth:s.azimuth+s.turn*t,pitch:s.pitch+s.climb*t,radius:mix(radius,Math.max(14,radius*1.4)),height:s.height,fov:mix(s.fov,40),shift:mix(.19,this.to),rise:mix(tall?.2:.13,.02),film:true}
+    this.orbit={azimuth:s.azimuth+s.turn*t,pitch:s.pitch+s.climb*t,radius:mix(radius,Math.max(14,radius*1.4)),height:s.height,fov:mix(s.fov,40),shift:mix(tall?.03:.215,this.to),rise:mix(tall?.3:.13,.02),film:true}
   }
   step(seconds){
     const {app}=this,s=app.state,was=this.clock

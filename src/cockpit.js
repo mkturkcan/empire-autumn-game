@@ -1037,7 +1037,7 @@ export function unpackCockpits(buffer){
     mesh.setAttribute('normal',new T.BufferAttribute(normals,3,true))
     mesh.setAttribute('uv',new T.BufferAttribute(uv,2))
     mesh.setAttribute('finish',new T.BufferAttribute(finish,3))
-    mesh.setIndex(new T.BufferAttribute(new Uint16Array(buffer,offset,count),1))
+    mesh.setIndex(new T.BufferAttribute(new Uint16Array(buffer,offset,count).slice(),1)) // (a view would keep the whole file)
     offset+=count*2
     return mesh
   }

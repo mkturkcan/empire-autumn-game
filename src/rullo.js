@@ -23,6 +23,7 @@
 // Kinds of drawing (a Mac keeps 128 of them in all): solid things by their corners alone, and tree cards. Two.
 import * as T from 'three'
 import {CHUNK,roadPoint} from './route.js'
+import {apparecchio} from './leggero.js'
 import {shadowTarget,bareShadow} from './sun-cache.js'
 import {castDirection} from './light.js'
 import {posa,POSED} from './sassi-posa.js'
@@ -40,6 +41,7 @@ const CONTACT=1,MAIN=2,WIDE=4,EVERY=7
 const FOOT=5 // metres of a tree that the contact map holds: one more than the main map leaves to it (light.js, mappe())
 const OVER=4.5 // and of one that stands lower than the road: so much over the road, for there its crown is what shades it close by
 const PACK=64 // trees drawn together
+const POSA=.6 // metres: so much lower the slope casts where its cells are coarse, terra()
 const STONE=.4,BLOCK=.9 // metres: smaller stones have no shadow of their own; from here on the main map knows them too
 
 // Parked cars, melted into one mesh for each stretch of road. fine: with cells of 10 cm instead of 20, or the sun looks in under a bumper.
@@ -53,7 +55,7 @@ function melt(spots,P,fine){
     for(let i=0;i<g.index.count;i++)idx.push(from+g.index.array[i])
   }
   if(!idx.length)return null
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(new Uint32Array(idx),1))
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(new (pos.length>196605?Uint32Array:Uint16Array)(idx),1))
   const o=new T.Mesh(g);o.name='parked';o.updateMatrixWorld(true);return o
 }
 // A shrub (cespo.js) as a solid thing: every second one of its boughs (chioma-base.js card(): six corners, three where the twig begins and three at its end) with a
@@ -112,6 +114,8 @@ export class Rullo{
     const c=this.camera=new T.OrthographicCamera();c.matrixAutoUpdate=c.matrixWorldAutoUpdate=false
     // One program for all that is solid; the ground is laid a little deeper where it is steep.
     const solid=new T.MeshDepthMaterial({side:T.DoubleSide}),land=new T.MeshDepthMaterial({side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1.6,polygonOffsetUnits:60})
+    // (uv.x is the way across from the road in metres; what has none, rock, stays where it is)
+    land.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\n  transformed.y-=${POSA.toFixed(2)}*smoothstep(28.,56.,abs(uv.x));`)};land.customProgramCacheKey=()=>'Rullo land'
     solid.colorWrite=land.colorWrite=false;this.solid=solid;this.land=land
     this.drawn=0;this.epoch=0 // (counts what has changed under the car: the lawn takes its light anew, prato.js)
     this.bits=this.levels.reduce((s,l)=>s|l.bit,0)
@@ -217,6 +221,7 @@ export class Rullo{
   // Something of triangles. own: 1 the index is this caster's own, 2 all of it is. far: so much of it in the maps of the far view.
   solido(o,bits,far=0,geometry=o.geometry,own=0,material=this.solid){
     const g=new T.BufferGeometry();g.index=geometry.index;g.attributes.position=geometry.attributes.position
+    if(apparecchio.leave<Infinity&&own<2)geometry.addEventListener('dispose',()=>g.dispose()) // (what a house gives back on a phone its shadow gives back as well, cambio.js)
     const mesh=new T.Mesh(g,material);mesh.name=o.name;o.updateWorldMatrix(true,false);mesh.matrixWorld.copy(o.matrixWorld)
     if(!geometry.boundingSphere)geometry.computeBoundingSphere()
     const q=this.thing(mesh,bits,geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld),{far,own,full:g.index?g.index.count:g.attributes.position.count})
@@ -246,12 +251,17 @@ export class Rullo{
   }
   // The land. Of the ground only what looks away from the sun: every ray that the land cuts off goes into it through such a face, and what the sun does see is
   // not in the map at all, so it can never shade itself. (Rock hangs over here and there, and is not a sheet: all of it.)
+  // (Which way it looks the smooth normals of its corners say. Beyond the metre grid beside the road the slope lies in cells of ten metres: under a sun that just
+  // grazes it one flat triangle looks away and the next one does not, and each shaded its neighbour: stairs of dark squares all over the snow below the summit of
+  // Whiteface. Where the smooth slope turns away there is no light left to lose, light.js radente(). And out there it casts from a little lower, POSA.)
   *terra(o,bits,start,count){
-    const g=o.geometry,p=g.attributes.position.array,ix=g.index.array,hill=o.name==='hill',{x:sx,y:sy,z:sz}=this.s,{x:ax,z:az}=this.ax,{x:bx,y:by,z:bz}=this.ay;let n=0
+    const g=o.geometry,p=g.attributes.position.array,ix=g.index.array,hill=o.name==='hill',N=hill&&g.attributes.normal?.array,{x:sx,y:sy,z:sz}=this.s,{x:ax,z:az}=this.ax,{x:bx,y:by,z:bz}=this.ay;let n=0
     room(count/3)
     for(let t=start;t<start+count;t+=3){
       const a=3*ix[t],b=3*ix[t+1],c=3*ix[t+2],x=p[a],y=p[a+1],z=p[a+2]
-      if(hill){
+      if(N){
+        if((N[a]+N[b]+N[c])*sx+(N[a+1]+N[b+1]+N[c+1])*sy+(N[a+2]+N[b+2]+N[c+2])*sz>=.06)continue
+      }else if(hill){
         const ux=p[b]-x,uy=p[b+1]-y,uz=p[b+2]-z,vx=p[c]-x,vy=p[c+1]-y,vz=p[c+2]-z,nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,f=nx*sx+ny*sy+nz*sz
         // (up is up, however the corners run round a hairpin; a little more than half way round, for the seams)
         if((ny<0?-f:f)>=.02*(abs(nx)+abs(ny)+abs(nz)))continue
@@ -267,7 +277,8 @@ export class Rullo{
     }
     for(let f=0;f<=full;f++)from[f]*=3
     const q=new T.BufferGeometry();q.attributes.position=g.attributes.position;q.setIndex(new T.BufferAttribute(out,1));q.boundingSphere=g.boundingSphere
-    const s=this.solido(o,bits,0,q,1,this.land);s.from=from;s.box=s.foot=box;this.whole(s);return s
+    const s=this.solido(o,bits,0,q,1,this.land);if(hill&&g.attributes.uv)s.mesh.geometry.attributes.uv=g.attributes.uv
+    s.from=from;s.box=s.foot=box;this.whole(s);return s
   }
   // A block of trees as cards (filare.js), in small packs that stand close together.
   *wood(m,g,e,k){
@@ -306,7 +317,8 @@ export class Rullo{
     for(const [o,bits] of list){this.join(this.solido(o,bits),e);yield}
     const P=g.realParked?.sosta,cells=new Map()
     if(P)for(const s of P.spots){const k=floor(s.x/90)+':'+floor(s.z/90);cells.has(k)?cells.get(k).push(s):cells.set(k,[s])}
-    for(const spots of cells.values())for(const fine of this.lone?[false]:[true,false]){const o=melt(spots,P,fine);if(o)this.join(this.solido(o,fine?CONTACT:MAIN,0,o.geometry,2),e);yield}
+    // (a phone: the coarse cars for both maps)
+    for(const spots of cells.values())for(const fine of this.lone||apparecchio.scarto>1?[false]:[true,false]){const o=melt(spots,P,fine);if(o)this.join(this.solido(o,fine?CONTACT:this.lone||apparecchio.scarto===1?MAIN:CONTACT|MAIN,0,o.geometry,2),e);yield}
   }
   // Loose stones (sassi.js) of the stretches round the car. They are laid down for good when they come into reach: then they cast.
   pick(g){

@@ -14,7 +14,7 @@ import {finer} from './affina.js'
 import {small,lite,rich,ricche,prati,contorni,leggero,filtro} from './leggero.js'
 import {frondaRicca,frondaRiccaLontana} from './fronda-ricca.js'
 import {prova,cartella} from './prova.js'
-import {trapasso,VICINO,OLTRE,GRANDE,fronde,piccoli,folla,LEGNO,FOGLIE,PIEGA,TRONCO} from './cambio.js'
+import {trapasso,VICINO,fronde,piccoli,folla,CESPI,LEGNO,FOGLIE,PIEGA,TRONCO,FRONDA,AGHI,LEGNA,RAMETTI} from './cambio.js'
 import {cortecciaGLSL} from './corteccia.js'
 import {aghiVert,PINO} from './aghi.js'
 import {sorteggioGLSL,fustoGLSL,treeWindGLSL,crownBoundGLSL,pineFormGLSL,firFormGLSL,turnedGLSL,crownGLSL,chiomaFrag} from './fogliame.js'
@@ -68,7 +68,7 @@ attribute vec3 lato,asse;
 #ifdef RAMI2
 attribute vec4 vento;
 #ifdef RICCO
-uniform float folla; // how much of the way the leaf trees keep their near form (cambio.js)
+uniform vec2 folla; // how much of their way the wood and the leaves of a leaf tree have (cambio.js)
 #endif
 varying vec2 vAria;
 #ifdef MOTO
@@ -205,6 +205,10 @@ void main(){
         // never by dots (fragment stage, fogliame.js pezzo). A share u of the next level
         // hangs there with a share 1-u of the last, so the crown keeps its mass and light.
         farMix=clamp((PRESTO(dist,proxy?m[2].z:length(m[1]))+phase-woodRange.y)/max(1.,woodRange.z-woodRange.y),0.,1.);
+        #ifdef RICCO
+        // (a shrub: phase and kind 0)
+        if(!proxy&&instanceMatrix[0].w==0.&&instanceMatrix[1].w==0.&&(info.x>1.5?uv.y>.4:info.x<.25||info.x>.55))farMix=clamp((dist-${CESPI[0].toFixed(1)})*${(1/(CESPI[1]-CESPI[0])).toFixed(5)},0.,1.);
+        #endif
         #endif
         #ifdef LEGGERO
         // (the light game: the next is whole before the last goes, leaves too. A share of each left holes: a standing car saw the sky through a birch)
@@ -228,18 +232,26 @@ void main(){
           keep=kind>1.5?1.-closeMix:kind>.5&&closeMix<1.?-closeMix:1.-farMix;
           #ifdef CHIOMA
           #ifdef RICCO
-          if(info.x>1.5?uv.y<.4:info.x>.25&&info.x<.55)reachLod*=min((info.x>1.5?uv.y>.2:info.x<.35)?fronde.z:fronde.w,1.+${(OLTRE-1).toFixed(2)}*clamp((length(m[1])-${GRANDE[0]})*${(1/(GRANDE[1]-GRANDE[0])).toFixed(1)},0.,1.));
-          else reachLod*=folla;
           bool foglia=info.x>1.5?uv.y>.4:info.x<.25||info.x>.55; // (oak, maple, birch)
-          #endif
+          if(!foglia)reachLod=1.;
+          vec2 via=reachLod*(!foglia?((info.x>1.5?uv.y>.2:info.x<.35)?fronde.z:fronde.w)*vec2(${AGHI.map(v=>v.toFixed(1))}):info.x>1.5?folla.y*vec2(${FRONDA.map(v=>v.toFixed(1))}):folla.x*vec2(${LEGNA.map(v=>v.toFixed(1))}));
+          float cu=clamp((dist+.39*phase*reachLod-via.x)/(via.y-via.x),0.,1.);
+          #else
           float r=woodRange.x*reachLod,cu=clamp((dist+.39*phase*reachLod-${VICINO[0]}*r)/(${(VICINO[1]-VICINO[0]).toFixed(3)}*r),0.,1.);
+          #endif
           bool closer=kind>1.5,middle=kind>.5&&cu<1.;
           if(info.x>1.5&&info.x<2.5){
             // (the branches of a crown go a little one after the other)
             float cut=.3*clamp((info.z-.9)*5.,0.,1.);
-            keep=closer?1.-CAMBIO(cu):middle?-clamp(cu*CRESCE-cut,0.,1.):1.-CAMBIO(farMix);
             #ifdef RICCO
-            if(closer&&foglia)keep=1.-clamp((cu-${FOGLIE[0]}-${(FOGLIE[1]/.3).toFixed(3)}*cut)*${(1/FOGLIE[2]).toFixed(3)},0.,1.); // (bough after bough: cambio.js)
+            // (Leaf after leaf, more of them the farther away and the smaller they are. Half of the leaves of two crowns, thrown on each other, cover less than all of one:
+            // so those of the next come a little before their turn and those of the last go after it.)
+            float cede=foglia?cu*sqrt(cu):cu;cede+=(closer?-.33:.33)*cede*(1.-cede);
+            keep=closer?1.-cede:middle?-cede:1.-CAMBIO(farMix);
+            // (and twig after twig, each within a quarter of the way, in one order on every tree: what is gone is not sent, cambio.js resta)
+            if(closer&&foglia){float K=keep<.1667?sqrt(.375*keep):keep<.8333?.75*keep+.125:1.-sqrt(.375*(1.-keep));keep=clamp((K-.75*fract(vento.w))*4.,0.,1.);}
+            #else
+            keep=closer?1.-CAMBIO(cu):middle?-clamp(cu*CRESCE-cut,0.,1.):1.-CAMBIO(farMix);
             #endif
           }else{
             // The wood of two levels stands in the same place: the next is whole before the last goes.
@@ -248,6 +260,8 @@ void main(){
             // (first the trunk and the limbs, and twig after twig, before the leaves on them)
             if(foglia&&closer)keep=1.-clamp(vento.w>=1.?(cu-${FOGLIE[0]}-${(LEGNO[1]-FOGLIE[0]-FOGLIE[2]).toFixed(3)}*clamp((info.z-.9)*5.,0.,1.))*${(1/FOGLIE[2]).toFixed(3)}:(cu-${LEGNO[0]})*${(1/(LEGNO[1]-LEGNO[0])).toFixed(4)},0.,1.);
             else if(foglia&&middle)keep=-clamp(cu*${(1/LEGNO[0]).toFixed(4)},0.,1.);
+            // (the side twigs of a needle tree, but for those of a dead bough below the crown, which stand there bare)
+            else if(closer&&vento.w>=1.&&vento.w<64.){float t=${RAMETTI.toFixed(1)}*clamp(length(m[1])*1.667,.4,1.);keep=min(keep,1.-smoothstep(.76*t,t,dist));}
             // There is only one bole at a time. Length after length of the near one gone, with the middle one in it, the outline of a trunk ten metres away
             // stepped in and out by seven points of a 4K picture, and pale and dark bands lay across it. Now its corners move onto the flat sides of the middle
             // one, and where they have arrived the two change places.
@@ -320,7 +334,7 @@ void main(){
 #endif
     #endif
     p.x*=breadth;
-    #ifdef DEPTH
+    #if defined(DEPTH)&&defined(CHIOMA)
     float alto=taglio;
     if(taglio<1e3){float su=dot(suolo,vec3(q.xz,1.))-q.y;if(su<m[1].y+4.)alto=max(alto,su);}
     #endif
@@ -779,7 +793,7 @@ void main(){
     // Last of all, and with nothing that went into the position: where a product is asked for twice, Microsoft's compiler rounds it in another way than in the
     // colour program, and then the two do not meet (toppa.js). A twig seen from the side has lost all its leaves: its points say so before they look at the picture.
     // (Not folded away here: each corner would decide for itself, and where they do not agree by a hair the card is drawn out to a needle across the picture.)
-    vTaglio=taglia(vTree.x,vTree.w,vTree.z,vGiro,vMode.x>4.5,vMode.x>1.5&&vMode.x<1.95);
+    vTaglio=taglia(vTree.x,vTree.w,vTree.z,vGiro,vMode.x>4.5,vMode.x>1.5&&vMode.x<1.95,length(playerPos.xz-instanceMatrix[3].xz));
     #endif
     #ifdef MOTO
     if(gl_Position.w>.2){
@@ -1500,7 +1514,7 @@ void main(){
   if(quota<.99&&passId<.5)gl_FragColor.a=1.975+.023*quota*smoothstep(.05,.14,quota);
 #endif
 #else
-#ifndef LEGGERO
+#if !defined(LEGGERO)&&defined(CHIOMA)
   strisceQui=quotaStrisce(P,vTree.z);
 #endif
   gl_FragColor=vec4(aerial(col,P),1.);

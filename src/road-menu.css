@@ -4,15 +4,15 @@
    backdrop-filter over the 3D viewport when switching between pages. */
 #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair){
  --gutter:max(var(--edge),calc(14px + env(safe-area-inset-left,0px)));
- --space:clamp(15px,3.8vh,96px);
- --extent:min(calc(100vw - var(--gutter)*2),clamp(330px,min(24.5vw,43.556vh),941px));
- --text:clamp(15px,min(2.06vh,1.35vw),44px);
- --row:clamp(40px,5.75vh,138px);
+ --space:clamp(15px,calc(3.8*var(--vh)),96px);
+ --extent:min(calc(100vw - var(--gutter)*2),clamp(330px,min(24.5vw,calc(43.556*var(--vh))),941px));
+ --text:clamp(15px,min(calc(2.06*var(--vh)),1.35vw),44px);
+ --row:clamp(40px,calc(5.75*var(--vh)),138px);
  background:linear-gradient(180deg,#070e1647,transparent 23% 74%,#06090e52)
 }
 #overlay.wide:is(.settings,.controls,.lobby,.duoFinish,.exitPair){
- --extent:min(calc(100vw - var(--gutter)*2),clamp(420px,min(34vw,60.444vh),1306px));
- --row:clamp(47px,7.23vh,173px);
+ --extent:min(calc(100vw - var(--gutter)*2),clamp(420px,min(34vw,calc(60.444*var(--vh))),1306px));
+ --row:clamp(47px,calc(7.23*var(--vh)),173px);
 }
 #overlay:is(.pause,.settings.wide,.controls,.lobby,.duoFinish,.exitPair):not(.photo):before{
  left:0;width:calc(var(--extent) + var(--gutter) + 22vw);
@@ -24,10 +24,10 @@
  width:calc(var(--extent) + var(--gutter));font-size:var(--text);min-height:0;
 }
 #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair) .panel .brand{
- margin-bottom:var(--space);font-size:clamp(16px,min(1.34vw,2.4vh),52px);
+ margin-bottom:var(--space);font-size:clamp(16px,min(1.34vw,calc(2.4*var(--vh))),52px);
 }
 #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair) .panel h1{
- font-size:clamp(30px,min(5vh,3.8vw),119px);letter-spacing:-.032em;
+ font-size:clamp(30px,min(calc(5*var(--vh)),3.8vw),119px);letter-spacing:-.032em;
  transform:skewX(-7deg);font-weight:640;line-height:1;
 }
 #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair) .panel :is(nav,.stack){
@@ -59,7 +59,7 @@
 #overlay.lobby .row.entry:not(.selected){color:var(--gold)}
 #overlay.lobby .panel .row.selected .end{color:inherit}
 #overlay:not(.photo) .hints{
- font-size:clamp(13px,min(1.7vh,1.1vw),37px);text-transform:none;letter-spacing:.01em;
+ font-size:clamp(13px,min(calc(1.7*var(--vh)),1.1vw),37px);text-transform:none;letter-spacing:.01em;
  right:max(var(--edge),calc(10px + env(safe-area-inset-right,0px)));
  bottom:max(var(--bottom),calc(8px + env(safe-area-inset-bottom,0px)));
  text-shadow:0 1px 5px #030607;
@@ -70,7 +70,7 @@
  border-bottom:1px solid #e8f4ff40;gap:.12em;
 }
 #overlay.settings .settingTabs button{
- position:relative;min-height:clamp(42px,5.8vh,126px);font-size:.92em;letter-spacing:.015em;
+ position:relative;min-height:clamp(42px,calc(5.8*var(--vh)),126px);font-size:.92em;letter-spacing:.015em;
  font-weight:520;color:#c3ccd2;padding:0 .4em;
 }
 #overlay.settings .settingTabs button[aria-pressed=true]{color:#ffcb60}
@@ -160,26 +160,26 @@
   width:100%;background:linear-gradient(103deg,#080e14f5,#0b141cde 72%,#0b141cc7)
  }
  #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair){
-  --gutter:5vw;--extent:90vw;--space:clamp(14px,3vh,28px);--row:clamp(44px,6.14vh,68px);
+  --gutter:5vw;--extent:90vw;--space:clamp(14px,calc(3*var(--vh)),28px);--row:clamp(44px,calc(6.14*var(--vh)),68px);
  }
- #overlay.wide:is(.settings,.controls,.lobby,.duoFinish,.exitPair){--extent:90vw;--row:clamp(50px,7.9vh,76px)}
+ #overlay.wide:is(.settings,.controls,.lobby,.duoFinish,.exitPair){--extent:90vw;--row:clamp(50px,calc(7.9*var(--vh)),76px)}
  #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair) .breadcrumb{display:none}
  #overlay.settings .settingTabs button{padding:0 .17em}
  #overlay.settings .row .options b{min-width:3.75em}
  #overlay.settings .optionHelp{margin:.7em .5em 0}
  #overlay .inviteBlock{flex-direction:column;text-align:center}
- #overlay .scan{width:clamp(144px,23vh,180px)}
+ #overlay .scan{width:clamp(144px,calc(23*var(--vh)),180px)}
  #overlay .inviteBlock .driveNote{margin:.25em .5em 0}
  #overlay .roomCode{font-size:1.35em}
 }
 @media (max-height:550px){
  #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair){
-  --space:clamp(9px,3.4vh,18px);--text:14px;--gutter:max(3.2vw,calc(10px + env(safe-area-inset-left,0px)));
-  --extent:min(60vw,490px);--row:clamp(41px,11.38vh,56px);
+  --space:clamp(9px,calc(3.4*var(--vh)),18px);--text:14px;--gutter:max(3.2vw,calc(10px + env(safe-area-inset-left,0px)));
+  --extent:min(60vw,490px);--row:clamp(41px,calc(11.38*var(--vh)),56px);
  }
- #overlay.wide:is(.settings,.controls,.lobby,.duoFinish,.exitPair){--row:clamp(40px,11.82vh,57px);--extent:min(60vw,454px)}
+ #overlay.wide:is(.settings,.controls,.lobby,.duoFinish,.exitPair){--row:clamp(40px,calc(11.82*var(--vh)),57px);--extent:min(60vw,454px)}
  #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair) .panel .brand{display:none}
- #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair) .panel h1{font-size:clamp(19px,6.45vh,28px)}
+ #overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair) .panel h1{font-size:clamp(19px,calc(6.45*var(--vh)),28px)}
  #overlay.pause .panel nav:has(.row:nth-child(7)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1em;align-content:start}
  #overlay.pause .panel nav .row{gap:.67em;padding-inline:.63em}
  #overlay.pause .panel nav .row>.end{display:none}
@@ -188,12 +188,12 @@
  #overlay.pause .hints{flex-direction:column-reverse;align-items:stretch}
  #overlay.pause .hints button{justify-content:center;min-width:104px}
  #overlay.settings .settingTabs{margin-top:3px}
- #overlay.settings .settingTabs button{min-height:clamp(34px,10.48vh,47px);font-size:14px}
+ #overlay.settings .settingTabs button{min-height:clamp(34px,calc(10.48*var(--vh)),47px);font-size:14px}
  #overlay.settings .optionHelp{display:none}
  #overlay.settings .panel nav.setList{margin-top:4px}
  #overlay .driveNote{margin:.7em 0}
  #overlay .inviteBlock{gap:1.1em;margin-bottom:.6em}
- #overlay .scan{width:clamp(135px,35vh,155px)}
+ #overlay .scan{width:clamp(135px,calc(35*var(--vh)),155px)}
  #overlay .pairCode{font-size:2.1em}
 }
 @media(max-height:550px){

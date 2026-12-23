@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import {BoxGeometry,Mesh,MeshBasicMaterial,Object3D,PerspectiveCamera,Vector3} from 'three'
 import {Passaggio,portata,misura} from '../src/cambio.js'
 import {profiles} from '../src/fidelity.js'
+import {apparecchio} from '../src/leggero.js'
 
 const source=f=>fs.readFileSync(new URL('../src/'+f,import.meta.url),'utf8')
 
@@ -34,6 +35,20 @@ test('the bands get shorter with the preset, never to nothing',()=>{
   let last=0
   for(const p of profiles.slice(1)){misura(p);assert.ok(portata.value>=last,p.label);assert.ok(portata.value>=.6&&portata.value<=1,p.label);last=portata.value}
   portata.value=1
+})
+
+test('a phone keeps the fine parts of a house on the card only while the car is near',()=>{
+  const was=apparecchio.leave,car={value:new Vector3()},m=new Mesh(new BoxGeometry(20,4,20)),l=new Passaggio({playerPos:car}).pair(m,null,62,95),eye=new PerspectiveCamera();let gone=0
+  m.geometry.addEventListener('dispose',()=>gone++);l.position.set(1000,0,0);l.updateMatrixWorld(true)
+  const at=x=>{car.value.x=x;l.update(eye);l.update(eye)}
+  try{
+    at(1000);at(0);assert.equal(gone,0,'a computer keeps them')
+    apparecchio.leave=150
+    assert.ok(!(car.value.x=0,l.presso()),'far away it is not sent at the start');assert.ok((car.value.x=950,l.presso()))
+    at(1000);assert.equal(gone,0);at(1200);assert.equal(gone,0,'just out of sight it stays');at(1400);assert.equal(gone,1);at(1500);assert.equal(gone,1,'once is enough')
+    at(1000);at(1400);assert.equal(gone,2,'it comes back and leaves again')
+    const index=m.geometry.index,all=index.array;index.array=new all.constructor(0);at(1000);at(1400);assert.equal(gone,2,'what the page no longer has cannot be sent again');index.array=all
+  }finally{apparecchio.leave=was}
 })
 
 test('every program that changes its level by dots has all of it',()=>{

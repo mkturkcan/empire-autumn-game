@@ -92,7 +92,7 @@ void main(){
   float dist=length(V),lat=abs(coord.x),delta=coord.y-odometer,reach=abs(delta)/(delta>0.?terrainReach.x:terrainReach.y);
   if(reach>.68&&smoothstep(.878,.992,reach)>fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+canopySample.x+trapasso))discard;
   vec4 A=texture2D(fields,P.xz*.0113+.31);
-  float ${rich&&prati?`sh=1.`:`sh=surfaceLight(P,n)`},steep=1.-n.y;vec3 oc=V/dist;
+  float rade=radente(n,smoothstep(24.,60.,lat)),${rich&&prati?`sh=1.`:`sh=surfaceLight(P,n)*rade`},steep=1.-n.y;vec3 oc=V/dist;
   vec3 c;
   // (a strong Mac has two programs for this, surface.js: DIRETTO without what only mirrors see, RIFLESSO for them alone)
   #ifndef DIRETTO
@@ -103,7 +103,7 @@ void main(){
     // in mirrors, water and paint: two tones and the snow. In the road's mirror never from below: a lot a hand higher than the road lay over its own pools like yellow paint
     if(passId<1.1&&dot(n,V)<0.)discard;
     // One look at what lies on the bank, two where rock begins, and as damp as it is: the driver has it before his eyes all the time, in two even tones it was orange paint.
-${rich&&prati?'    sh=surfaceLight(P,n);\n':''}    float own=step(.01,vBlock.x),line=1.-smoothstep(5.5,7.2,lat),rk=mix(max(smoothstep(.36,.62,vTerra.g+.5*(A.b-.5)),smoothstep(.33,.45,steep+.16*(A.r-.5)))*smoothstep(4.9,5.6,lat),1.,own);
+${rich&&prati?'    sh=surfaceLight(P,n)*rade;\n':''}    float own=step(.01,vBlock.x),line=1.-smoothstep(5.5,7.2,lat),rk=mix(max(smoothstep(.36,.62,vTerra.g+.5*(A.b-.5)),smoothstep(.33,.45,steep+.16*(A.r-.5)))*smoothstep(4.9,5.6,lat),1.,own);
     bool wall=steep>.26,est=abs(n.x)>abs(n.z);
     vec3 dX=dFdx(P),dY=dFdy(P);
     vec2 uv=wall?est?P.zy:P.xy:P.xz,dx=wall?est?dX.zy:dX.xy:dX.xz,dy=wall?est?dY.zy:dY.xy:dY.xz;
@@ -147,7 +147,7 @@ ${rich&&prati?'    sh=surfaceLight(P,n);\n':''}    float own=step(.01,vBlock.x),
   vec4 cv=coverAt(P.xz);
   float bare=bareRule(cv,steep,A.r),alp=${altiGLSL('P.y')};
   // past the single trees only crowns show (pendio.js: hb)
-  float hb=smoothstep(.25,.6,woodCover(cv,P.y))*(1.-bare)*(1.-alp)*max(smoothstep(110.,210.,dist),smoothstep(85.,125.,lat)*smoothstep(90.,170.,dist));
+  float hb=smoothstep(.25,.6,woodCover(cv,P))*(1.-bare)*(1.-alp*(1.-snowCover))*max(smoothstep(${real?.treeline?'80.,170.':'110.,210.'},dist),smoothstep(85.,125.,lat)*smoothstep(90.,170.,dist));
   c=vec3(0.);
   if(hb<.99){
     vec4 B=texture2D(fields,P.xz*.049+vec2(.53,.19)),C=texture2D(fields,P.xz*.31+vec2(.11,.7));
@@ -178,7 +178,8 @@ ${rich&&prati?'    sh=surfaceLight(P,n);\n':''}    float own=step(.01,vBlock.x),
     float verge=giu(${(5.9*SPAN).toFixed(2)},${(8.4*SPAN).toFixed(2)},lat+3.4*Bo.g+.8*Co.g)*nB;
     float turf=max(1.-wood,verge*(1.-.35*wood)*giu(.2,.35,steep))*nS*(1.-brook)*nB*nA*(1.-soil);
     float rk=max(smoothstep(.36,.62,vTerra.g+.5*Co.b+.35*Bo.a),smoothstep(.33,.45,steep+.16*Bo.r+.07*Co.g));
-    ${real?.treeline?`rk=max(rk,alp*smoothstep(.43,.53,.5*A.b+.35*B.r+.15*C.a+.5*vTerra.g-.12*hollow));`:''}
+    ${real?.treeline?`rk=max(rk,alp*smoothstep(.43,.53,.5*A.b+.35*B.r+.15*C.a+.5*vTerra.g-.12*hollow));
+    float spun=0.;if(alp>.01)if(snowCover>.01){spun=alp*spunta(P,A,B,C)*smoothstep(7.,12.,lat);rk=max(rk,spun);}`:''}
     ${rich?'rk=max(rk,.95*orlo*smoothstep(.47,.57,.55*C.r+.45*B.b));':''}
     rk=mix(rk*smoothstep(4.9,5.6,lat),1.,block);
     float wA=wood*nA,leaf=wA*(1.-.75*soil)*giu(.2,.34,steep+.12*Bo.b)*(1.-.8*turf);
@@ -210,7 +211,7 @@ ${rich&&prati?'    sh=surfaceLight(P,n);\n':''}    float own=step(.01,vBlock.x),
       vec3 o=oc*z.w*smoothstep(9.,14.,dist)*giu(70.,110.,dist)*giu(.1,.4,max(rk,ribA))*nN;Q+=o;ut=vec2(dot(o,pT),dot(o,pU));uv+=ut;
       B=textureGrad(fields,(g0+ut)*.049+vec2(.53,.19),gx*.049,gy*.049);C=textureGrad(fields,(g0+ut)*.31+vec2(.11,.7),gx*.31,gy*.31);Bo=B-.5;Co=C-.5;
     }
-    sh=surfaceLight(Q,n);`:``}
+    sh=surfaceLight(Q,n)*rade;`:``}
     if(rk<.98){
       // what lies below, and the leaves on it
       float id=turf>.45+.2*Co.a?5.:max(shoulder,brook)>.45?4.:2.,pick=.62*B.b+.38*A.a+.22*Co.b+.32*line${rich?',il=aghi>.5?0.:pick<.45?1.:pick<.565?8.:7.':''};
@@ -378,7 +379,8 @@ ${rich&&prati?'    sh=surfaceLight(P,n);\n':''}    float own=step(.01,vBlock.x),
       snow=max(snow*(1.-.5*smoothstep(.6,.72,.55*C.g+.45*B.b+.1*(h-.5))*(1.-.6*verge)*giu(90.,220.,dist)),banco);
       // (what lies deep in the stone is filled before anything else, unless it is too steep to hold it: the crack of the scan ran on black through the cover)
       snow=max(snow,.95*snowCover*smoothstep(.1,.5,rk)*giu(.16,.4,h)*smoothstep(.34,.58,n.y+.2*Co.g));
-      ${rich?`vec3 crust=vec3(Bo.r,0.,Bo.g)*.3+vec3(Co.r,0.,Co.b)*.4*dents;
+      ${real?.treeline?'snow*=1.-spun*smoothstep(.72,.4,.5*h+.5*C.b);m=safeNorm(m+vec3(n.x,0.,n.z)*1.5*spun);':''}
+      ${rich?`vec3 crust=vec3(Bo.r,0.,Bo.g)*.3+vec3(Co.r,0.,Co.b)*.4*max(dents,${real?.treeline?'1.5*alp*giu(300.,900.,dist)':'0.'});
       if(dist<26.){vec2 k=presaN(vec3(uv*.5,9.),.5);float q9=1.-smoothstep(16.,26.,dist);crust+=(e1*k.x+e2*k.y)*.6*q9;
         // (lumps and specks against what lies a hand around them: the tile of 2 m must not show)
         vec4 z=presa(vec3(uv*.5,9.),.5)-textureLod(groundMap,vec3(uv*.5,9.),5.);rilievo=(1.6*z.a+.86*chiaro(z.rgb))*q9;}
@@ -476,7 +478,7 @@ void main(){
   gRiva=max(smoothstep(0.,.08,vFar.x),gNoto*smoothstep(.03,.12,gValle.z));
   if(coverRect.w>.5&&remote>0.){
     vec2 t=((P.xz-coverRect.xy)/coverRect.z)/coverSize,e=min(t,1.-t);float k=smoothstep(0.,.02,min(e.x,e.y));
-    if(k>0.){vec4 cv=textureLod(coverMap,t,0.);gValle=mix(gValle,vec4(coniferAt(P.xz,gValle.x),max(woodCover(cv,P.y),gRiva*(1.-min(1.,cv.g+cv.b+cv.a))),gValle.zw*(1.-.6*k)),k*gNoto);if(gNoto<=0.){gValle=vec4(coniferAt(P.xz,.5),woodCover(cv,P.y),0.,0.);gNoto=k;}}
+    if(k>0.){vec4 cv=textureLod(coverMap,t,0.);gValle=mix(gValle,vec4(coniferAt(P.xz,gValle.x),max(woodCover(cv,P),gRiva*(1.-min(1.,cv.g+cv.b+cv.a))),gValle.zw*(1.-.6*k)),k*gNoto);if(gNoto<=0.){gValle=vec4(coniferAt(P.xz,.5),woodCover(cv,P),0.,0.);gNoto=k;}}
   }
   gCavo=vFar.y;
   if(remote<1.)c=highlandColour(P,n);

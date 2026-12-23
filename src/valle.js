@@ -7,6 +7,7 @@
 //   valleGLSL: guarda(p) once at the start of main() (it asks for derivatives), then gValle and gNoto
 import * as T from 'three'
 import {real} from './route.js'
+import {sgombera} from './sgombero.js'
 import {binary} from './asset.js'
 
 // kind of a cell → conifers among its trees, wood, water, houses and roads. Two numbers for wood: without shade of crowns and with all of it.
@@ -50,7 +51,7 @@ export async function loadValle(u){
     // every value of a byte once, then the picture four bytes at a time
     const look=new Uint32Array(256),four=new Uint8Array(look.buffer);for(let b=0;b<256;b++){const [pine,[a,z],water,town]=KIND[b&15]??KIND[0];four.set([pine,Math.round(a+(z-a)*(b>>4)/15),water,town],4*b)}
     const all=new Uint32Array(px.buffer);for(let k=0;k<w*h;k++)all[k]=look[v[k]]
-    const t=new T.DataTexture(px,w,h);t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.name='Valle • land cover';t.needsUpdate=true
+    const t=new T.DataTexture(px,w,h);t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.name='Valle • land cover';t.needsUpdate=true;sgombera(t)
     u.valle.value.dispose();u.valle.value=t;u.valleU.value.set(...head.u,1);u.valleV.value.set(...head.v,0)
   }catch(e){console.warn('Wide land cover missing:',e.message??e)}
 }

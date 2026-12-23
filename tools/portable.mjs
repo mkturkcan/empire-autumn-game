@@ -17,11 +17,11 @@ const poster='data:image/webp;base64,'+(await readFile('dist/plates/2.webp')).to
 const initial=html.replace(/src="\.?\/plates\/2\.webp"/,'src="'+poster+'"').replace(/<script[^<>]*src="\.\/assets\/[^"]+?\.js"><\/script>/,'')
   .replace(/<link[^<>]*href="\.\/assets\/[^"]+?\.css">/,()=>'<style>'+css+'</style>')
   .replace('</body>','').replace('</html>','').trimEnd()
-const kinds={'.png':'image/png','.webp':'image/webp','.mp3':'audio/mpeg','.js':'text/javascript'}
+const kinds={'.png':'image/png','.webp':'image/webp','.mp3':'audio/mpeg','.m4a':'audio/mp4','.js':'text/javascript'}
 const order=[]
 for(const dir of ['plates','models','surface','sound']){
   for(const name of (await readdir('dist/'+dir)).sort()){
-    if(!/\.(car|bin|webp|png|mp3)$/.test(name))continue
+    if(!/\.(car|bin|webp|png|mp3|m4a)$/.test(name))continue
     order.push(dir+'/'+name)
   }
 }

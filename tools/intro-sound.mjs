@@ -1,11 +1,14 @@
 // The sound of the opening film (tools/intro.mjs), made in node from the game's own synthesis: the motor, road, rain and wiper of src/engine.js,
-// the knocks of src/sonic-foley.js, and what only a film needs (splash, leaves, wind, glass, plow blade, one bowed low line). No samples, no browser.
+// the knocks of src/sonic-foley.js, and what only a film needs (splash, leaves, wind, glass, plow blade). The music is played by intro-score.mjs. No samples,
+// no browser.
 //   node tools/intro-sound.mjs [out.wav] [only=stem,stem]     → sound.wav (a trial script, not in this repository) and sound.f32 (left, then right, 48 kHz)
 import fs from 'node:fs'
 import path from 'node:path'
 import {engineBank,MotorSynth} from '../src/engine.js'
 import {makeContacts} from '../src/sonic-foley.js'
 import {cuts,FPS,LENGTH,events} from './intro-shots.js'
+import {hall} from './orchestra.mjs'
+import {score} from './intro-score.mjs'
 
 export const RATE=48000
 const {PI,sin,cos,exp,abs,min,max,sqrt,floor,round,tanh,pow}=Math
@@ -66,39 +69,6 @@ function grains(name,from,to,rate,grain,send=.18,seed=0x9a71){
 }
 // A low body blow: a sine that falls.
 function drop(name,t,{f0=90,f1=38,ms=260,g=.6,send=.1}={}){const s=stem(name,send),n=round(ms*.006*RATE),i0=round(t*RATE),k=exp(-1/(ms*.001*RATE));let ph=0,e=1;for(let i=0;i<n;i++){ph+=2*PI*(f1+(f0-f1)*exp(-i/RATE*22))/RATE;const y=sin(ph)*e*min(1,i/90)*g;e*=k;put(s,i0+i,y,y)}}
-// ---- The bowed line: harmonics whose brightness follows the pressure of the bow ----
-// notes: [beat, length in beats, midi, loudness, portamento s]
-const beat=20/FPS,hz=m=>440*2**((m-69)/12),WAVE=new Float32Array(8193);for(let i=0;i<8193;i++)WAVE[i]=sin(i*PI/4096)
-function bow(name,notes,{voices=3,partials=16,vib=.0035,pan=0,send=.42,grain=.05,seed=77}={}){
-  const s=stem(name,send),r=rng(seed*7919)
-  for(const [b,len,midi,loud,up=.45,down=.6,from=midi] of notes){
-    const t0=b*beat,t1=(b+len)*beat,i0=round(t0*RATE),i1=min(N,round((t1+down)*RATE)),f=hz(midi),g0=hz(from)
-    const ph=Array.from({length:voices},()=>r()*8192),de=Array.from({length:voices},(_,v)=>1+(v-(voices-1)/2)*.0019+(r()-.5)*.0006),B=new Band();let lp=0
-    for(let i=i0;i<i1;i++){
-      const t=i/RATE,x=t-t0,e=ease(0,up,x)*(1-ease(t1-t0-.05,t1-t0+down,x)),p=e*(.82+.18*sin(2*PI*.31*t+midi)),v=1+vib*ease(.5,1.6,x)*sin(2*PI*(4.7+.2*sin(t))*t),w=(g0+(f-g0)*ease(0,.22,x))*v
-      let l=0,q=0
-      for(let k=0;k<voices;k++){
-        ph[k]=(ph[k]+w*de[k]*8192/RATE)%8192;let y=0
-        for(let h=1;h<=partials;h++){if(w*h>7000)break;const body=1+.9*exp(-(((w*h-118)/46)**2))+.6*exp(-(((w*h-232)/70)**2))+.35*exp(-(((w*h-420)/110)**2));y+=WAVE[(ph[k]*h&8191)]*body*pow(h,-1.15-1.5*(1-p*loud))*(h===1?.75:1)}
-        const side=voices>1?(k/(voices-1)-.5)*.9:0;l+=y*(1-side);q+=y*(1+side)
-      }
-      const n=B.run(r()*2-1,w*6,3)*grain*p,g=p*loud*.105/voices*1.6
-      put(s,i,(l*g+n*g*4)*(1-pan),(q*g+n*g*4)*(1+pan))
-    }
-  }
-}
-// ---- A hall: eight delays that feed each other ----
-function hall(L,R,{time=2.6,damp=3800,pre=.021}={}){
-  const len=[1423,1687,1931,2221,2539,2791,3067,3461].map(x=>round(x*1.31)),D=len.map(n=>new Float32Array(n)),g=len.map(n=>pow(10,-3*n/RATE/time)),lp=new Float64Array(8),k=pole(damp),hp=pole(140),P=round(pre*RATE),oL=new Float32Array(N),oR=new Float32Array(N),y=new Float64Array(8);let a=0,b=0
-  for(let i=0;i<N;i++){
-    let x=i>=P?L[i-P]:0,z=i>=P?R[i-P]:0;a+=hp*(x-a);b+=hp*(z-b);x-=a;z-=b;let sum=0
-    for(let j=0;j<8;j++){const o=D[j][i%len[j]];lp[j]+=k*(o-lp[j]);y[j]=lp[j]*g[j];sum+=y[j]}
-    for(let j=0;j<8;j++)D[j][i%len[j]]=y[j]-sum*.25+(j&1?z:x)*.35
-    oL[i]=y[0]+y[2]-y[4]+y[6];oR[i]=y[1]-y[3]+y[5]+y[7]
-  }
-  return [oL,oR]
-}
-
 // ==== The film ==== (times come from the plan of cuts, so sound and picture cannot drift apart)
 const S=Object.fromEntries(cuts.map(c=>[c.name,{from:at(c.from),to:at(c.from+c.n)}])),E=Object.fromEntries(Object.entries(events).map(([k,v])=>[k,Array.isArray(v)?v.map(at):at(v)]))
 function starter(c,f){const s=stem('fanale');const r=rng(5);let a=0,b=0,q=0;for(let i=round(c*RATE);i<round((f+.08)*RATE);i++){const t=i/RATE,x=t-c,load=.5+.5*sin(2*PI*8.4*x),g=ease(0,.04,x)*(1-ease(f,f+.08,t)),n=r()*2-1;a+=pole(1100)*(n-a);b+=2*PI*(150+70*(1-load)+45*a)/RATE;q+=pole(1500)*(.5*sin(b)+.3*sin(2.03*b)+.35*n*load-q);put(s,i,q*g*(.2+.22*load),q*g*(.2+.22*load))}hit('fanale','engage',c,{gain:.3,pitch:1.1})}
@@ -211,10 +181,12 @@ const parts={
     const s=stem('orecchio',.2);for(let i=round(from*RATE);i<round((to+.3)*RATE);i++){const t=i/RATE,x=t-from,g=.0085*ease(.02,.5,x)*(1-ease(to-from-1.2,to-from+.2,x)),y=sin(2*PI*3960*t)*g;put(s,i,y,y*.7)}
     for(const [d,f,g,p] of [[.86,4310,.045,-.4],[1.32,5920,.03,.5],[1.39,7130,.018,.55],[2.18,3480,.036,.15],[2.24,5210,.02,.2]])grains('vetri',from+d,from+d+.0001,()=>1e5,()=>({tone:1,f,ms:150,g,pan:p}),.8,round(f))
   },
-  // 15 Snow. An electric car leaves; only the tires are heard.
+  // 15 Snow. The lens is close behind an electric car, and the car leaves: a hum, tires that press the snow together, then only the wind.
   coda(){
-    const {from,to}=S.coda
-    motor('coda',{car:8,from,to,rpm:env([[from,3300],[to,3600]]),gas:.3,speed:15,level:env([[from,.7],[from+1.4,.3],[to,.02]]),pan:env([[from,0],[to,.12]]),pitch:.97,air:env([[from,2600],[to,320]])},.3)
+    const {from,to}=S.coda,away=env([[from,1],[from+.7,.86],[from+1.8,.34],[from+3,.10],[to,.03]]),step=rng(4711)
+    motor('coda',{car:8,from,to,rpm:env([[from,2500],[from+1.6,3500],[to,4300]]),gas:.55,speed:t=>9+3*(t-from),level:t=>.8*away(t),pan:env([[from,0],[to,.12]]),pitch:.97,air:env([[from,9000],[from+1.5,3600],[to,460]])},.3)
+    noise('neve',from-.05,to,t=>({g:.30*away(t)*(1+.35*sin(t*2*PI*7.3)*sin(t*31)),f:520+90*sin(t*11),q:.9,f2:2300+500*sin(t*3.1),pan:.02}),.22)
+    grains('neve',from,from+3.2,t=>95*away(t),r=>({f:420+1500*r(),q:1.1,ms:7+16*r(),g:(.05+.12*r())*away(from+.4),pan:(r()-.5)*.9}),.2,round(step()*1e6))
     noise('neve',from-.2,to,t=>({g:.055+.025*sin(t*1.9)*sin(t*.7),f:410+140*sin(t*.83),q:1.5,f2:470+120*sin(t*.61)}),.35)
     noise('neve',from,to,t=>({g:.2*exp(-(t-from)*1.1),f:900,q:.8}),.2)
     grains('neve',from,to,()=>130,r=>({f:5200+3600*r(),q:.9,ms:2+3*r(),g:.006+.008*r(),pan:(r()-.5)*1.8}),.1)
@@ -236,26 +208,19 @@ const parts={
     grains('neve',from,to-.2,()=>130,r=>({f:5200+3600*r(),q:.9,ms:2+3*r(),g:.006+.008*r(),pan:(r()-.5)*1.8}),.1)
     drop('titolo',t,{f0:86,f1:36.7,ms:520,g:.62,send:.3});hit('titolo','thud',t,{gain:.3,pitch:.62,low:900,send:.6});hit('titolo','lever',t,{gain:.12,pitch:.6,send:.6})
   },
-  // The one low line. It begins on the summit, climbs through rain and race, stops for the crash, and comes home in major.
-  linea(){
-    const b=s=>s/beat,k=b(S.castello.from),v=b(S.vetro.from),p=b(S.pozza.from),c=b(S.gomma.from),g=b(S.griglia.from),u=b(S.ruota.from),m=b(S.specchio.from),d=b(S.duello.from),r=b(S.schianto.from),q=b(S.coda.from),l=b(S.lama.from),n=b(S.neve.from),z=b(at(LENGTH)),ti=b(E.title)
-    bow('linea',[[k+.5,v-k-.5,38,.6,1.3,.5],[v,p-v,36,.55,.3,.3,38],[p,c-p,38,.5,.4,.4,36],[c,g-c,41,.66,.3,.35,38],[g,u-g,43,.62,.3,.25,41],[u,m-u,45,.74,.15,.2,43],[m,d-m,46,.78,.2,.2,45],[d,r-d-.03,50,.9,.2,.01,46]],{partials:18})
-    bow('linea',[[k+.5,v-k-.5,26,.42,1.4,.5],[v,p-v,24,.42,.3,.3],[p,c-p,26,.36,.4,.4],[c,g-c,29,.46,.4,.4],[g,u-g,31,.46,.4,.3],[u,r-u-.03,34,.6,.3,.01]],{voices:2,partials:22,seed:31})
-    bow('linea',[[q+1,l-q-1,38,.42,1.6,.7],[l,n-l,43,.62,.5,.5,38],[n,z-n-1.1,38,.72,.35,1.3,43]],{partials:16,seed:5})
-    bow('linea',[[l,n-l,31,.46,.6,.5],[n,z-n-1.1,26,.5,.2,1.3]],{voices:2,partials:20,seed:41})
-    bow('sopra',[[k+2.2,v-k-2.2,57,.3,1.2,.6],[l,n-l,59,.3,.9,.7],[n,z-n-1.3,57,.34,.6,1.4,59],[ti,z-ti-1.2,66,.26,.9,1.4],[ti,z-ti-1.2,62,.26,.7,1.4]],{vib:.0045,partials:12,send:.7,seed:9})
-  }
+  // The music brings its own hall and its own silence (intro-score.mjs).
+  musica(){const m=score(),s=stem('musica');for(let i=0;i<min(N,m.L.length);i++){s.L[i]=m.L[i];s.R[i]=m.R[i]}}
 }
+// How loud the two are beside each other: the effects carry the truck, the tires and the plow, the music the summit, the snow and the name.
+const LEVEL={musica:.74,gomma2:.52,lama:.62},EFFECTS=.76
 export function mixdown(only){
   for(const k of Object.keys(parts))if(!only||only.includes(k))parts[k]()
   const L=new Float32Array(N),R=new Float32Array(N),sL=new Float32Array(N),sR=new Float32Array(N),sums={}
   // The silence of the crash: everything that began before it ends with it.
-  const hush=S.schianto.from,back=S.coda.from-.25,free=/^(botto|orecchio|vetri)$/
-  for(const [k,s] of Object.entries(stems)){let e=0;for(let i=0;i<N;i++){const t=i/RATE;if(!free.test(k)&&t>hush-.004&&t<back){s.L[i]*=1-ease(hush-.004,hush+.004,t);s.R[i]*=1-ease(hush-.004,hush+.004,t)}L[i]+=s.L[i];R[i]+=s.R[i];sL[i]+=s.L[i]*s.send;sR[i]+=s.R[i]*s.send;e+=s.L[i]**2+s.R[i]**2}sums[k]=+(10*Math.log10(e/N/2+1e-12)).toFixed(1)}
-  // (the hall falls silent with it, but for what belongs to the crash)
-  const dry=[sL.slice(),sR.slice()];for(let i=round(hush*RATE);i<N;i++){const t=i/RATE,g=1-ease(hush,hush+.01,t)+ease(back,back+.4,t);void g}
-  const [hL,hR]=hall(dry[0],dry[1])
-  for(let i=0;i<N;i++){const t=i/RATE,g=t>hush&&t<back?mix(1,.42,ease(hush,hush+.2,t)):1;L[i]+=hL[i]*g;R[i]+=hR[i]*g}
+  const hush=S.schianto.from,back=S.coda.from-.25,free=/^(botto|orecchio|vetri|musica)$/
+  for(const [k,s] of Object.entries(stems)){const v=LEVEL[k]??EFFECTS;let e=0;for(let i=0;i<N;i++){const t=i/RATE;s.L[i]*=v;s.R[i]*=v;if(!free.test(k)&&t>hush-.004&&t<back){s.L[i]*=1-ease(hush-.004,hush+.004,t);s.R[i]*=1-ease(hush-.004,hush+.004,t)}L[i]+=s.L[i];R[i]+=s.R[i];sL[i]+=s.L[i]*s.send;sR[i]+=s.R[i]*s.send;e+=s.L[i]**2+s.R[i]**2}sums[k]=+(10*Math.log10(e/N/2+1e-12)).toFixed(1)}
+  const [hL,hR]=hall(sL,sR,{time:2.6,damp:4200,size:1.15})
+  for(let i=0;i<N;i++){const t=i/RATE,g=t>hush&&t<back?mix(1,.42,ease(hush,hush+.2,t)):1;L[i]+=hL[i]*g*1.12;R[i]+=hR[i]*g*1.12}
   // A limiter that looks 3 ms ahead, and the end.
   const gain=1.0,ceil=.86,look=round(.003*RATE);let e=1,peak=0,pw=0;const need=new Float32Array(N);let w=1;for(let i=N-1;i>=0;i--){const a=gain*max(abs(L[i]),abs(R[i]));w=min(1,w+1/look*.5,ceil/max(.001,a));need[i]=w}
   const rel=1-exp(-1/(.12*RATE));for(let i=0;i<N;i++){const t=i/RATE,f=ease(0,.02,t)*(1-ease(SEC-.35,SEC-.02,t));e=min(need[i],e+(1-e)*rel);L[i]*=gain*e*f;R[i]*=gain*e*f;peak=max(peak,abs(L[i]),abs(R[i]));pw+=L[i]**2+R[i]**2}

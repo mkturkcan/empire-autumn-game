@@ -419,12 +419,14 @@ vec3 terrainAt(vec3 p){
   vec2 edge=min(t,1.-t);
   return vec3(clamp(t,.5/terrainLightSize,1.-.5/terrainLightSize),smoothstep(0.,.02,min(edge.x,edge.y)));
 }
+// The sun over a ridge, from how far the look to it passes above the edge (.5: it grazes it; tools/real-light.mjs).
+float soleOltre(vec3 far){return smoothstep(.4375,.5625,dot(far,sunPick));}
 vec4 terrainLight(vec3 p,out vec3 bent){
   bent=vec3(0.,1.,0.);
   if(terrainLightRect.w<.5)return vec4(1.,1.,0.,0.);
   vec3 t=terrainAt(p);
   vec3 a=textureLod(terrainLightMap,vec3(t.xy*lightTile,0.),0.).rgb;
-  float ridge=dot(textureLod(terrainLightMap,vec3(t.xy*lightTile,1.),0.).rgb,sunPick);
+  float ridge=soleOltre(textureLod(terrainLightMap,vec3(t.xy*lightTile,1.),0.).rgb);
   float glow=dot(textureLod(terrainLightMap,vec3(t.xy*lightTile,2.),0.).rgb,sunPick);
   vec2 bxz=a.gb*2.-1.;
   bent=mix(vec3(0.,1.,0.),vec3(bxz.x,sqrt(max(0.,1.-dot(bxz,bxz))),bxz.y),t.z);
@@ -435,7 +437,7 @@ vec4 terrainLight(vec3 p){vec3 b;return terrainLight(p,b);}
 float ridgeSun(vec3 p){
   if(terrainLightRect.w<.5)return 1.;
   vec3 t=terrainAt(p);
-  return mix(1.,dot(textureLod(terrainLightMap,vec3(t.xy*lightTile,1.),0.).rgb,sunPick),t.z);
+  return mix(1.,soleOltre(textureLod(terrainLightMap,vec3(t.xy*lightTile,1.),0.).rgb),t.z);
 }
 // Crowns within ~25 m of p, 0..1: x hardwood, y evergreen; z open water near.
 vec3 groveAt(vec3 p){
@@ -541,7 +543,8 @@ float mistStrips(vec3 p,float dist){
     o+=exp(-t*t)*full*.4;
   }
   // (in rain the summits stand in the cloud themselves, and the sky behind them has its colour)
-  return mistBand.z*(o.x*(1.-.13*low)+.7*o.y)*smoothstep(130.,420.,dist)*mix(smoothstep(11.,24.,e.y),1.,lago*smoothstep(170.,260.,dist))*(1.-smoothstep(-.055,-.012,up)*(1.-rainCloud));
+  return mistBand.z*(o.x*(1.-.13*low)+.7*o.y)*smoothstep(130.,420.,dist)*mix(smoothstep(11.,24.,e.y),1.,lago*smoothstep(170.,260.,dist))*(1.-smoothstep(-.055,-.012,up)*(1.-rainCloud))
+    *mix(1.,smoothstep(900.,1700.,dist),rainCloud); // (in rain only where the crowns are lost in the slope: nearer they hang in the air itself, pioggia.js, velo)
 }
 // Long swells on top of the sea of fog, mean 0.
 float mistSwell(vec2 q,float lod){
@@ -1120,6 +1123,9 @@ float staticShadow(vec3 p){
   return sunlit;
 }
 #endif
+// Snow and earth on a wide slope lose the sun softly where the slope itself turns away from it, n its smooth normal, far: 0 beside the road, where the grain
+// of the ground takes it up, 1 on the slopes. (Kept as bright as beside the road every triangle that the grazing sun just missed stood on them as a dark square.)
+float radente(vec3 n,float far){return mix(1.,smoothstep(-.02,.24,dot(n,sun)),far);}
 float surfaceLight(vec3 p,vec3 n){
   // (off the surface by one texel of the map: 2 cm on the finest one, 6 on the coarsest)
   leanOn(n);

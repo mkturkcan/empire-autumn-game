@@ -19,9 +19,10 @@ import {designOptions,raceNumbers} from './livery.js'
 import {row,adjust,tabs,swatches,tile,meter,stats,hints,medal,head,topBar,driver} from './pezzi.js'
 import {profileSVG,hasRelief} from './mappa.js'
 import {driftTargets,slalomTargets} from './sfide.js'
-import {cards,phase,nextDrive,driven,film,makers} from './invito.js'
+import {cards,phase,nextDrive,driven,film,makers,drives} from './invito.js'
 import {fisica} from './fisica.js'
 import {proprie} from './ospite.js'
+import {fronte} from './fronte.js'
 import {tasti} from './tastiera.js'
 
 const page=(kind,body,foot,top)=>'<div class="page '+kind+'">'+top+body+'<div class="foot"><p class="help"></p>'+foot+'</div></div>'
@@ -86,13 +87,23 @@ export function title(app,saved){
   const list=[next?tile({id:'quick',title:next.title==='Drive'?'First race':next.title,line:next.title==='Drive'?next.line.replace(/^Your first race, a/,'A'):next.line,pic:'resume',kind:'first'}):tile({id:'routes',title:'Race',line:sprints.length+' sprints or the whole road',pic:'chequers',kind:'first'})]
   if(next)list.push(small('routes','Races','chequers',sprints.length+' sprints'))
   if(app.events)list.push(small('events','Events','trophy','Drift, slalom<span class="wide">, tour</span>'))
-  list.push(small('driveNow','Free drive','road','No clock'),small('roads','Roads',stateMap(routeName),allRoads.length+' real roads'),small('garage','Garage','car',own.name))
+  // (the road's own side has its button to drive already: there one chooses where to start. On a phone the line above the tiles has no room: a tile turns the page)
+  list.push(small('driveNow','Free drive','road','No clock').replace('row tile','row tile cardsOnly deskOnly'),small('ownRoad','NY '+card.shield,'road','This road').replace('row tile','row tile cardsOnly handOnly'),small('route','Route map','pin','Pick a start').replace('row tile','row tile roadOnly'),small('roads','Roads',stateMap(routeName),allRoads.length+' real roads'),small('garage','Garage','car',own.name))
   if(saved)list.push(saved)
   list.push(small('settings','Settings','tune','Graphics<span class="wide">, sound</span>'),small('controls','Controls','controls','Keys<span class="wide">, gamepad</span>'))
-  return '<div class="iv" style="'+phase()+'">'+cards(true,driven().at(-1))+'</div><div class="page title"><div class="topBar"><div class="mark">'+brand+'</div>'+driver(app)+'</div>'+
-    '<div class="titleFoot" data-n="'+list.length+'"><p class="thisRoad fade"><span class="shield">'+card.shield+'</span><b>'+roadName+'</b><span>'+bothUnits(LENGTH,p.imperial)+'</span><span class="wide">'+lookName(routeName,p.sky,p.weather)+'</span></p>'+
+  return '<div class="iv" style="'+phase()+'">'+cards(true,driven().at(-1))+'</div><div class="page title"><div class="topBar"><div class="mark">'+brand+'</div>'+driver(app)+'</div>'+ownRoad(app)+
+    '<div class="titleFoot" data-n="'+(list.length-2)+'"><button class="row thisRoad fade" data-action="ownRoad"><span class="shield">'+card.shield+'</span><b>'+roadName+'</b><span>'+bothUnits(LENGTH,p.imperial)+'</span><span class="wide">'+lookName(routeName,p.sky,p.weather)+'</span>'+icon('arrow',15)+'</button>'+
       '<nav class="strip">'+list.join('')+'</nav></div>'+
     '<div class="foot"><div class="links">'+(film?'<button class="quietLink" data-action="prologo">Watch the intro</button>':'')+'<button class="quietLink" data-action="credits">Credits and licenses</button></div><p class="madeBy">'+makers+'</p>'+hints(['select','Select','Enter'])+'</div></div>'
+}
+// The other side of the title page (fronte.js): the road the player has chosen, over its film.
+export const looks=app=>{const p=proprie(app);return [['sky',skyName(routeName,p.sky)],['weather',weatherNames[p.weather]]]}
+const ownRoad=app=>{
+  const p=proprie(app),[sky,weather]=looks(app).map(x=>x[1])
+  return '<section class="viaRoad" aria-label="'+roadName+'"><div class="kicker">'+whereabouts[routeName]+'</div><h1'+(roadName.length>19?' class="long"':'')+'>'+roadName+'</h1>'+
+    '<p class="viaWay"><span class="shield">'+card.shield+'</span>'+card.from+' → '+card.to+'</p>'+figures(roadFacts(card,p.imperial))+
+    '<div class="viaAct">'+go('driveNow','Drive','resume')+row('set-sky',sky,'sun')+row('set-weather',weather,'cloud')+'</div></section>'+
+    '<button class="row playlist" data-action="featured">'+icon('left')+'<span><b>Featured drives</b><small>'+drives.map((v,i)=>i?v.name.toLowerCase():v.name).join(', ')+'</small></span></button>'
 }
 // Six roads side by side as slanted strips; the chosen one opens. Where a strip
 // is cut out of the road's picture, as a share of its width: the falls and the
@@ -101,7 +112,7 @@ export const strips={ny23a:.31,whiteface:.29,ny86:.86,ny9n:.14,ny73:.15,ny218:.7
 export function roads(app){
   const p=app.prefs
   return '<div class="page lanesPage"><div class="topBar"><div class="pageHead"><div class="kicker">New York State</div><h1>Choose a road</h1></div>'+driver(app)+'</div><div class="lanes" style="--n:'+allRoads.length+'">'+allRoads.map((c,i)=>
-    '<button class="row lane" data-action="'+(c.id===routeName?'routes':'road-'+c.id)+'" data-road="'+c.id+'" data-cut="'+(strips[c.id]??.5)+'" style="--i:'+i+'"><span class="pic"><img alt="" src="'+thumbURL(c.id)+'" data-full="'+plateURL(c.id)+'" onerror="this.remove()"></span>'+
+    '<button class="row lane" data-action="road-'+c.id+'" data-road="'+c.id+'" data-cut="'+(strips[c.id]??.5)+'" style="--i:'+i+'"><span class="pic"><img alt="" src="'+thumbURL(c.id)+'" data-full="'+plateURL(c.id)+'" onerror="this.remove()"></span>'+
     '<span class="laneName"><b>'+shortTitle(c.title)+'</b></span>'+
     '<span class="laneCard"><span class="laneText"><small class="kicker">'+whereabouts[c.id]+'</small><b class="show'+(shortTitle(c.title).length>24?' long':'')+'">'+shortTitle(c.title)+'</b>'+
       '<small class="ends"><span class="shield">'+c.shield+'</span>'+c.from+' → '+c.to+'</small>'+
@@ -319,7 +330,7 @@ export function finish(menu,{times,km,full}){
 }
 export function photo(menu,labels){
   const {orbit}=menu,seated=!!orbit.seat,focus=seated?cabinFocus:focusLabels
-  return '<div class="photoFrame"><i></i><i></i><i></i><i></i></div><div class="tip"><b class="show">'+photoLabels[menu.photoIndex]+'</b><span>'+labels.sky[menu.app.prefs.sky]+'</span><span>'+(seated?'Drag to look around':'Drag to orbit')+', scroll or pinch to zoom</span></div>'+
+  return '<div class="photoFrame"><i></i><i></i><i></i><i></i></div><div class="tip"><b class="show">'+photoLabels[menu.photoIndex]+'</b><span>'+labels.sky[menu.app.prefs.sky]+'</span><span>'+(seated?'Drag to look around':'Drag to orbit')+(matchMedia('(pointer:coarse)').matches?', pinch to zoom</span>':', scroll or pinch to zoom</span>')+'</div>'+
     '<div class="focusRing"><button data-action="aperture" aria-label="Aperture" title="Aperture (F)">'+icon('iris',18)+apertures[orbit.aperture]+'</button>'+
     (orbit.aperture?'<button data-action="focus" aria-label="Focus distance" title="Focus distance (G)">'+icon('view',17)+focus[orbit.focus]+'</button>':'')+'</div><div class="hints">'+
     ['front','set-sky','download','back'].map((a,i)=>'<button data-action="'+a+'">'+icon(['view','sun','save','close'][i])+' '+['Camera','Light','Save photo','Exit'][i]+'</button>').join('')+'</div>'

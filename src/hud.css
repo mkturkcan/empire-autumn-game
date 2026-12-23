@@ -4,7 +4,7 @@
    right edge, map and dial in the lower corners. The road ahead stays free.
    Touch controls: controls.css (it uses --u for the size of a button). */
 #hud{
- --one:min(1vw,1.7778vh);
+ --one:min(1vw,calc(1.7778*var(--vh)));
  --type:clamp(13.5px,calc(1.14*var(--one)),46px);--dial:clamp(150px,calc(15.2*var(--one)),597px);--map:calc(.82*var(--dial));
  --plate:#06120eb8;--accent:var(--gold);
  --shade:0 .04em .1em #01070be6,0 .06em .4em #060c11b8;
@@ -128,7 +128,7 @@
 #hint kbd{border-color:var(--gold);color:var(--gold);text-shadow:none}
 
 /* the keys nobody finds by himself, one at a time in the lower middle; afterwards the name of the view when it changes (comandi.js) */
-#guida{position:absolute;left:50%;bottom:3.4vh;translate:-50% 0;display:flex;align-items:center;gap:.62em;padding:.52em 1.15em .48em;font-size:1.36em;font-weight:600;line-height:1.1;white-space:nowrap;isolation:isolate;text-shadow:none;opacity:0;transform:translate3d(0,.7em,0);transition:opacity .16s linear,transform .32s var(--out)}
+#guida{position:absolute;left:50%;bottom:calc(3.4*var(--vh));translate:-50% 0;display:flex;align-items:center;gap:.62em;padding:.52em 1.15em .48em;font-size:1.36em;font-weight:600;line-height:1.1;white-space:nowrap;isolation:isolate;text-shadow:none;opacity:0;transform:translate3d(0,.7em,0);transition:opacity .16s linear,transform .32s var(--out)}
 #guida:before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(calc(-1*var(--lean)));background:#06120ee0;box-shadow:inset .2em 0 var(--gold)}
 #guida.in{opacity:1;transform:none}
 #guida .caps{display:flex;gap:.28em}#guida kbd{min-width:1.72em;height:1.62em;padding:.1em .42em 0;border:0;border-radius:.24em;font:700 1em/1 var(--type-text);color:#0a1510;background:var(--gold);box-shadow:0 .13em #9a6200;transition:translate .08s linear,box-shadow .08s linear}
@@ -143,7 +143,8 @@
 #guida .tick svg{width:1.15em;height:1.15em;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:square;stroke-dasharray:24;stroke-dashoffset:24}
 #guida.done .tick{opacity:1;transform:none;transition:opacity .1s linear,transform .24s var(--out)}#guida.done .tick path{stroke-dashoffset:0;transition:stroke-dashoffset .22s .08s linear}
 #hud .quick .here{outline:2px solid var(--gold);outline-offset:1px;border-radius:.4em}
-@media (pointer:coarse),(max-aspect-ratio:1/1){#guida{bottom:31vh}}
+@media (pointer:coarse),(max-aspect-ratio:1/1){#guida{bottom:calc(31*var(--vh))}}
+@media (pointer:coarse) and (max-height:480px) and (orientation:landscape){#guida{bottom:auto;top:calc(var(--bottom) + 54px)}}
 
 /* lower corners: map and dial */
 .navigator,.instruments{position:absolute;aspect-ratio:1/1}
@@ -186,7 +187,7 @@
 /* smaller screens */
 @media(max-width:980px),(max-height:560px){
  :root{--edge:24px;--bottom:16px}
- #hud{--type:13.5px;--dial:clamp(112px,min(19vw,31vh),174px)}
+ #hud{--type:13.5px;--dial:clamp(112px,min(19vw,calc(31*var(--vh))),174px)}
  #profileBox{display:none}#news{top:calc(var(--bottom) + 8.4em)}
 }
 @media(max-width:700px){

@@ -118,7 +118,7 @@ export function piede(k){
 
 // The snow on the coping: one soft cover over all its stones, not a lid on each. It creeps over the edge, lies thick on one stretch and is blown thin on the
 // next, sinks a little over the joints; here and there a piece has slid off. Rows of thirteen points every eighth of a metre:
-// x,y,z, metres over the stone, 2 + the y of its normal, x and z of it.
+// x,y,z, metres over the stone, 2 + four times how thick it lies in this row, x and z of the normal.
 const ACROSS=[-.94,-1,-.975,-.9,-.74,-.42,0,.42,.74,.9,.975,1,.94],R=ACROSS.length,DOME=ACROSS.map((u,j)=>j===0||j===R-1?0:abs(u)===1?.14:(1-abs(u)**2.6)**.5)
 const sorte=(i,k)=>{const v=sin(i*127.1+k*311.7)*43758.5453;return v-floor(v)},soft=(x,k)=>{const i=floor(x),f=x-i,u=f*f*(3-2*f);return sorte(i,k)*(1-u)+sorte(i+1,k)*u}
 export function coltre(k){
@@ -135,20 +135,20 @@ export function coltre(k){
     const mild=(q,r)=>{for(let w=0;w<2;w++){const o=new Float64Array(n);for(let i=0;i<n;i++){let z=0;for(let j=-r;j<=r;j++)z+=q[max(0,min(n-1,i+j))];o[i]=z/(2*r+1)}q=o}return q}
     const most=(q,r,w)=>q.map((_,i)=>{let z=q[i];for(let j=-r;j<=r;j++){const e=q[max(0,min(n-1,i+j))];if((e-z)*w>0)z=e}return z}) // (the foremost edge within a hand of each place: where one stone stands back behind the next, snow bridges the corner)
     const front=mild(most(f[0],2,-1),2),back=mild(most(f[1],2,1),2),near_=mild(most(f[2],1,1),1),wide=mild(f[2],5),at=(q,d)=>{const x=max(0,min(n-1.001,(d-from)*N)),i=floor(x);return q[i]+(q[i+1]-q[i])*(x-i)}
-    const rows=round((hi-lo)*8),P=[]
+    const rows=round((hi-lo)*12),P=[],G=[]
     for(let i=-1;i<=rows+1;i++){
-      const d=lo+i/8,g=max(a,min(b,d)),e=min(1,max(0,min(g-a,b-g)/.18)),end=(1-(1-e)**2)**.5,z=s*17.3+a
+      const d=lo+i/12,g=max(a,min(b,d)),e=min(1,max(0,min(g-a,b-g)/.18)),end=(1-(1-e)**2)**.5,z=s*17.3+a
       // where the wind takes it, and the pieces that slid off
       const bare=max(0,min(1,(soft(d*.27+z,1)-.56)*4.5)),c=floor(d/5),m=(c+.2+.6*sorte(c,s+7))*5,w=.12+.2*sorte(c,s+8),gone=sorte(c,s+9)<.16?max(0,min(1,(abs(d-m)-w)/.09)):1,lies=end*(.25+.75*gone*gone*(3-2*gone))
-      const thick=(.078+.05*soft(d*.41+z,2)+.018*(soft(d*1.7+z,3)-.5))*(1-.42*bare)*lies,c0=roadPoint(d,0,0),h=roadPoint(d,s,0),X=h.x-c0.x,Z=h.z-c0.z,lee=X*.887+Z*.462,lean=.42*lee+.3*(soft(d*.19+z,4)-.5) // (lee: 1 the storm came over the road and fell behind the wall, -1 the other way; neve.js, BUFERA)
-      const creep=.03+.03*(soft(d*.83+z,5)-.5)+.022*(soft(d*2.7+z,6)-.5),A=at(front,g)-creep+.08*bare*max(.2,lee)*(1-.5*soft(d*1.3+z,7))+.05*(1-gone),B=at(back,g)+.014+.03*(soft(d*.71+z,8)-.5)-.08*bare*max(.2,-lee),y=at(near_,g),Y=max(at(wide,g),y-.012),drop=.02+.03*soft(d*1.9+z,9)**2+.008*(soft(d*3.7+z,10)-.5)
+      const thick=(.078+.05*soft(d*.41+z,2)+.018*(soft(d*1.7+z,3)-.5)+.02*(soft(d*4.3+z,11)-.5))*(1-.42*bare)*lies,c0=roadPoint(d,0,0),h=roadPoint(d,s,0),X=h.x-c0.x,Z=h.z-c0.z,lee=X*.887+Z*.462,lean=.42*lee+.3*(soft(d*.19+z,4)-.5) // (lee: 1 the storm came over the road and fell behind the wall, -1 the other way; neve.js, BUFERA)
+      const creep=.03+.03*(soft(d*.83+z,5)-.5)+.022*(soft(d*2.7+z,6)-.5)+.026*(soft(d*5.9+z,12)-.5),A=at(front,g)-creep+.08*bare*max(.2,lee)*(1-.5*soft(d*1.3+z,7))+.05*(1-gone),B=at(back,g)+.014+.03*(soft(d*.71+z,8)-.5)-.08*bare*max(.2,-lee),y=at(near_,g),Y=max(at(wide,g),y-.012),drop=.05+.03*soft(d*1.9+z,9)**2+.012*(soft(d*5.1+z,10)-.5);G.push(2+4*thick)
       for(let j=0;j<R;j++){const u=ACROSS[j],q=DOME[j],l=A+(B-A)*(u+1)/2,r=q*q,over=j===0||j===R-1?-drop:(Y-y)*r+thick*q*max(.45,1+lean*u);P.push(c0.x+X*l,roadPoint(d,s*l,0).y+y+over,c0.z+Z*l,over)}
     }
     const base=v.length/7,p=(i,j)=>4*((i+1)*R+j)
     for(let i=0;i<=rows;i++)for(let j=0;j<R;j++){
       const o=p(i,j),c=p(i-1,j),q=p(i+1,j),l=p(i,max(0,j-1)),r=p(i,min(R-1,j+1)),ax=P[q]-P[c],ay=P[q+1]-P[c+1],az=P[q+2]-P[c+2],bx=P[r]-P[l],by=P[r+1]-P[l+1],bz=P[r+2]-P[l+2]
       let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;const L=(s>0?-1:1)/(hypot(nx,ny,nz)||1);nx*=L;ny*=L;nz*=L
-      v.push(P[o],P[o+1],P[o+2],P[o+3],2+ny,nx,nz)
+      v.push(P[o],P[o+1],P[o+2],P[o+3],G[i+1],nx,nz)
     }
     // three lists: every row, every second, every fourth with half the points across
     for(const [w,step,cols] of [[0,1,ACROSS.map((_,j)=>j)],[1,2,ACROSS.map((_,j)=>j)],[2,4,[1,3,5,7,9,11]]])for(let i=0;i<rows;i+=step)for(let j=0;j<cols.length-1;j++){const p=base+i*R+cols[j],r=base+i*R+cols[j+1],q=p+step*R,t=r+step*R;s>0?ix[w].push(p,r,q,q,r,t):ix[w].push(p,q,r,q,t,r)}

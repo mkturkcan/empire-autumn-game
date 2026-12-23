@@ -33,13 +33,18 @@ import {posa,assesta,POSED} from './sassi-posa.js'
 import {suolo} from './suolo.js'
 
 const {min,max,abs,hypot,floor,sqrt,cos,sin,PI}=Math
-const N=lite?129:257,LEVELS=5,CAPS=rich?[1,1,80,420,1700]:lite?[1,1,24,120,380]:[260,800,2200,4200,7000]
+const N=lite?129:257,LEVELS=5,CAPS=rich?[1,560,2000,4000,11000]:lite?[1,1,24,120,380]:[260,800,2200,4200,7000]
 // How many half widths away a stone keeps its finest mesh (at Cinematic, the next one lasts
 // twice as far): at 14 it is about 340 pixels wide at 4K. With 32 a metre of rock kept its
 // 8192 triangles out to 24 m, one for every pixel, and a heap came to five million.
-const NEAREST=14,SEEN=lite?1000:1500
+// On a strong Mac the meshes last as long as at Cinematic, however far its preset shows them (quality): with places for 80 and 420 stones, and the border at a
+// quarter of the way, the boulders beside the road changed their shape 13 to 48 m before the car.
+const NEAREST=rich?20:14,SEEN=lite?1000:1500,resa=()=>rich?1:quality
+// Which mesh a stone wears is asked again every PASSO metres there, not only when the trees are gathered anew, every six: a stone as big as a head goes through two
+// meshes on that way, and the one it still wore had long slid onto the next when that one had already begun to slide itself. AGIO: how old the answer may be.
+const PASSO=2,AGIO=2.6
 // a weak machine draws at most so many triangles of stones, those of the river (torrente.js) among them
-const WEAK=rich?16e4:4e4,WET=rich?3e4:8e3
+const WEAK=rich?14e5:4e4,WET=rich?14e4:8e3
 let wet=0
 let quality=1
 // From this shape on they are the stones of a wall (conci.js).
@@ -492,11 +497,16 @@ void main(){
   vec3 V=cameraPosition-P;float dist=length(V);V/=dist;
   if(vB.y>1.5){
     // The snow on the coping: the edge crumbles, the wind has laid thin layers on top, crumbs and small hollows on its flank.
-    vec3 n=normalize(vec3(vB.z,vB.y-2.,vB.w));vec2 q=P.xz-1.2*n.xz*vB.x; // (the flank laid out flat: by its height above the sea the grain ran down it in threads)
+    vec3 n=normalize(vec3(vB.z,sqrt(max(.01,1.-dot(vB.zw,vB.zw))),vB.w));vec2 q=P.xz-1.2*n.xz*vB.x; // (the flank laid out flat: by its height above the sea the grain ran down it in threads)
     vec4 g=texture2D(fields,q*1.9),f=texture2D(fields,q*6.7+.3);
+    // Its lower rim has crumbled away, and where it lies thin the stone looks through in patches. (Without that the rim was cut with a knife, and a thin
+    // place ended in long straight points, where the smooth cover sank into the stone.)
+    if(vB.x<.07*(.35*f.g+.65*g.r)-.066||(vB.y-2.)*.25<.09*(.55*g.g+.45*f.r)-.014)discard;
     float su=smoothstep(.72,.95,n.y),near_=1.-smoothstep(12.,45.,dist),orlo=1.-smoothstep(-.012,.045,vB.x);
     vec2 rel=((g.rb-.5)*mix(.3,.24,su)+(f.rb-.5)*mix(.03,.15,su)*near_+(textureLod(fields,P.xz*vec2(.42,.17)+.6,2.).rb-.5)*.3*su)*(1.-smoothstep(30.,62.,dist));
     vec3 col=neveLuce(P,normalize(n+vec3(rel.x,(1.-su)*.16*(g.g-.5),rel.y)),surfaceLight(P+n*.05,n),mix(1.,.6,orlo))*(.93+.14*f.r*near_);
+    // (lumps and hollows of the flank; in the shade there is nothing else to show them)
+    col*=mix(1.,.62+.76*(.55*g.b+.45*f.g),(1.-su)*(.35+.65*near_));
     gl_FragColor=vec4(aerial(col,P),1.);return;
   }
   vec4 cl=texture2D(fields,P.xz*.31),fi=texture2D(fields,P.xz*2.3),a=vec4(.1,.06,.03,.5),b=vec4(.1,.08,.06,.5);
@@ -595,7 +605,7 @@ export class Sassi{
     // the preset's reach for stones stands for what the machine can draw
     if(!this.everywhere)quality=min(1,edge/479)
     this.guard=this.everywhere?13:8;this.wish=[]
-    this.lods.forEach((o,l)=>{o.n=0;if(l<LEVELS-1)o.end.value=NEAREST*quality*(1<<l)})
+    this.lods.forEach((o,l)=>{o.n=0;if(l<LEVELS-1)o.end.value=NEAREST*resa()*(1<<l)})
     this.from=this.lods[0].m.material.uniforms.sassiEye.value
     // small stones a weaker machine leaves out, those first that nothing lies on
     this.keep=floor(16*min(1,.3+.75*quality)-.01)
@@ -625,7 +635,7 @@ export class Sassi{
       else posa(e,o,id,this.quarry)
     }
     const bright=e[o+16],many=floor(abs(bright)/4);if(many>this.keep)return true
-    const s=e[o+7],reach=min(this.edge,lite&&s<.4&&!this.everywhere?25:s*SEEN*quality+6),range=hypot(e[o+12]-this.from.x,e[o+14]-this.from.z)
+    const s=e[o+7],reach=min(this.edge,lite&&!rich&&s<.4&&!this.everywhere?25:s*SEEN*quality+6),range=hypot(e[o+12]-this.from.x,e[o+14]-this.from.z)
     if(range>reach+this.guard)return true
     if(lite){this.wish.push([range/s,e,o,reach,bright<0?bright+4*many:bright-4*many]);return true}
     const near=max(0,range-this.guard)/(s*NEAREST*quality)
@@ -650,15 +660,23 @@ export class Sassi{
     }
     c.x=e[o+12];c.z=e[o+14];of.set(o,c);return c
   }
+  // (a strong Mac: between two surveys the stones are the same, only their distances have changed)
+  rinnova(){
+    const p=this.from,w=this.dove;if(!p||!w||!this.wish?.length||hypot(p.x-w.x,p.z-w.z)<PASSO)return
+    for(const q of this.wish){const e=q[1],o=q[2];q[0]=hypot(e[o+12]-p.x,e[o+14]-p.z)/e[o+7]}
+    for(const d of this.lods)d.n=0
+    this.end()
+  }
   end(){
     // Weak machines have few places (CAPS): the largest on the screen take the best ones,
     // the smallest go without.
     if(lite&&this.ready){
+      if(rich)(this.dove??={x:0,z:0}).x=this.from.x,this.dove.z=this.from.z
       this.wish.sort((a,b)=>a[0]-b[0]);let l=2,left=this.everywhere?WET:WEAK-wet
       for(const [key,e,o,reach,bright] of this.wish){
         // (a strong Mac has places for all of them: the distance alone decides there, as in the full game, and a stone gets a coarser mesh when its corners have slid onto it.
         // By its place in the line a stone changed in one picture whenever another one came near)
-        if(rich){const s=e[o+7],near=max(0,key*s-this.guard)/(s*NEAREST*quality);l=2;while(l<LEVELS-1&&near>=1<<l)l++}
+        if(rich){const s=e[o+7],near=max(0,key*s-AGIO)/(s*NEAREST*resa());l=s>.3?1:s>.09?2:3;while(l<LEVELS-1&&near>=1<<l)l++}
         while(l<LEVELS&&this.lods[l].n>=this.lods[l].cap)l++;if(l>=LEVELS||left<8192>>2*l){if(rich)continue;break}
         left-=8192>>2*l
         const d=this.lods[l],p=16*d.n,q=4*d.n++,b=d.seat.array;for(let i=0;i<16;i++)d.place.array[p+i]=e[o+i]
@@ -668,8 +686,8 @@ export class Sassi{
       else if(rich){
         const d=this.lods[LEVELS-1],a=d.place.array,b=d.seat.array
         for(const [key,e,o,,bright] of this.wish){
-          const s=e[o+7],range=key*s;if(s<.13||s>2.4||range>19||bright<0)continue
-          const c=this.briciole(e,o);for(let i=0;i<c.length&&d.n<d.cap;i+=20){const p=16*d.n,q=4*d.n++;for(let k=0;k<16;k++)a[p+k]=c[i+k];b[q]=c[i+17];b[q+1]=c[i+18];b[q+2]=17;b[q+3]=c[i+16]}
+          const s=e[o+7],range=key*s;if(s<.13||s>2.4||range>27||bright<0)continue
+          const c=this.briciole(e,o);for(let i=0;i<c.length&&d.n<d.cap;i+=20){const p=16*d.n,q=4*d.n++;for(let k=0;k<16;k++)a[p+k]=c[i+k];b[q]=c[i+17];b[q+1]=c[i+18];b[q+2]=25;b[q+3]=c[i+16]}
         }
       }
     }
@@ -677,13 +695,14 @@ export class Sassi{
   }
   // 0 main view, 1 road mirror (one mesh coarser), 2 cube map (none), 3 sun
   select(pass){
+    if(rich&&pass===0)this.rinnova()
     this.muro?.select(pass)
     for(let l=0;l<this.lods.length;l++){
       const {m,s,full,rough,n}=this.lods[l]
       m.count=s.count=n
       m.geometry=pass===1?rough:full
       m.visible=n>0&&(pass===0||pass===1)
-      s.visible=n>0&&pass===3&&!(lite&&l>3)
+      s.visible=n>0&&pass===3&&!(lite&&!rich&&l>3)
     }
   }
 }
@@ -691,7 +710,7 @@ export class Sassi{
 // The parapets, stone by stone (conci.js). They stand in a line along the road, ten
 // to a metre: bins of 8 m, made when they come into reach. The near ones are sorted
 // into their meshes every 2.5 m, the long rest, all of the coarsest mesh, every 16 m.
-const NEARBY=64,VISTA=130
+const NEARBY=64,VISTA=214,PRIMO=110,SECONDO=330
 // How far a squared stone reaches on each side, not at its last corner but on the
 // average of its lower spots: laid by that measure the stones of a wall touch here and
 // there, as they do, and only their rounded corners leave the mortar bare. [low, high] along x, y, z; face: of the front half.
@@ -714,7 +733,7 @@ class Muro{
     this.root=new T.Group();this.root.name='Sassi • parapets';this.shared=shared
     this.meshes=[];this.lods=[];this.bins=new Map();this.at=null;this.far=null
     this.eye=shared.eyePos??shared.playerPos
-    Sassi.prototype.build.call(this,quarry,...rich?[[[2,130,1],[3,900,1],[4,3800,1],[2,40],[3,120],[4,330,2]]]:[[40,420,900,2600,1,7600],5])
+    Sassi.prototype.build.call(this,quarry,...rich?[[[2,1100,1],[3,3400,1],[4,8200,1],[2,170],[3,420],[4,900,2]]]:[[40,420,900,2600,1,7600],5])
     const {of,body}=quarry,form=body.image.data,V=(G+1)**2,box=k=>squared(form.subarray(4*V*k,4*V*(k+1)),k<of.coperta[0])
     // a shape for a cell so many times as wide as high: one of the four that fit it best
     const pick=kind=>{const [first,n]=of[kind],l=Array.from({length:n},(_,i)=>{const b=box(first+i);return [first+i,b,(b[0][1]-b[0][0])/(b[1][1]-b[1][0])]}),near=[1,1.4,2,2.8,4].map(a=>l.slice().sort((p,q)=>abs(Math.log(p[2]/a))-abs(Math.log(q[2]/a))).slice(0,min(n,4)))
@@ -739,7 +758,7 @@ class Muro{
     const g=this.cover.geometry,{position:p,bank:h}=g.attributes,x=g.index,e=this.eye.value;let v=0,t=0
     for(const [b,far] of this.sotto.map(b=>[b,hypot(b.x-e.x,b.z-e.z)]).sort((a,b)=>a[1]-b[1])){
       const c=b.snow===undefined?b.snow=coltre(b.k):b.snow;if(!c)continue
-      const n=c.v.length/7,l=c.ix[far<(rich?24:38)?0:far<(rich?46:60)?1:2];if(v+n>p.count||t+l.length>x.count)break
+      const n=c.v.length/7,l=c.ix[far<(rich?48:38)?0:far<(rich?90:60)?1:2];if(v+n>p.count||t+l.length>x.count)break
       for(let i=0,o=0;i<n;i++,o+=7){for(let k=0;k<3;k++)p.array[3*(v+i)+k]=c.v[o+k];for(let k=0;k<4;k++)h.array[4*(v+i)+k]=c.v[o+3+k]}
       for(let i=0;i<l.length;i++)x.array[t+i]=l[i]+v
       v+=n;t+=l.length
@@ -767,16 +786,17 @@ class Muro{
   // The light game on a strong Mac: real stones as far as one can tell them from the wall printed behind them (muretti.js); on the last metres they draw back into it.
   vicino(p){
     if(this.at&&hypot(p.x-this.at.x,p.z-this.at.z)<2.5)return
-    this.at=(this.at??new T.Vector3()).copy(p);this.close=[];this.sotto=[];this.all??=bins();this.lods.forEach((d,l)=>{d.n=0;d.end.value=[38,120,1e6,38,1e6,1e6][l]}) // (a coping stone does not slide onto the fifth mesh: that one lacks the corners of its top, and the wall had teeth)
+    this.at=(this.at??new T.Vector3()).copy(p);this.close=[];this.sotto=[];this.all??=bins();this.lods.forEach((d,l)=>{d.n=0;d.end.value=[PRIMO,SECONDO,1e6,PRIMO,1e6,1e6][l]}) // (a coping stone does not slide onto the fifth mesh: that one lacks the corners of its top, and the wall had teeth)
     for(const [k,x,z] of this.all){
       if(hypot(x-p.x,z-p.z)>VISTA+8)continue
       const b=this.bin(k);if(!b)continue
       if(hypot(x-p.x,z-p.z)<66){this.close.push(b);this.sotto.push(b)}
       for(let o=0;o<b.length;o+=20){
         // (3: the splinters in the gaps, as far as they are more than a few pixels. The rest: each stone ends at a place of its own, over the last quarter of the way.)
-        const kind=b[o+19],away=hypot(b[o+12]-p.x,b[o+14]-p.z),far=kind===3?18:VISTA*(1-.24*(b[o+15]*7.31%1));if(kind>3||away>far)continue
-        // (38 and 120 half widths, and the 2.5 m that the lists are old at the most: by then the corners have slid onto the coarser mesh)
-        let l=(kind===1?3:0)+(away-3.2<38*b[o+7]?0:away-3.2<120*b[o+7]?1:2);while(l%3<2&&this.lods[l].n>=this.lods[l].cap)l++
+        const kind=b[o+19],away=hypot(b[o+12]-p.x,b[o+14]-p.z),far=kind===3?34:VISTA*(1-.24*(b[o+15]*7.31%1));if(kind>3||away>far)continue
+        // (PRIMO and SECONDO half widths, and the 2.5 m that the lists are old at the most: by then the corners have slid onto the coarser mesh. With 38 and 120
+        // of them it happened 7 and 24 m from the eye, right beside the car)
+        let l=(kind===1?3:0)+(away-3.2<PRIMO*b[o+7]?0:away-3.2<SECONDO*b[o+7]?1:2);while(l%3<2&&this.lods[l].n>=this.lods[l].cap)l++
         this.push(this.lods[l],b,o,far)
       }
     }

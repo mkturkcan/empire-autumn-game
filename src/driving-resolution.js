@@ -3,6 +3,7 @@
 // a slow upload. No readPixels, sync wait or renderer-identification list.
 import {resolutionDelta} from './pacing.js'
 import {running} from './fidelity.js'
+import {apparecchio} from './leggero.js'
 
 const {min,max,sqrt,round}=Math
 const limit=(v,a,b)=>min(b,max(a,v))
@@ -11,11 +12,11 @@ export function resolutionPlan(profile,width,height,dpr,rate=60,room=Infinity,fi
   const area=min(max(4,width*height*dpr*dpr),profile.pixels)
   const maxScale=profile.scale||1
   // The light game with a canvas of its own size (fidelity.js output): Passo below. f: the share of the screen's side that the scene is drawn with. From
-  // half of it on the resolve makes a sharp picture; .42 is soft, but better than half the pictures. It begins at two thirds at most (a strong Mac
+  // half of it on the resolve makes a sharp picture; .42 is soft, but better than half the pictures (a phone, three points to one, may go lower: apparecchi.js). It begins at two thirds at most (a strong Mac
   // between .55 and three quarters: nobody should see the first seconds of a drive blurred) and finds what the card can do in seconds. A strong Mac never goes below the half:
   // what is late there for longer than that is not late because of the points.
   if(profile.output){
-    const at=f=>f*sqrt(max(4,width*height*dpr*dpr)/area),floor=min(maxScale,at(profile.rich?.5:.42))
+    const at=f=>f*sqrt(max(4,width*height*dpr*dpr)/area),floor=min(maxScale,at(profile.rich?.5:apparecchio.floor))
     return {floor,initial:limit(min(sqrt(room*1e6/area),at(profile.rich?.75:.67)),profile.rich?min(maxScale,at(.55)):floor,maxScale),maxScale,cool:at(.76),passo:true}
   }
   // Keep the dynamic range on small windows and 2x displays. A 4K monitor
