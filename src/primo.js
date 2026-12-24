@@ -19,11 +19,12 @@ export async function primo(gl,draw,tell,limit=9e4){
     })
   }
   try{draw()}finally{for(const name in old)if(old[name])Object.defineProperty(gl,name,old[name]);else delete gl[name]}
-  const all=fences.length,began=performance.now()
+  const all=fences.length,began=performance.now();let told=-1,at=0
   while(fences.length&&!gl.isContextLost()&&performance.now()-began<limit){
     await new Promise(done=>setTimeout(done,12))
     while(fences.length&&gl.getSyncParameter(fences[0],gl.SYNC_STATUS)===gl.SIGNALED)gl.deleteSync(fences.shift())
-    tell?.(1-fences.length/Math.max(1,all))
+    // (only what is new; and once a second that it is still going on)
+    if(fences.length!==told||performance.now()-at>1e3){told=fences.length;at=performance.now();tell?.(1-told/Math.max(1,all))}
   }
   for(const s of fences)gl.deleteSync(s)
   return {programs:all,ms:performance.now()-began}

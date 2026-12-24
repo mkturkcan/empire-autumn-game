@@ -55,6 +55,17 @@ test('The number beside the bar says what the bar shows',()=>{
   const report=attesa({hidden:false,classList:{contains:()=>false},querySelector:s=>s==='.loadNumber'?number:bar},{},false)
   for(const v of [0,.3,.8,1]){report(v,'Loading');assert.equal(said.number,said.bar);assert(said.bar>=v)}
 })
+test('The same news again and again does not start the film anew, and small steps are not lost',()=>{
+  const s=stage(),fill=s.root.querySelector(),film=fill.animate;let films=0;fill.animate=(...a)=>{films++;return film(...a)}
+  const report=attesa(s.root,s.label,false,s.now)
+  report(.9,'Lighting the road');s.pass(2);films=0
+  // The first picture: ten seconds without anything new, asked 80 times a second; then 200 programs, one after the other.
+  for(let i=0;i<200;i++){for(let k=0;k<4;k++)report(.95,'Drawing the first view');s.pass(.05)}
+  assert(films<=12,films+' films for the same news');assert.equal(s.label.textContent,'Drawing the first view')
+  films=0;for(let i=1;i<=200;i++){report(.95+.049*i/200,'Drawing the first view');s.pass(.05)}
+  assert(films<=30&&s.bar()>.03+.97*.985,films+' films, the bar at '+s.bar())
+  report(1,'Ready');s.pass(1);assert(s.bar()>.999)
+})
 test('The curve starts where the bar stands and ends under the mark',()=>{
   const o={p:.2,s:.4,v:.03,top:.6}
   assert.equal(creep(o,0),.2);assert(creep(o,.6)>.4);assert(creep(o,1e3)<=.6);assert(creep({...o,top:.1},9)<=.4+1e-9)

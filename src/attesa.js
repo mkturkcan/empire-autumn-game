@@ -6,10 +6,11 @@
 // slower and slower towards the mark that it must not pass yet.
 import {pacco,stato,ascolta} from './deposito.js'
 import {segna,nota} from './riserva.js'
-const {min,max,exp}=Math
+const {min,max,exp,abs}=Math
 const clamp=(v,a,b)=>min(b,max(a,v))
 const CATCH=.18            // s to make up what is missing
 const PACE=.02             // of the bar a second, until there is something to go by
+const STEP=.006,AGAIN=1    // less than this part of the bar is news for a new curve only after so many seconds
 const beats=[0,.07,.15,.25,.4,.6,1,1.6,2.5,4,6,9,13,18,24]
 
 // Where the bar stands t seconds after the last news.
@@ -39,7 +40,8 @@ export function attesa(root,label,offline,now=()=>performance.now()/1e3){
   const show=()=>{
     if(still())return
     root.classList.toggle('again',!!stato.failed)
-    if(count)count.textContent=stato.done||!stato.total?nota:mb(stato.bytes)+' of '+mb(stato.total)+' MB'
+    const said=stato.done||!stato.total?nota:mb(stato.bytes)+' of '+mb(stato.total)+' MB'
+    if(count&&count.textContent!==said)count.textContent=said // (the same text again would be set again)
     if(stato.failed||stato.broken)label.textContent=say()
   }
   ascolta(()=>{news();const t=now();if(t-heard<.12&&!stato.failed&&!stato.done)return;heard=t;show();if(!still())push(mix(own),say())})
@@ -50,7 +52,7 @@ function misura(root,label,offline,now){
   const start=offline?.21:.03,share=v=>start+(1-start)*clamp(v,0,1)
   const fill=root.querySelector?.('#bar i'),live=!!fill?.animate&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const o={p:start,s:start,v:PACE,top:start}
-  let at=now(),mark=at,done=start,pace=PACE,film=null,timer=0
+  let at=now(),mark=at,done=start,pace=PACE,film=null,timer=0,films=0,aim=0
   // (on the bar and on the number beside it: on the whole screen all of it, every card, was styled anew eight times a second)
   const own=fill?.parentNode?.style??root.style,number=root.querySelector?.('.loadNumber')?.style,write=v=>{for(const s of [own,number])s?.setProperty('--loaded',String(v))}
   // At once with every piece of news: a moment later the page may be blocked.
@@ -66,20 +68,24 @@ function misura(root,label,offline,now){
   }
   if(live)fill.parentNode.classList.add('live')
   return (amount,text,next)=>{
-    const s=share(amount),t=now(),last=amount>=1
+    const s=share(amount),t=now(),last=amount>=1,goal=share(next??amount+.04)
     if(s<o.s)return
+    if(label.textContent!==text)label.textContent=text
+    // The curve that is running leads on by itself. While the card worked at the first picture the same news came eighty times a second, and a new one
+    // began every time: 836 of them on NY-218 in a simulated phone, and 290 MB of dead objects behind them.
+    if(!last&&films&&t-at<AGAIN&&s-o.s<STEP&&abs(goal-aim)<STEP)return
+    films++;aim=goal
     // The pace of the last seconds, from the real progress alone.
     if(t-mark>.25){
       pace+=((s-done)/(t-mark)-pace)*(1-exp((mark-t)/4))
       mark=t;done=s
     }
     o.p=creep(o,t-at);at=t;o.s=s
-    o.top=last?1:max(o.p,s,min(.99,share(next??amount+.04)))
+    o.top=last?1:max(o.p,s,min(.99,goal))
     // Ahead of the truth already: hold back, but go on moving. And the way that
     // is left has to last for a while: nobody knows how long the next job takes.
     const lead=o.p>s?(o.p-s)/max(1e-6,o.top-s):0
     o.v=min(clamp(pace,.004,.08)*max(.12,(1-lead)**2),(o.top-max(o.p,s))/5)
-    if(label.textContent!==text)label.textContent=text
     if(!live)return write(s)
     hand()
     if(last){write(1);stop()}
