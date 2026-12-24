@@ -4,7 +4,7 @@ import {SPAN,bank,grade,heading,real,roadPoint,smooth} from './route.js'
 import {bladeMap,bladeWidths,foldedBlade} from './leaf-blade.js'
 import {sagome,aria,LARGHE} from './foglie.js'
 import {LeafStream,stride,airLimit,litterLimit,airPool,litterPool,fillAir,fillLitter,strew,wide,lift} from './leaf-drift.js'
-import {lite,rich} from './leggero.js'
+import {lite,lavish} from './leggero.js'
 
 const {sin,cos,abs,floor}=Math
 const nAir=16,nLitter=11,capacity=nAir*airLimit+nLitter*litterLimit
@@ -20,7 +20,7 @@ const shapes=[0,1,2,5],large=real?shapes.map(k=>LARGHE[k]):bladeWidths,tones=[[[
   .map(k=>Array.from({length:9},(_,i)=>{const c=k[i%3],w=i>5?.75:i>3?.3:0;return new T.Color(c[0]*(1-w)+.21*w,c[1]*(1-w)+.12*w,c[2]*(1-w)+.06*w)}))
 // The light game on a real road: leaves at rest lie on the asphalt in a list of their own, which is written where the car comes into a new stretch and where
 // one is whirled up, not in every picture. Program and vertex layout are those of the leaves in the air: one draw more, nothing new to compile.
-const calm=real&&lite?{cells:rich?17:9,many:rich?64:36}:null
+const calm=real&&lite?{cells:lavish?17:9,many:lavish?64:36}:null
 const vertex=/*glsl*/`
   attribute vec4 pigment;
   uniform float damp;
@@ -167,7 +167,7 @@ export class Leaves{
     this.scale=new T.Vector3()
     this.stream=new LeafStream()
     this.air=Array.from({length:nAir},airPool)
-    this.litter=Array.from({length:calm?calm.cells:nLitter},litterPool)
+    this.litter=Array.from({length:Math.max(nLitter,calm?.cells??0)},litterPool) // (where foglie.js lays them, the loop of the loose ones below goes round all nLitter)
     if(real)wide(large)
     if(calm){
       const n=calm.cells*calm.many,at=this.calm=new T.InstancedMesh(lying(n),mat,n)

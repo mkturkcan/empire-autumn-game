@@ -22,7 +22,7 @@
 // What keeps it calm: light is compressed before it is averaged, so that one glint does
 // not flash, the history is held to the colours of the nine samples around, and an edge
 // moves with what stands in front of it.
-import {lite,prati} from './leggero.js'
+import {lite,prati,rich} from './leggero.js'
 // Noise or a real change? Beside the mean size of the differences between past and present stands their mean with the sign (a: .17 the world, .83 the player's
 // car, up to .16 more or less for "all brighter" or "all darker"). A thin line, a leaf, a fleck of sun that is hit in this picture and missed in the next one goes
 // to and fro, its mean is nothing: there the past may stray far beyond the colours of now, and from 30 m on it lasts longer. A shadow that wanders on, a lamp
@@ -42,6 +42,7 @@ const full=verso+/*glsl*/`
   // Width of the kernel (1/px²), longest history in motion and at rest (frames), and how
   // fast it shortens with what comes towards the camera.
   uniform vec4 resolving;
+  uniform float dentro; // 1 in the cockpit view: only there the marks below .1 are the cabin's (the outside of the player's car carries .04 as well)
   uniform vec2 viewExtent,viewShift;
   uniform int carCount;
   uniform vec4 carAt[6];    // cars on the road from the eye, one over the radius squared
@@ -144,17 +145,17 @@ const full=verso+/*glsl*/`
       // surface at another distance.
       n*=1.-smoothstep(.1,.6,abs(smoothstep(.38,.62,was.a)-body));
       n*=1.-.9*smoothstep(.015,.045,abs(was.b-there)/max(there,.05));
-      bool glass=kind<.03,hand=kind>.07&&kind<.1;if(glass){n=min(n,.7);calm=0.;}if(hand){n=min(n,1.);calm=0.;}else if(kind<.1&&!glass)n*=1.-.85*(smoothstep(.01,.04,was.g)-noisy); // (a mirror in the cabin: the glass stands, the road in it runs)
+      bool seat=kind<.1&&dentro>.5,glass=seat&&kind<.03,hand=seat&&kind>.07;if(glass){n=min(n,.7);calm=0.;}if(hand){n=min(n,1.);calm=0.;}else if(seat&&!glass)n*=1.-.85*(smoothstep(.01,.04,was.g)-noisy); // (a mirror in the cabin: the glass stands, the road in it runs)
       vec3 mean=m1/9.,dev=sqrt(max(m2/9.-mean*mean,vec3(0.)))*1.25;
       // A wire thinner than a sample is hit only in some frames and must not go out in the
       // others: while the picture stands, the colours may stray as far as they did lately.
       vec3 a=max(mean-dev,lo),b=min(mean+dev,hi);
-      float stray=was.g*.5/g*(glass||hand||zn>=1.?0.:max(calm,(kind<.1?1.:2.)*noisy));a.x-=stray;b.x+=stray;
+      float stray=was.g*.5/g*(glass||hand||zn>=1.?0.:max(calm,(seat?1.:2.)*noisy));a.x-=stray;b.x+=stray;
       way=unrest(was,(now.x-kept.x)*2.*g);
       vec3 mid=.5*(a+b),v=kept-mid,far=abs(v)/(.5*(b-a)+.002);
       float over=max(far.x,max(far.y,far.z));
       if(over>1.)kept=mid+v/over;
-      n*=1.-(kind<.1&&!glass?.9:.5)*smoothstep(1.3,4.,over);
+      n*=1.-(seat&&!glass?.9:.5)*smoothstep(1.3,4.,over);
     }
     float w=sure*resolving.x*grow*grow/3.14159265;  // one on the average
     // A frame that stands alone (the first after a cut, what has just come out from behind
@@ -175,6 +176,7 @@ const short=verso+/*glsl*/`
   layout(location=1) out highp vec4 memo;
   uniform sampler2D memory;
   uniform vec4 resolving;
+  uniform float dentro; // (1 in the cockpit view)
   uniform vec2 viewExtent,viewShift;
   uniform int carCount;
   uniform vec4 carAt[6];
@@ -187,8 +189,37 @@ ${prati?`  // How far the wind has moved a leaf since the last picture, in share
   vec2 leafWay(float a){int i=(int(packHalf2x16(vec2(a,0.))&0xffffu)-0x4000)%3025;vec2 s=vec2(i/55-27,i%55-27)/27.;return s*abs(s)*.0025*vec2(displayPixel.x/displayPixel.y,1.);}
 `:''}  // A sample that is no number has no say (min() alone made the brightest white of it), w says whether it counts.
   bool guasto(float x){return ((floatBitsToUint(x)|uint(floatBitsToInt(px.x)>>31))&0x7f800000u)==0x7f800000u;} // no number, or an endless one (px: never below zero, and no compiler knows it, optics.js)
+  float chiara(vec3 c){return max(dot(c,vec3(.3,.6,.1)),1e-4);}
   vec4 buono(vec4 s){return guasto(s.r+s.g+s.b)?vec4(0.):vec4(s.rgb,1.);}
-  vec4 resolveScene(){
+  // ---- A frame that stands alone ----
+  // At 60 mph and thirty pictures a second all that stands within thirty metres is drawn from one picture, and the scene has fewer points than the screen. The mean of the
+  // five nearest samples left a net of fine dark lines over leaves, grass and rock: a point between four samples saw three of them.
+${rich?`  // Twelve samples now, as FSR 1 does it, written anew for light that is compressed: which way does an edge run here, and how clear is it? Along it the kernel is drawn out,
+  // across it stays short, and nothing leaves the range of the four samples around. On recorded drives of a phone a sixth more detail is kept at the same error.
+  float chiaro(vec3 c){return dot(c,vec3(.25,.5,.25));}
+  void bordo(inout vec3 way,float w,float up,float left,float mid,float right,float down){
+    float x=right-left,y=down-up,u=min(abs(x)/max(max(abs(right-mid),abs(mid-left)),1e-5),1.),v=min(abs(y)/max(max(abs(down-mid),abs(mid-up)),1e-5),1.);
+    way+=vec3(x,y,u*u+v*v)*w;
+  }
+  void tocco(inout vec4 sum,vec2 o,vec2 dir,vec2 reach,float lobe,vec3 c){
+    vec2 v=vec2(dot(o,dir),dot(o,vec2(-dir.y,dir.x)))*reach;float d=min(dot(v,v),1./lobe),b=.4*d-1.,a=lobe*d-1.,w=(1.5625*b*b-.5625)*a*a;
+    sum+=vec4(c,1.)*w;
+  }
+  vec3 solo(vec2 q,ivec2 last,float g){
+    vec2 at=q-.5;ivec2 i=ivec2(floor(at));vec2 p=at-vec2(i);
+    #define PRESO(x,y) squash(texelFetch(mainColor,clamp(i+ivec2(x,y),ivec2(0),last),0).rgb,g)
+    vec3 b=PRESO(0,-1),c=PRESO(1,-1),e=PRESO(-1,0),f=PRESO(0,0),h=PRESO(1,0),k=PRESO(2,0),l=PRESO(-1,1),m=PRESO(0,1),n=PRESO(1,1),o=PRESO(2,1),r=PRESO(0,2),s=PRESO(1,2);
+    float F=chiaro(f),H=chiaro(h),M=chiaro(m),N=chiaro(n);vec3 way=vec3(0.);
+    bordo(way,(1.-p.x)*(1.-p.y),chiaro(b),chiaro(e),F,H,M);bordo(way,p.x*(1.-p.y),chiaro(c),F,H,chiaro(k),N);
+    bordo(way,(1.-p.x)*p.y,F,chiaro(l),M,N,chiaro(r));bordo(way,p.x*p.y,H,M,N,chiaro(o),chiaro(s));
+    float d=dot(way.xy,way.xy),clear=.25*way.z*way.z;vec2 dir=d<1e-10?vec2(1.,0.):way.xy*inversesqrt(d);
+    vec2 reach=vec2(1.+(1./max(abs(dir.x),abs(dir.y))-1.)*clear,1.-.5*clear);float lobe=.5-.29*clear;vec4 sum=vec4(0.);
+    tocco(sum,vec2(0.,-1.)-p,dir,reach,lobe,b);tocco(sum,vec2(1.,-1.)-p,dir,reach,lobe,c);tocco(sum,vec2(-1.,0.)-p,dir,reach,lobe,e);tocco(sum,-p,dir,reach,lobe,f);
+    tocco(sum,vec2(1.,0.)-p,dir,reach,lobe,h);tocco(sum,vec2(2.,0.)-p,dir,reach,lobe,k);tocco(sum,vec2(-1.,1.)-p,dir,reach,lobe,l);tocco(sum,vec2(0.,1.)-p,dir,reach,lobe,m);
+    tocco(sum,vec2(1.,1.)-p,dir,reach,lobe,n);tocco(sum,vec2(2.,1.)-p,dir,reach,lobe,o);tocco(sum,vec2(0.,2.)-p,dir,reach,lobe,r);tocco(sum,vec2(1.,2.)-p,dir,reach,lobe,s);
+    return clamp(sum.rgb/sum.a,min(min(f,h),min(m,n)),max(max(f,h),max(m,n)));
+  }
+`:'  // (weak PCs: the fourth of the samples around, a tenth of a millisecond.)\n'}  vec4 resolveScene(){
     vec2 live=1./px,q=(uv0-jitter.xy)*live;
     ivec2 last=ivec2(live+.5)-1,c=clamp(ivec2(floor(q)),ivec2(0),last),p0=max(c-1,ivec2(0)),p1=min(c+1,last);
     vec2 f=q-vec2(c)-.5;
@@ -203,6 +234,7 @@ ${prati?`  // How far the wind has moved a leaf since the last picture, in share
       m.rgb/=max(m.a,1.);
       s0.rgb=mix(m.rgb,a.rgb,a.a);s1.rgb=mix(m.rgb,b.rgb,b.a);s2.rgb=mix(m.rgb,d.rgb,d.a);s3.rgb=mix(m.rgb,e.rgb,e.a);s4.rgb=mix(m.rgb,h.rgb,h.a);
     }
+    vec2 luci;{float a=chiara(s0.rgb),b=chiara(s1.rgb),d=chiara(s2.rgb),e=chiara(s3.rgb),h=chiara(s4.rgb);luci=vec2(min(a,min(min(b,d),min(e,h))),max(a,max(max(b,d),max(e,h))));}
     s0.rgb=squash(s0.rgb,g);s1.rgb=squash(s1.rgb,g);s2.rgb=squash(s2.rgb,g);s3.rgb=squash(s3.rgb,g);s4.rgb=squash(s4.rgb,g);
     float code=encodeDepth(z0);
     if(sampleMix>0.){
@@ -219,8 +251,15 @@ ${prati?`  // How far the wind has moved a leaf since the last picture, in share
     if(zs.w<zn){zn=zs.w;tag=s4.a;}
     bool edge=1.-zn>(1.-z0)*1.06;
     float z=edge?zn:min(1.,z0+slope(zs.y-z0,z0-zs.x)*f.x+slope(zs.w-z0,z0-zs.z)*f.y),kind=edge||tag<.39?tag:s0.a;
+    // Round the player's car lies a rim where the nearest of the five samples is the car in one picture and not in the next, for each picture is taken from another place within the
+    // point. With every change the past was dropped, and a row of beads ran along the roof. Now such a point stays with what it was before.
+    bool fuori=false;
+    if(edge&&carry>0.&&kind<.39&&s0.a>.39){
+      vec4 b=bodyFlow*toClip(uv0-jitter.xy,zn);
+      if(texture2D(memory,.5+.5*b.xy/max(1e-5,b.w)+jitter.zw).a<.5){fuori=true;edge=false;kind=s0.a;zn=z0;z=min(1.,z0+slope(zs.y-z0,z0-zs.x)*f.x+slope(zs.w-z0,z0-zs.z)*f.y);}
+    }
     // (Where the scene has several samples in a point, ?ms=4, the outline of the car carries a mean of its mark and the mark of what is behind it, .28 to .76: it goes with the car.)
-    if(kind>.27&&kind<.93){float low=min(min(s1.a,s2.a),min(s3.a,s4.a));if(low>.03&&low<.27)kind=low;}
+    if(!fuori&&kind>.27&&kind<.93){float low=min(min(s1.a,s2.a),min(s3.a,s4.a));if(low>.03&&low<.27)kind=low;}
     float body=kind<.39?1.:0.;
     bool pool=isPool(kind);
     vec4 clip=toClip(uv0-jitter.xy,z),prev;
@@ -247,7 +286,7 @@ ${prati?`    if(kind>=2.){
       old+=way;
     }
 `:''}    vec2 go=(old-uv0)/displayPixel;
-    vec3 kept=s0.rgb;float even=0.,same=0.;vec2 way=vec2(0.);
+    vec3 kept=s0.rgb;float even=0.,same=0.,sole=0.;vec2 way=vec2(0.);
     if(carry>0.&&old.x>0.&&old.y>0.&&old.x<1.&&old.y<1.){
       vec4 was=texture2D(memory,old);
       // A cubic filter in five bilinear taps, as in the long one.
@@ -255,9 +294,15 @@ ${prati?`    if(kind>=2.){
       vec2 mid=u+dx*(1.25*one*one*one-2.25*one*one+1.)/body2;
       vec4 r4=vec4(a.x,b.x,a.y,b.y)*body2.yyxx;
       float m0=body2.x*body2.y;
-      kept=textureLod(accumulated,mid,0.).rgb*m0+textureLod(accumulated,vec2(u.x-dx.x,mid.y),0.).rgb*r4.x+textureLod(accumulated,vec2(u.x+2.*dx.x,mid.y),0.).rgb*r4.y
-        +textureLod(accumulated,vec2(mid.x,u.y-dx.y),0.).rgb*r4.z+textureLod(accumulated,vec2(mid.x,u.y+2.*dx.y),0.).rgb*r4.w;
-      kept/=m0+r4.x+r4.y+r4.z+r4.w;
+      vec3 h0=textureLod(accumulated,mid,0.).rgb,h1=textureLod(accumulated,vec2(u.x-dx.x,mid.y),0.).rgb,h2=textureLod(accumulated,vec2(u.x+2.*dx.x,mid.y),0.).rgb,
+        h3=textureLod(accumulated,vec2(mid.x,u.y-dx.y),0.).rgb,h4=textureLod(accumulated,vec2(mid.x,u.y+2.*dx.y),0.).rgb;
+      kept=(h0*m0+h1*r4.x+h2*r4.y+h3*r4.z+h4*r4.w)/(m0+r4.x+r4.y+r4.z+r4.w);
+      if(body>0.){
+        // Has the light on the car changed (from shade into sun)? Then all points around were darker than the darkest of now, or brighter than the brightest, and it is followed at
+        // once. A gap between two panels, a letter, a slat that this picture has missed is only one dark point among bright ones: it stays.
+        float a=chiara(h0),b=chiara(h1),d=chiara(h2),e=chiara(h3),h=chiara(h4);
+        sole=max(smoothstep(1.02,1.06,luci.x/max(a,max(max(b,d),max(e,h)))),smoothstep(1.02,1.06,min(a,min(min(b,d),min(e,h)))/luci.y));
+      }
       bool torn=guasto(kept.r+kept.g+kept.b); // (never keep what is broken: this place starts anew)
       kept=torn?s0.rgb:squash(max(kept,vec3(0.)),g);
       float calm=sat(1.-4.*dot(go,go)),there=sqrt(encodeDepth(pool?z:prev.z*iw*.5+.5)),near=smoothstep(.42,.5,there),noisy=verso(was),longer=noisy*(1.-smoothstep(.39,.47,there));
@@ -272,11 +317,12 @@ ${prati?`    if(kind>=2.){
       n*=sat(1.2-2.*abs(smoothstep(.38,.62,was.a)-body))*(1.-.9*other);
       // A mirror in the cabin (cockpit.js, alpha .02): the glass stands, the road in it runs. Of the past only what the five samples of now allow, and little of it:
       // with eight pictures and room to stray every post of a rail drew a row of ghosts behind it.
-      bool glass=kind<.03,seat=kind<.1,hand=seat&&kind>.07;if(glass)n=min(n,.5);
+      // (Only in the cockpit view: the outside of the player's car has the mark .04 too, and by the rules of the cabin every gap of its panels was a row of dashes.)
+      bool seat=kind<.1&&dentro>.5,glass=seat&&kind<.03,hand=seat&&kind>.07;if(glass)n=min(n,.5);
       // The cabin (alpha below .1, cockpit.js): the head turns, needles and digits change, hands bend. No ghost there is worth more than an edge that never stirs: what the
       // samples of now do not allow goes at once, and of the hands one picture stays.
       if(hand)n=min(n,1.);
-      else if(seat&&!glass)n*=1.-.85*(smoothstep(.01,.04,was.g)-noisy); // (what changes one way only: a new digit was a torn one for eight pictures)
+      else if(seat&&!glass)n*=1.-.85*(smoothstep(.01,.04,was.g)-noisy);else n*=1.-.9*sole; // (what changes one way only: a new digit was a torn one for eight pictures)
       vec3 lo=min(s0.rgb,min(min(s1.rgb,s2.rgb),min(s3.rgb,s4.rgb))),hi=max(s0.rgb,max(max(s1.rgb,s2.rgb),max(s3.rgb,s4.rgb)));
       // (Thin things on the car miss all five samples in most pictures: letters, slats. Over bare sky nothing of the past but what is there now: twigs, flakes and the dots of the
       // screen's rim drew trails.)
@@ -295,11 +341,15 @@ ${prati?`    if(kind>=2.){
     }
     // A frame that stands alone is an enlargement: a broad kernel for it, a narrow one where
     // the history fills the gaps. exp(-kk|o-f|²) for the cross, over the weight in the middle.
-    float lone=sat((grow-1.)*8.)*max(max(even,same),1.-smoothstep(0.,.5*resolving.y,n)),kk=mix(k,min(k,2.8),lone),b=exp(-kk);
+    float lone=sat((grow-1.)*8.)*max(max(even,same),1.-smoothstep(0.,${rich?'1.2':'.5'}*resolving.y,n)),kk=mix(k,min(k,2.8),lone),b=exp(-kk);
     vec2 e=exp(2.*kk*f);
     vec4 w4=b*vec4(1./e.x,e.x,1./e.y,e.y);
     float all=1.+w4.x+w4.y+w4.z+w4.w,w=mix(all*exp(-k*dot(f,f))*k/3.14159265,.5+.5*same,lone);
     vec3 now=(s0.rgb+s1.rgb*w4.x+s2.rgb*w4.y+s3.rgb*w4.z+s4.rgb*w4.w)/all;
+    if(lone>0.){
+${rich?'      vec3 up=solo(q,last,g);':`      vec2 t=abs(f);vec3 d=squash(texelFetch(mainColor,ivec2(f.x<0.?p0.x:p1.x,f.y<0.?p0.y:p1.y),0).rgb,g),up=mix(mix(s0.rgb,f.x<0.?s1.rgb:s2.rgb,t.x),mix(f.y<0.?s3.rgb:s4.rgb,d,t.x),t.y);`}
+      if(!guasto(up.r+up.g+up.b))now=mix(now,up,lone);
+    }
     memo=vec4(sqrt(min(1.,(n+w)/16.)),way.x,sqrt(encodeDepth(zn)),mix(.17,.83,body)+.16*way.y);
     return vec4(release(mix(kept,now,n<=0.?1.:w/max(w+n,1e-4)),g),code);
   }

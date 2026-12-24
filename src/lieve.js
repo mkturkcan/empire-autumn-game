@@ -13,9 +13,10 @@ import {pianoGLSL,scarpaGLSL} from './falda.js'
 import {joints} from './parete.js'
 import {farGroundGLSL} from './monti.js'
 import {rich,prati} from './leggero.js'
-import {zolleGLSL,footGLSL,crestGLSL} from './neve.js'
+import {zolleGLSL,footGLSL,crestGLSL,spanGLSL,strataGLSL,straggleGLSL} from './neve.js'
 import {fieldGLSL} from './prato.js'
 import {ventoGLSL} from './vento.js'
+import {pressoGLSL} from './presso.js'
 
 const due=rich&&/[?&]roccia=1/.test(globalThis.location?.search||'') // (the second scan of the rock, not yet seen everywhere)
 const v3=a=>`vec3(${a.map(x=>x.toFixed(4)).join(',')})`
@@ -23,7 +24,7 @@ const v3=a=>`vec3(${a.map(x=>x.toFixed(4)).join(',')})`
 const [pale,dark,soilTint]={
   ny23a:[[.15,.16,.176],[.172,.132,.117],[1.12,.86,.72]],
   ny218:[[.345,.325,.305],[.165,.158,.156],[1.,.93,.84]],
-  whiteface:[[.45,.462,.468],[.29,.303,.315],[1.1,1.07,1.02]],
+  whiteface:[[.385,.399,.41],[.25,.265,.279],[1.1,1.07,1.02]],
   ny86:[[.25,.258,.265],[.115,.122,.13],[1.02,.95,.84]],
   ny73:[[.2,.212,.23],[.09,.098,.11],[1.,.93,.82]],
   ny9n:[[.34,.33,.315],[.2,.195,.19],[1.,.93,.84]]
@@ -67,7 +68,11 @@ vec4 zolla(vec2 q,vec2 v,float piano,float alto,float cella){
 // w: how far before the bare ground the look has met a tuft.
 vec4 grumi(vec3 n,vec3 v,float dist,float alto){
   float piatto=max(.05,dot(v,n)),punto=dist*length(dFdx(v)),piano=max(.03,piatto/max(.3,n.y)),l=log2(max(1.,60.*punto*pow(piatto,-.25))),l0=floor(l),lf=smoothstep(.2,.8,l-l0),cella=.05*exp2(l0);
+#ifdef SPARSO
+  return zolla(P.xz,v.xz,piano,alto,fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+canopySample.x+trapasso)<lf?2.*cella:cella);
+#else
   vec4 z=vec4(0.);for(int i=0;i<2;i++){float w=i==0?1.-lf:lf;if(w>0.)z+=w*zolla(P.xz,v.xz,piano,alto,i==0?cella:2.*cella);}return z;
+#endif
 }
 `
 export const terraLieve=alpineSurface+/*glsl*/`
@@ -78,17 +83,18 @@ uniform float damp,lakeLevel${rich?',groundReady':''};
 uniform vec4 lakeBox;
 ${prati?'uniform sampler2D fallMap,herbMap,herbFar;\nuniform vec4 mownFrame,herbFrame;\n':''}uniform vec2 canopySample;
 uniform float trapasso;
-varying vec3 P,N;
+varying vec3 P,N,gaze;
 varying vec2 coord;
 varying vec4 vTerra;
 varying float vBank,vShore;
 varying vec2 vBlock;
+#define PIEDE 1
 `+highland+bareGLSL+(rich?zolleGLSL+(geo.kind===1?courseGLSL:'')+posato+pianoGLSL+scarpaGLSL:'')+(prati?prateria:'')+/*glsl*/`
 float giu(float a,float b,float x){return 1.-smoothstep(a,b,x);}
 float chiaro(vec3 c){return dot(c,vec3(.3,.59,.11));}
 void main(){
   if(P.y<-1.2)discard;
-  vec3 n=normalize(N),V=cameraPosition-P;
+  vec3 n=normalize(N),V=-gaze;
   float dist=length(V),lat=abs(coord.x),delta=coord.y-odometer,reach=abs(delta)/(delta>0.?terrainReach.x:terrainReach.y);
   if(reach>.68&&smoothstep(.878,.992,reach)>fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+canopySample.x+trapasso))discard;
   vec4 A=texture2D(fields,P.xz*.0113+.31);
@@ -105,17 +111,19 @@ void main(){
     // One look at what lies on the bank, two where rock begins, and as damp as it is: the driver has it before his eyes all the time, in two even tones it was orange paint.
 ${rich&&prati?'    sh=surfaceLight(P,n)*rade;\n':''}    float own=step(.01,vBlock.x),line=1.-smoothstep(5.5,7.2,lat),rk=mix(max(smoothstep(.36,.62,vTerra.g+.5*(A.b-.5)),smoothstep(.33,.45,steep+.16*(A.r-.5)))*smoothstep(4.9,5.6,lat),1.,own);
     bool wall=steep>.26,est=abs(n.x)>abs(n.z);
-    vec3 dX=dFdx(P),dY=dFdy(P);
+    vec3 dX=dFdx(gaze),dY=dFdy(gaze);
     vec2 uv=wall?est?P.zy:P.xy:P.xz,dx=wall?est?dX.zy:dX.xy:dX.xz,dy=wall?est?dY.zy:dY.xy:dY.xz;
     c=vec3(0.);${prati?'float grana=1.;':''}
+    // (the far bank of a lake: what the map calls water there has no wood, and lay as a pale beach under the firs; see riva below)
+    float wa=vTerra.a,sp=0.;if(abs(P.y-lakeLevel)<14.)if(all(lessThan(abs(P.xz-lakeBox.xy),lakeBox.zw))){vec4 cw=coverAt(P.xz);sp=giu(.03,.22,cw.r+cw.g+cw.b+cw.a)*smoothstep(9.,13.,lat);wa=max(wa,.94*sp);}
     if(rk<.98){
-      int id=vTerra.a+.5*(A.g-.5)<.5?5:vTerra.b*(1.-own)>.5||steep+.12*(A.b-.5)>.29&&line<.5?2:1;
+      int id=wa+.5*(A.g-.5)<.5?5:vTerra.b*(1.-own)>.5||steep+.12*(A.b-.5)>.29&&line<.5?2:1;
       vec4 s=textureGrad(groundMap,vec3(uv*.5,float(id)),dx*.5,dy*.5);
       float l=dot(s.rgb,vec3(.3,.59,.11));${prati?'grana=clamp(.25+3.*l,.3,1.7);':''}
       c=id==5?mix(vec3(.28,.24,.125),vec3(.13,.17,.055),.5*smoothstep(.45,.75,A.r))*(.35+2.7*l):
         id==2?s.rgb*groundGain[2]*mix(${v3(soilTint)},vec3(.62,.5,.4),vTerra.a):
         mix(mix(vec3(l),s.rgb,.7)*mix(vec3(.6,.53,.47),vec3(1.12,1.01,.87),smoothstep(.34,.6,A.a)),l*vec3(.88,.72,.52),.78*line)*groundGain[1]*(.7+.6*smoothstep(.2,.75,s.a));
-      c*=.86-.3*sat(vTerra.r*2.-1.)*vTerra.a;
+      c*=(.86-.3*sat(vTerra.r*2.-1.)*vTerra.a)*(1.-.4*sp);
     }
     if(rk>.02){
       vec4 s=textureGrad(groundMap,vec3(uv*.27,10.),dx*.27,dy*.27);
@@ -129,7 +137,7 @@ ${rich&&prati?'    sh=surfaceLight(P,n)*rade;\n':''}    float own=step(.01,vBloc
     if(rk<.98&&own<.5&&snowCover<.9){
       vec2 wq=vec2(P.x-herbFrame.x,herbFrame.y-P.z)*herbFrame.z+.5,hq=vec2(P.x-mownFrame.x,mownFrame.y-P.z)*mownFrame.z+.5;float wr=max(abs(wq.x-.5),abs(wq.y-.5)),hr=max(abs(hq.x-.5),abs(hq.y-.5));
       // (how thick it stands the near map knows, also at the edge of the wood; past that the open land and the verge, as below)
-      float folto=max(1.-smoothstep(.35,.65,vTerra.a+.5*(A.g-.5)),(1.-smoothstep(${(5.9*SPAN).toFixed(2)},${(8.4*SPAN).toFixed(2)},lat+3.4*(A.g-.5)))*(1.-smoothstep(.2,.35,steep)));
+      float folto=max(1.-smoothstep(.35,.65,wa+.5*(A.g-.5)),(1.-smoothstep(${(5.9*SPAN).toFixed(2)},${(8.4*SPAN).toFixed(2)},lat+3.4*(A.g-.5)))*(1.-smoothstep(.2,.35,steep)));
       if(hr<.49)folto=mix(smoothstep(.1,.45,textureLod(fallMap,hq,0.).r),folto,smoothstep(.38,.48,hr));
       if(wr<.49&&folto>.01){
         vec4 hw=textureLod(herbFar,wq,0.);hw/=clamp(hw.g*2.4,.3,1.);
@@ -153,7 +161,7 @@ ${rich&&prati?'    sh=surfaceLight(P,n)*rade;\n':''}    float own=step(.01,vBloc
     vec4 B=texture2D(fields,P.xz*.049+vec2(.53,.19)),C=texture2D(fields,P.xz*.31+vec2(.11,.7));
     float block=step(.01,vBlock.x),hollow=vTerra.r*2.-1.,nB=1.-block,nN=1.-snowCover,nA=1.-alp,soil=vTerra.b*nB,wood=mix(vTerra.a,cv.r,smoothstep(50.,70.,lat));
     ${rich?`// The plane this piece is laid on: the nearest of 26 to the ground as it is drawn; the noise as well. The borders stray by a few metres.
-    vec3 dX=dFdx(P),dY=dFdy(P),face=cross(dX,dY);face*=inversesqrt(max(dot(face,face),1e-24));face*=sign(dot(face,n)+1e-6);
+    vec3 dX=dFdx(gaze),dY=dFdy(gaze),face=cross(dX,dY);face*=inversesqrt(max(dot(face,face),1e-24));face*=sign(dot(face,n)+1e-6);
     piano(mix(n,face,smoothstep(.05,.13,n.y-face.y)*giu(0.,.05,vBank)),block>.5?0.:(B.a-.5)*.2+(C.b-.5)*.08);
     vec2 g0=vec2(dot(P,pT),dot(P,pU));gx=vec2(dot(dX,pT),dot(dX,pU));gy=vec2(dot(dY,pT),dot(dY,pU));
     if(pD.y<.99)if(block<.5){B=textureGrad(fields,g0*.049+vec2(.53,.19),gx*.049,gy*.049);C=textureGrad(fields,g0*.31+vec2(.11,.7),gx*.31,gy*.31);}
@@ -180,16 +188,16 @@ ${rich&&prati?'    sh=surfaceLight(P,n)*rade;\n':''}    float own=step(.01,vBloc
     float rk=max(smoothstep(.36,.62,vTerra.g+.5*Co.b+.35*Bo.a),smoothstep(.33,.45,steep+.16*Bo.r+.07*Co.g));
     ${real?.treeline?`rk=max(rk,alp*smoothstep(.43,.53,.5*A.b+.35*B.r+.15*C.a+.5*vTerra.g-.12*hollow));
     float spun=0.;if(alp>.01)if(snowCover>.01){spun=alp*spunta(P,A,B,C)*smoothstep(7.,12.,lat);rk=max(rk,spun);}`:''}
-    ${rich?'rk=max(rk,.95*orlo*smoothstep(.47,.57,.55*C.r+.45*B.b));':''}
+    ${rich?'rk=max(rk,.95*orlo*smoothstep(.47,.57,.55*C.r+.45*B.b)*giu(50.,90.,dist));':''} // (from across the lake the stones of its edge lay there like pale feathers)
     rk=mix(rk*smoothstep(4.9,5.6,lat),1.,block);
     float wA=wood*nA,leaf=wA*(1.-.75*soil)*giu(.2,.34,steep+.12*Bo.b)*(1.-.8*turf);
     float line=nA*giu(5.5,6.7+Co.r,lat);
     leaf=max(leaf*mix(1.,.35+.65*smoothstep(.36,.6,.55*B.a+.45*C.g),line),.6*wood*line);
     bool wall=steep>.26,est=abs(n.x)>abs(n.z);
     ${rich?'vec2 uv=g0,dx=gx,dy=gy;':`// Laid on from above, or from the side a slope faces.
-    vec3 dX=dFdx(P),dY=dFdy(P);
+    vec3 dX=dFdx(gaze),dY=dFdy(gaze);
     vec2 uv=wall?est?P.zy:P.xy:P.xz,dx=wall?est?dX.zy:dX.xy:dX.xz,dy=wall?est?dY.zy:dY.xy:dY.xz;`}
-    vec3 col=vec3(.2);float h=.5${prati?',prato=0.':''};
+    vec3 col=mix(vec3(.2),vec3(.15,.105,.065)*(.6+.8*C.b),wood);float h=.5${prati?',prato=0.':''};
     ${rich?`vec3 rel=vec3(0.),e1=pT,e2=pU;float cav=1.,near=1.-smoothstep(26.,44.,dist); // (finer than a pixel beyond)
     // Broken ground: ribs of the bedrock and stones the ice left, dark earth, roots and moss, leaves where something holds them. The steeper, the more stone.
     float rotto=smoothstep(.13,.27,steep+.12*Bo.r+.05*Co.g),sasso=0.,pit=0.,ribA=0.;vec4 ribs=vec4(0.,0.,0.,.5);vec3 ribN=vec3(0.);
@@ -207,12 +215,18 @@ ${rich&&prati?'    sh=surfaceLight(P,n)*rade;\n':''}    float own=step(.01,vBloc
     // out into streaks on every bank that one looks along (whiteface 6500). Not on rock and not at its edges, they got teeth.
     vec4 z=vec4(0.,.5,.5,0.);vec3 Q=P;vec2 ut=vec2(0.);
     if(dist>9.)if(block<.5)if(steep<.6){
-      z=grumi(n,oc,dist,mix(.25,.1,vTerra.a));
-      vec3 o=oc*z.w*smoothstep(9.,14.,dist)*giu(70.,110.,dist)*giu(.1,.4,max(rk,ribA))*nN;Q+=o;ut=vec2(dot(o,pT),dot(o,pU));uv+=ut;
+      // (as high as the grass that stands there: with the tufts of a hay field a mown lawn was a bed of moss)
+      vec2 hz=vec2(P.x-mownFrame.x,mownFrame.y-P.z)*mownFrame.z+.5;float qui=giu(.38,.47,max(abs(hz.x-.5),abs(hz.y-.5))),alto=.09+.34*cv.b*(1.-cv.g);
+      if(qui>0.)alto=mix(alto,textureLod(fallMap,hz,0.).g*1.6,qui);
+      alto=mix(min(alto,.25),.1,vTerra.a);
+      z=grumi(n,oc,dist,alto);
+      vec3 o=oc*z.w*mix(.35,1.,max(vTerra.a,smoothstep(.06,.2,alto)))*smoothstep(9.,14.,dist)*giu(70.,110.,dist)*giu(.1,.4,max(rk,ribA))*nN;Q+=o;ut=vec2(dot(o,pT),dot(o,pU));uv+=ut;
       B=textureGrad(fields,(g0+ut)*.049+vec2(.53,.19),gx*.049,gy*.049);C=textureGrad(fields,(g0+ut)*.31+vec2(.11,.7),gx*.31,gy*.31);Bo=B-.5;Co=C-.5;
     }
     sh=surfaceLight(Q,n)*rade;`:``}
-    if(rk<.98){
+    // (under trees also where the ground is all stone: its treads and its edges take the floor of the wood, and got the plain grey this began with, a smooth slab at the foot of every wooded bank)
+    float posa=${rich?'wA*nN*smoothstep(.74,.9,n.y+.25*Co.a)':'0.'};
+    if(rk<.98${rich?'||posa>.02':''}){
       // what lies below, and the leaves on it
       float id=turf>.45+.2*Co.a?5.:max(shoulder,brook)>.45?4.:2.,pick=.62*B.b+.38*A.a+.22*Co.b+.32*line${rich?',il=aghi>.5?0.:pick<.45?1.:pick<.565?8.:7.':''};
       ${rich?`// near the eye leaf edges and stones stand up: the look follows their heights to the first one it meets
@@ -343,8 +357,10 @@ ${rich&&prati?'    sh=surfaceLight(P,n)*rade;\n':''}    float own=step(.01,vBloc
       if(block<.5)if(dist<70.){
         float crepa=0.;
         for(int i=0;i<2;i++){
-          float f=float(i),S=2.3+1.1*f;vec3 d=i==0?${v3(joints.A)}:${v3(joints.B)};d-=n*dot(d,n);float dl=length(d);if(dl<.3)continue;
-          float q=dot(P,d)/(dl*S)+.16*Bo.g+.1*Co.r+.035*Co.a+f*.37,c0=floor(q),e=(q-c0-.5-.6*(hash21(vec2(c0,7.1+f))-.5))*S;
+          // (the planes of a joint run straight through the hill, and the crack lies where they come out. Measured along the slope, which is another one at every point, the kilometres from the middle
+          // of the map threw it about: on every round slab nothing was left of the cracks but single black points, ny23a 5560)
+          float f=float(i),S=2.3+1.1*f;vec3 d=i==0?${v3(joints.A)}:${v3(joints.B)};float dl=length(d-n*dot(d,n));if(dl<.3)continue;
+          float q=dot(P,d)/S+.16*Bo.g+.1*Co.r+.035*Co.a+f*.37,c0=floor(q),e=(q-c0-.5-.6*(hash21(vec2(c0,7.1+f))-.5))*S/dl;
           float w=.004+.03*smoothstep(.4,.75,C.b)*hash21(vec2(c0,3.3)),on=step(.35,hash21(vec2(c0,11.7+f)))*smoothstep(.4,.5,i==0?B.b:B.a);
           crepa=max(crepa,on*giu(w*.4,w+px,abs(e))*min(1.,(w+.008)/px));
         }
@@ -369,8 +385,8 @@ ${rich&&prati?'    sh=surfaceLight(P,n)*rade;\n':''}    float own=step(.01,vBloc
       rc=mix(rc,chiaro(rc)*mix(vec3(.62,.63,.55),vec3(.98,1.04,.84),C.g),.6*smoothstep(.4,.62,.55*C.a+.45*B.r)*low);
       rc=mix(rc,col*.7,.75*low*nB*giu(.55,1.05,rk+.4*Co.r+.25*sa));`:'rc=mix(rc,col*.8,.7*wA*nB*giu(.5,.95,rk+.5*Co.r+1.1*sa));'}
       // (rich: stone comes out of the earth along its own bumps, with an edge; as a soft veil it was painted on)
-      float w=sat((rk-.5+.55*sa-.2*(h-.45)*wood)*${rich?'11.':'9.'}+.5)${rich?'*(1.-.85*smoothstep(.74,.9,n.y+.25*Co.a)*low)':''};
-      col=mix(col*(1.-.4*rk*(1.-w)),rc,w);m=safeNorm(mix(m,n+vec3(Co.r,.6*Co.b,Co.g)*.5*dents${rich?'+rr*1.1':''},w));${rich?'ao*=mix(1.,mix(.45,.72,snowCover)+mix(.55,.28,snowCover)*smoothstep(.05,.55,s.a),w*near);':''}h=mix(h,s.a,w);${prati?'prato*=1.-w;':''}
+      float w=sat((rk-.5+.55*sa-.2*(h-.45)*wood)*${rich?'11.':'9.'}+.5)${rich?'*(1.-.85*posa)':''};
+      col=mix(col*(1.-.4*rk*(1.-w)*(1.-posa)),rc,w);m=safeNorm(mix(m,n+vec3(Co.r,.6*Co.b,Co.g)*.5*dents${rich?'+rr*1.1':''},w));${rich?'ao*=mix(1.,mix(.45,.72,snowCover)+mix(.55,.28,snowCover)*smoothstep(.05,.55,s.a),w*near);':''}h=mix(h,s.a,w);${prati?'prato*=1.-w;':''}
     }
     float snow=0.${rich?',rilievo=0.,cumulo=0.,sopra=1.,grigio=0.':''};${rich?'vec2 rollo=vec2(0.);':''}
     if(snowCover>.01){
@@ -410,7 +426,7 @@ ${rich&&prati?'    sh=surfaceLight(P,n)*rade;\n':''}    float own=step(.01,vBloc
     }
     // the foot of a shore, and everything after rain
     float strand=max(vShore,lago?1.-smoothstep(.1,.8,abs(P.y-lakeLevel)):0.),wet=sat(damp+.8*strand)*(1.-snow);
-    col*=mix(1.,.56,wet);
+    ${rich?'col*=mix(1.,mix(.45,.4,rk),wet);col=max(vec3(0.),mix(vec3(chiaro(col)),col,1.+.25*wet)); // (as in pendio.js: at a good half of its dry brightness wet stone was dry)':'col*=mix(1.,.56,wet);'}
 ${prati?`    // (the light of the shade for the relief and, under a turf, for the plain ground: out of one loop, or it stands in the program twice)
     vec3 volte[2]=vec3[2](vec3(0.),vec3(0.));
     for(int i=0;i<2;i++)if(i<1||prato>.01&&dist>9.)volte[i]=ambientLight(i<1?m:n,P);
@@ -429,7 +445,8 @@ ${rich?'':'      vec4 z=grumi(n,oc,dist,.1);\n'}      c*=mix(vec3(1.),clamp(1.+1
       vec2 wq=vec2(P.x-herbFrame.x,herbFrame.y-P.z)*herbFrame.z+.5;float wr=max(abs(wq.x-.5),abs(wq.y-.5)),largo=smoothstep(.38,.47,hr);
       vec4 hw=hg;if(largo>0.)hw=textureLod(herbFar,wq,0.);hw/=clamp(hw.g*2.4,.3,1.);hg=mix(hg,hw,largo);ha=mix(ha,vec4(.7,(.09+.34*cv.b*(1.-cv.g))*.625,.35,.5*cv.r),largo);
       float hc=ha.g*1.6;${rich?'':'vec4 z=grumi(n,oc,dist,hc);'}
-      float dry=sat(hg.a+.24+.4*Co.b+.5*(z.y-.5)),erba=sat(ha.r*(.55+hc*2.2)),grana=clamp(1.+1.5*z.x,.22,1.6);
+      float hs=smoothstep(.06,.2,hc);z.xy=mix(vec2(0.,.5),z.xy,.28+.72*hs); // (the tips of a mown lawn lie in one plane: hardly a hollow, and one tone)
+      float dry=sat(hg.a+(.24+.4*Co.b)*hs+.5*z.y-.25),erba=sat(ha.r*(.55+hc*2.2)),grana=clamp(1.+1.5*z.x,.22,1.6);
       vec3 rho=mix(soak(hg.rgb*hg.rgb*.4*mix(vec3(.84,.95,1.08),vec3(1.2,1.06,.84),z.y),0.,damp),soak(strawTint(sat(ha.b+.3*(z.y-.5)),C.a),1.,damp),dry)*ventoOnda(ventoAt(P.xz).y,hc);
       // (fallen leaves in it, as many as lie there)
       float foglia=smoothstep(.0,.14,z.z-1.+.42*ha.a);rho=mix(rho,mix(vec3(.36,.2,.06),vec3(.25,.14,.07),z.y)*(1.-.4*damp),.85*foglia);
@@ -441,10 +458,13 @@ ${rich?'':'      vec4 z=grumi(n,oc,dist,.1);\n'}      c*=mix(vec3(1.),clamp(1.+1
       vec3 H=safeNorm(sun+oc);
       ${rich?`// (water fills the grain: it lies smoother than the stone under it, or every rib of a wet slab shone white)
       vec3 mw=safeNorm(mix(m,n,.75));
-      c+=(mix(bounce,vec3(chiaro(bounce)),.5)*.35+keyLight*sh*pow(sat(dot(mw,H)),40.)*1.4)*wet*(1.-.72*max(turf,.9*shoulder)*(1.-rk))*(.03+.5*pow(1.-sat(dot(mw,oc)),5.))*(.4+.6*smoothstep(.4,.7,h)); // (between the stalks of a turf no film shines: with one the bank lay pale in the rain)`:`c+=(bounce*.35+keyLight*sh*pow(sat(dot(m,H)),40.)*1.4)*wet*(.03+.5*pow(1.-sat(dot(m,oc)),5.))*(.4+.6*smoothstep(.4,.7,h));`}
+      c+=(mix(bounce,vec3(chiaro(bounce)),.5)*.35+keyLight*sh*pow(sat(dot(mw,H)),40.)*mix(1.4,.6*sat(1.6*nl),rk))*wet*(1.-.72*max(turf,.9*shoulder)*(1.-rk))*(.03+.5*pow(1.-sat(dot(mw,oc)),5.))*(.4+.6*smoothstep(.4,.7,h)); // (between the stalks of a turf no film shines: with one the bank lay pale in the rain)`:`c+=(bounce*.35+keyLight*sh*pow(sat(dot(m,H)),40.)*1.4)*wet*(.03+.5*pow(1.-sat(dot(m,oc)),5.))*(.4+.6*smoothstep(.4,.7,h));`}
     }
     if(snow>.01)c${rich?'=mix(c,neveDa(volte[0],m,sh,mix(ao,sopra,cumulo),grigio*cumulo,rollo*cumulo)*clamp(1.+rilievo*(1.-.75*sh)*(1.-cumulo),.55,1.4),snow)':/* the blue paint, the blue of the sky and a third blue on top: ink beside grey stones. Now as in neveLit() (neve.js) */'*=mix(vec3(1.),vec3(.88,.95,1.1),.6*snow*(1.-sh)*(1.-rainCloud));if(snow>.01)c=mix(c,chiaro(c)*vec3(.92,.98,1.08),.45*snow*(1.-sh))'};
-  }
+${rich?`    // Off the road brush stands between the trees from some fifty metres on (crinale.js), and down the far bank of a lake: the bare floor was a dune there.
+    float fr=max(max(wood,.9*riva),smoothstep(.06,.14,steep)*(1.-cv.g))*(1.-rk)*(1.-snow)*nB*nA*smoothstep(44.,80.,dist)*smoothstep(15.,28.,lat);
+    if(fr>.01&&hb<.98){vec4 mc=macchia(P,n,vec2(0.),coniferAt(P.xz,.4),dist*length(dFdx(oc)));c=mix(c,mc.rgb*(ambientLight(n,P)*.85+keyLight*mc.a*sh),fr);}
+`:''}  }
   if(hb>0.){
     vec4 tl=terrainLight(P);
     c=mix(c,highlandColour(P,n)*mix(1.,.55+.45*tl.y,tl.w),hb);
@@ -497,8 +517,8 @@ void main(){
   #endif
 }`
 
-export const stradaLieve=/*glsl*/`
-uniform sampler2D weather,mirrorMap,asphaltColour,gravelMap;
+export const stradaLieve=pressoGLSL+strataGLSL+straggleGLSL+/*glsl*/`
+uniform sampler2D weather,mirrorMap,asphaltColour,gravelMap,snowMap;
 uniform highp sampler2DArray groundMap;
 uniform float groundGain[10],groundReady;
 uniform mat4 mirrorVP;
@@ -523,7 +543,7 @@ void main(){
   float segK=floor(d/520.),seg=d<520.*segK+520.*(.15+.7*hash21(vec2(segK,31.7)))?segK-1.:segK,age=hash21(vec2(seg,13.1));age=age*age*(3.-2.*age);
   float old=smoothstep(.45,.95,age),fresh=1.-smoothstep(.12,.38,age);
   // the scan at its true scale; whole tiles go by, so the count can start again
-  vec2 at=vec2(coord.x,d-404.*floor(d/404.)),gx=dFdx(coord),gy=dFdy(coord);
+  vec2 at=vec2(coord.x,giro(404.)),gx=dFdx(presso),gy=dFdy(presso);
   vec4 a=textureGrad(asphaltColour,at/4.04,gx/4.04,gy/4.04);
   float shoulder=smoothstep(3.63,4.52,lane+.1*(shape.z-.5)),edgeAt=lane+.3*(.45-a.a)*(.3+.9*age),gravel=smoothstep(4.02,4.2,edgeAt),large=(shape.z-.5)*.9;
   vec3 base=a.rgb*.78*(1.+.5*large)*mix(.6,1.03,smoothstep(0.,.85,age));
@@ -563,13 +583,22 @@ void main(){
   }
   float slush=0.;
   if(snowCover>.01&&inside<.5){
-    vec4 drift=texture2D(fields,vec2(coord.x*.21,d*.0131)),clump=texture2D(fields,coord*vec2(.19,.09)+.61);
-    float track=exp(-sq((abs(lane-1.97+.16*(drift.r-.5)+.09*sin(d*.021+drift.g*2.))-.82)/(.29+.08*drift.b)));
-    float cover=.52+.7*(clump.g-.5)-1.32*track+.6*smoothstep(3.05,3.85,lane)+.3*(1.-smoothstep(.25,.75,lane))+1.4*smoothstep(3.98,4.4,lane+.25*(clump.r-.5));
-    slush=smoothstep(.3,.72,cover)*snowCover;
-    base=mix(base,mix(vec3(.5,.5,.5),vec3(.77,.872,1.01),smoothstep(.5,.9,cover)),slush);
-    base*=1.-.9*slush*(1.-slush)*snowCover;
-    moisture=max(moisture*(1.-slush),snowCover*.72*track*(1.-slush));puddle*=1.-slush;lines*=1.-slush;
+    // The ploughed winter road of the long programs (neve.js), without its relief: with a snow of its own the road changed when they took over.
+    const mat2 storto=mat2(.96,.28,-.28,.96);
+    vec3 crumbs=textureGrad(snowMap,storto*vec2(coord.x,giro(200.))*.5,storto*gx*.5,storto*gy*.5).rgb;
+    float solco,cm=fanghiglia(coord,crumbs,solco),p=length(fwidth(coord))*.7,apre=lane>2.4?1.-argine(P.xz):0.,bocca=apre*smoothstep(2.4,3.5,lane),fango=0.;
+    if(bocca>0.){vec2 m=imbocco(P.xz,dot(crumbs,vec3(.3,.59,.11)));cm=mix(cm,m.x,bocca);fango=m.y;solco=mix(solco,.45,bocca);}
+    slush=smoothstep(-.2-22.*p,.35+30.*p,cm)*snowCover;
+    float thick=smoothstep(.1,2.6,cm),melt=(1.-slush)*max(1.-smoothstep(.16,.36,solco),smoothstep(-2.2,-.1,cm))*snowCover;
+    vec4 spr=texture2D(fields,coord*vec2(.47,.083)+.7);
+    float dirt=mix(.7*sat(.95*exp(-solco*solco*9.)+.75*smoothstep(2.75,3.4,lane)*(1.-smoothstep(3.7,4.3,lane)))*(.35+1.1*smoothstep(.3,.7,spr.g)),fango,bocca);
+    if(lane>2.95){
+      float sciolta=smoothstep(-.5,-.02,lane*${spanGLSL}-${footGLSL}-straggle(d,sign(coord.x))-1.8*apre+.35*(crumbs.g-.19))*snowCover;
+      slush=max(slush,sciolta);thick=max(thick,sciolta);dirt*=1.-sciolta;melt*=1.-sciolta;
+    }
+    base=mix(base,vec3(.4,.39,.375)*(.8+1.2*crumbs.g),.4*(1.-slush)*smoothstep(.3,.62,spr.b+.5*(crumbs.r-.19)+.12*smoothstep(2.2,3.6,lane))*smoothstep(.2,.42,solco)*(1.-melt));
+    base*=1.-.56*melt;moisture=max(moisture*(1.-slush),.52*melt);puddle*=1.-slush;lines*=1.-slush;
+    base=mix(base,vec3(.77,.84,.93)*mix(vec3(.43,.45,.49),vec3(1.),thick)*mix(vec3(1.),vec3(.6,.54,.46),dirt)*(.9+1.2*(crumbs.g-.19)),slush);
   }
   if(timedRun>.5&&min(abs(d-courseLine.x),abs(d-courseLine.y))<1.&&lane<3.8){
     float s=min(abs(d-courseLine.x),abs(d-courseLine.y)),chess=step(0.,sin(coord.x*9.1)*sin(d*9.1));
@@ -612,7 +641,7 @@ void main(){
   // the sun on it: broad on dry asphalt, a path of light on wet
   vec3 R=reflect(-v,n);
   float nH=sat(dot(n,normalize(v+sun)));
-  c+=keyLight*shaded*(1.-slush)*(.03*pow(nH,24.)*(1.-lines)+moisture*(1.-rainCloud)*pow(sat(dot(normalize(R.xz+1e-4),normalize(sun.xz))),220.)*exp(-sq(R.y-sun.y)*38.)*(.4+1.6*a.a));
+  c+=keyLight*shaded*(1.-slush)*(.03*pow(nH,24.)*(1.-lines)+moisture*(1.-.85*snowCover)*(1.-rainCloud)*pow(sat(dot(normalize(R.xz+1e-4),normalize(sun.xz))),220.)*exp(-sq(R.y-sun.y)*38.)*(.4+1.6*a.a));
   c+=(fogTint(normalize(vec3(-v.x,.05,-v.z)))*(1.-.45*wood)+crownGlow*vec3(.4,.5,.6)*wood)*g5*mix(.02,.046,1.-smoothstep(.1,.42,sun.y))*(1.-moisture)*(1.-slush)*(1.-inside);
   if(snowCover>.5){
     // powder that the wind carries along

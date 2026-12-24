@@ -4,20 +4,20 @@
 // it is needed (primi.js). Afterwards one thing stays: the name of the view, for a moment, whenever it is changed.
 import {nextCorner,tooFast} from './notes.js'
 import {icon} from './icons.js'
-import {segno} from './pulsanti.js'
+import {tasto} from './pulsanti.js'
 
 const {max,min}=Math
 export const views=['Chase','Wide','Hood','Bumper','Driver’s seat']
-// id, words, keys, buttons of a pad; on a phone sign, words and the button that carries it; seconds; can: in which drives at all; when: at which moments
+// id, words, keys, what does it on a controller (impugnatura.js: the player may have given it another button); on a phone sign, words and the button that carries it; seconds; can: in which drives at all; when: at which moments
 export const steps=[
-  {id:'view',words:'Change view',keys:['C'],pads:['Y'],touch:['view','Change view','[data-do=camera]'],time:6},
-  {id:'wheel',words:'Drive yourself',note:'Cruise control is on',keys:['W'],pads:['RT'],touch:['','Touch a pedal to drive yourself'],time:5,when:s=>s.autopilot},
-  {id:'siren',words:'Siren',keys:['G'],pads:['Right stick press'],time:4,can:(s,app)=>!!app.ospite?.drive.lamps},
-  {id:'look',words:'Look left, right, back',keys:['Q','E','B'],pads:['Right stick'],touch:['rear','Hold to look back','.quick [data-hold=back]'],time:4.6},
-  {id:'back',words:'Back on the road, repaired',keys:['R'],pads:['X'],touch:['pause','Repair and photo mode','[data-do=pause]'],time:4.6},
-  {id:'photo',words:'Photo mode',keys:['P'],pads:['View'],time:4},
+  {id:'view',words:'Change view',keys:['C'],pads:['camera'],touch:['view','Change view','[data-do=camera]'],time:6},
+  {id:'wheel',words:'Drive yourself',note:'Cruise control is on',keys:['W'],pads:['gas'],touch:['','Touch a pedal to drive yourself'],time:5,when:s=>s.autopilot},
+  {id:'siren',words:'Siren',keys:['G'],pads:['horn'],time:4,can:(s,app)=>!!app.ospite?.drive.lamps},
+  {id:'look',words:'Look left, right, back',keys:['Q','E','B'],pads:['look'],touch:['rear','Hold to look back','.quick [data-hold=back]'],time:4.6},
+  {id:'back',words:'Back on the road, repaired',keys:['R'],pads:['recover'],touch:['pause','Repair and photo mode','[data-do=pause]'],time:4.6},
+  {id:'photo',words:'Photo mode',keys:['P'],pads:['photo'],time:4},
   // (the quarter turn of telaio.js: for who drives himself, at the pace at which it works, in a car that fits across the road: under 7 t on every one)
-  {id:'turn',words:'Handbrake turn',note:'While you steer, off the gas',keys:['Space'],pads:['A'],touch:['brake','Handbrake turn','[data-hold=hand]'],time:4.8,can:s=>!!s.fisica&&s.slides&&s.car?.weight<7e3,when:s=>!s.autopilot&&s.vel>9&&s.vel<20}
+  {id:'turn',words:'Handbrake turn',note:'While you steer, off the gas',keys:['Space'],pads:['hand'],touch:['brake','Handbrake turn','[data-hold=hand]'],time:4.8,can:s=>!!s.fisica&&s.slides&&s.car?.weight<7e3,when:s=>!s.autopilot&&s.vel>9&&s.vel<20}
 ]
 const FIRST=1.7,GAP=.45,WHOLE=28,LATE=100
 
@@ -39,7 +39,7 @@ export class Comandi{
     if(s.racing||s.competing||s.sfida||s.pair||app.hud.root.hidden){if(now)this.shut();return}
     // Whoever does it without being told knows it.
     const v=app.input.values
-    this.held=v.look||v.back?this.held+dt:0
+    this.held=v.look||v.back||v.orbit!=null?this.held+dt:0
     if(!s.autopilot&&s.vel>3)this.fatto('wheel')
     if(this.held>.35)this.fatto('look')
     if(v.horn&&app.ospite?.drive.lamps)this.fatto('siren')
@@ -79,7 +79,7 @@ export class Comandi{
   }
   draw(){
     const k=this.now,el=this.el,mode=this.mode=this.device(),t=mode==='touch'?k.touch:null,cap=c=>'<kbd>'+c+'</kbd>'
-    const caps=t?t[0]?cap(icon(t[0],20)):'':(mode==='pad'?k.pads.map(segno):k.keys).map(cap).join('')
+    const caps=t?t[0]?cap(icon(t[0],20)):'':(mode==='pad'?k.pads.map(tasto):k.keys).map(cap).join('')
     el.className=''
     el.innerHTML=(caps?'<span class="caps">'+caps+'</span>':'')+'<span class="what"><b>'+(t?t[1]:k.words)+'</b>'+(k.note?'<small>'+k.note+'</small>':'')+'</span>'+
       (k.id==='view'?'<span class="pips">'+views.map((_,i)=>'<i'+(i===this.app.prefs.camera?' class="on"':'')+'></i>').join('')+'</span>':'')+

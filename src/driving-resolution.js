@@ -16,8 +16,8 @@ export function resolutionPlan(profile,width,height,dpr,rate=60,room=Infinity,fi
   // between .55 and three quarters: nobody should see the first seconds of a drive blurred) and finds what the card can do in seconds. A strong Mac never goes below the half:
   // what is late there for longer than that is not late because of the points.
   if(profile.output){
-    const at=f=>f*sqrt(max(4,width*height*dpr*dpr)/area),floor=min(maxScale,at(profile.rich?.5:apparecchio.floor))
-    return {floor,initial:limit(min(sqrt(room*1e6/area),at(profile.rich?.75:.67)),profile.rich?min(maxScale,at(.55)):floor,maxScale),maxScale,cool:at(.76),passo:true}
+    const at=f=>f*sqrt(max(4,width*height*dpr*dpr)/area),floor=min(maxScale,at(profile.lavish?.5:apparecchio.floor))
+    return {floor,initial:limit(min(sqrt(room*1e6/area),at(profile.lavish?.75:.67)),profile.lavish?min(maxScale,at(.55)):floor,maxScale),maxScale,cool:at(.76),passo:true}
   }
   // Keep the dynamic range on small windows and 2x displays. A 4K monitor
   // need not start a drive by shading four times the pixels of a HD screen.

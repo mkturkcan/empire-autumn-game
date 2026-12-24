@@ -19,17 +19,20 @@ import {versanteGLSL,seggioGLSL} from './versante.js' // which tree stands where
 import {lite} from './leggero.js'
 import {built} from './vicinanza.js'
 import {ventoGLSL,ramaGLSL} from './vento.js'
-import {Semina,campo} from './semina.js'
+import {Semina,campo,TILE,SIDE} from './semina.js'
 import {PASSO,FITTO,MOLTI,ISOLE,filaVert,altaFila} from './fila.js'
+import {RING} from './rupestri.js'
+import {base64} from './base64.js'
+import {frei} from './frei.js'
 
 const {sin,cos,floor,ceil,min,max,round,sqrt}=Math
 // (Math.hypot leaves its numbers on the heap: 200 KB a frame from here alone)
 const hypot=(a,b)=>sqrt(a*a+b*b)
 // (the light game: a crown is 3 pixels at 900 m there, and every seat runs through the vertex program whether a tree stands on it or not)
-const TILE=96,SIDE=14,NEAR=lite?900:1700,FAR=lite?2600:4000,LAST=lite?4600:6400,CELL=25,ROAD=500
+const NEAR=lite?900:1700,FAR=lite?2600:4000,LAST=lite?4600:6400,CELL=25,ROAD=500
 export const RINGS=[NEAR,FAR,LAST]
 const flora=mix??{beech:0,aspen:0,bare:[0,0]} // (none on the fictional road)
-const decode=s=>{const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));return new Int16Array(b.buffer)}
+const decode=s=>new Int16Array(base64(s).buffer)
 
 const vertex=/*glsl*/`
 attribute vec4 seat;
@@ -292,9 +295,9 @@ export function inSight(tiles,x,y,z,sky=new Float32Array(BINS)){
       const h=map.low[k]-2-y
       wait.push([r+size*.71,az,Math.asin(min(1,.49*size/r)),h>0?h/(r+size*.5):h/max(1,r-size*.5)])
     }
-    if(!map.wood[k])continue
+    const rock=t[6];if(!map.wood[k]&&!rock)continue
     if(r<size*2){out.push(t);continue}
-    const h=map.high[k]+TREE-y,s=h>0?h/(r-size*.71):h/(r+size*.71),half=Math.asin(min(1,.72*size/r))
+    const h=(rock?.hi??map.high[k]+TREE)-y,s=h>0?h/(r-size*.71):h/(r+size*.71),half=Math.asin(min(1,.72*size/r))
     let open=false
     for(let b=floor((az-half)*bin);b<=ceil((az+half)*bin)&&!open;b++)open=s>=sky[((b%BINS)+BINS)%BINS]
     if(open)out.push(t)
@@ -402,7 +405,9 @@ function maps(){
   const two=new Float32Array(2*hgt.length);for(let k=0;k<hgt.length;k++){two[2*k]=top.near[k];two[2*k+1]=top.hgt[k]}
   const box=[g.x0,g.z0,g.x0+(g.w-1)*g.step,g.z0+(g.h-1)*g.step]
   const forest=(x,z)=>{const i=min(w-1,max(0,floor((x-g.x0)/CELL))),j=min(h-1,max(0,floor((z-g.z0)/CELL)));for(let b=max(0,j-1);b<=min(h-1,j+1);b++)for(let a=max(0,i-1);a<=min(w-1,i+1);a++)if(px[(b*w+a)*4+2]>=30)return true;return false}
-  return {height:heights(two,top.w,top.h),wood:canopyMap(px,w,h),x0:g.x0,z0:g.z0,step:top.step,cell:CELL,box,sight:[TILE,TILE*2].map(s=>new Horizon(top,box,s,forest))}
+  const sight=[TILE,TILE*2].map(s=>new Horizon(top,box,s,forest))
+  frei(near,planted,shore,full,land&&top.near,...sides.map(s=>s.pos))
+  return {height:heights(two,top.w,top.h),wood:canopyMap(px,w,h),x0:g.x0,z0:g.z0,step:top.step,cell:CELL,box,sight}
 }
 
 export class Lontano{
@@ -478,6 +483,10 @@ export class Lontano{
         seen.push([px,pz,hypot(px-x,pz-z),size,map,scale])
       }
     }
+    for(const q of this.rupi){
+      const dx=q.x-x,dz=q.z-z,f=dx*fx+dz*fz,pad=TILE*.75,r=hypot(dx,dz)
+      if(r<LAST&&Math.abs(dx*fz-dz*fx)*c-f*s<=pad&&f>=-pad)seen.push([q.x,q.z,r,TILE,this.rings[0][3],RING,q])
+    }
     seen.sort((a,b)=>a[2]-b[2])
     if(this.beds)return this.spread(inSight(seen,x,y,z,this.sky),x,y,z,fx,fz,c,s)
     const n=[0,0,0],put=(q,t)=>{const m=this.draws[q];if(!m)return;const a=m.geometry.attributes.plot.array,k=n[q]*3;if(k>=a.length)return;a[k]=t[0];a[k+1]=t[1];a[k+2]=t[5];n[q]++}
@@ -491,6 +500,7 @@ export class Lontano{
       p.clearUpdateRanges();p.addUpdateRange(0,n[q]*3);p.needsUpdate=true
     })
   }
+  rupi=[] // the tiles of the big rock faces (rupestri.js)
   // ---- the light game
   sow(u,carta,land,far,no,seats){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-.5,.2,0,.5,.2,0,.5,1,0,-.5,1,0],3));g.setIndex([0,1,2,0,2,3])
@@ -509,7 +519,7 @@ export class Lontano{
     const S=this.sown,cut=!S.size||hypot(x-(this.from?.[0]??1e9),z-(this.from?.[1]??1e9))>120,snow=(this.u.snowCover?.value??0)>.5,m=this.root
     this.from=[x,z];this.late=[];this.near=false;this.turns=0;let n=0,room=cut?1e9:1.5;const R=this.first?this.riparo:null;if(R)R.open=null
     for(const t of list){
-      const [px,pz,r,size,,ring]=t,key=px*4+ring*.25+pz*1e6;let q=S.get(key)
+      const [px,pz,r,size,,ring,own]=t,key=px*4+ring*.25+pz*1e6;let q=own??S.get(key)
       if(!q){
         if(room<0){this.late.push(t);if(r<(ring>3?LAST-225:ring>1?FAR-175:NEAR-65))this.near=true;continue}
         const t0=performance.now();q=this.tile(t);room-=performance.now()-t0
@@ -518,7 +528,7 @@ export class Lontano{
       // (all of it behind the wood at the road: asked where its nearest edge lies)
       if(R&&r>size*1.5){const k=1-size*.71/r;if(R.hides(x+(px-x)*k,q.lo-2,z+(pz-z)*k,q.hi-q.lo+4,size*1.42))continue}
       if((n+q.n)*16>m.instanceMatrix.array.length){const a=m.instanceMatrix.array,b=m.instanceColor.array;this.room(ceil((n+q.n)*1.4));m.instanceMatrix.array.set(a.subarray(0,n*16));m.instanceColor.array.set(b.subarray(0,n*3))}
-      const M=m.instanceMatrix.array,C=m.instanceColor.array,dx=px-x,dz=pz-z,pad=size*.75,f=dx*fx+dz*fz,side=Math.abs(dx*fz-dz*fx),deep=r+pad>1900&&!snow
+      const M=m.instanceMatrix.array,C=m.instanceColor.array,dx=px-x,dz=pz-z,pad=size*.75,f=dx*fx+dz*fz,side=Math.abs(dx*fz-dz*fx),deep=r+pad>1900&&!snow&&!own
       if(!R&&!deep&&side*c-f*s<-pad&&f>pad){M.set(q.M,n*16);C.set(q.C,n*3);n+=q.n;continue}
       for(let i=0;i<q.n;i++){
         const o=i*16,ax=q.M[o+12]-x,az=q.M[o+14]-z,af=ax*fx+az*fz

@@ -10,7 +10,8 @@ import {outlinedSpeed,dial,startAngle,sweep} from './instruments.js'
 import {Lancetta} from './lancetta.js'
 import {compass} from './navigation.js'
 import {modelOf} from './fleet.js'
-import {segno} from './pulsanti.js'
+import {tasto,detto} from './pulsanti.js'
+import {stacco} from './stacco.js'
 export {dial}
 const $=id=>document.getElementById(id)
 const text=(el,v)=>{if(el.textContent!==v)el.textContent=v}
@@ -65,9 +66,9 @@ export class HUD{
         <div class="quick">
           <button class="tapCamera" data-hold="back" aria-label="Hold for rear view">`+icon('rear',18)+`</button>
           <button class="tapCamera" data-do="camera" aria-label="Change camera">`+icon('view',18)+`</button>
-          <button data-do="sound" id="sound" aria-label="Toggle audio" title="Toggle audio · M"></button>
+          <button data-do="sound" id="sound" aria-label="Toggle audio" title="Toggle audio (M)"></button>
           <i></i>
-          <button data-do="pause" aria-label="Pause" title="Pause · Escape">`+icon('pause',18)+`</button>
+          <button data-do="pause" aria-label="Pause" title="Pause (Escape)">`+icon('pause',18)+`</button>
         </div>
         <div id="fps" hidden></div>
       </div>
@@ -218,7 +219,7 @@ export class HUD{
   }
   // The keys of the hint, or the buttons while the hands hold the controller.
   caps(){
-    const data=this.hintOf,pad=this.capsOf=!!this.pad,keys=(this.isTouch?.matches?[]:pad?data.pads?.map(segno):data.keys)||[]
+    const data=this.hintOf,pad=this.capsOf=!!this.pad,keys=(pad?data.pads?.map(tasto):this.isTouch?.matches?[]:data.keys)||[]
     $('hint').replaceChildren(...keys.map(k=>{const c=document.createElement('kbd');c.innerHTML=k;return c}),data.text)
   }
   // Points of the open combo; read from the live state, drawn when it changes.
@@ -320,7 +321,7 @@ export class HUD{
       this.current=stageKey;this.mode=s.mode
       // Real roads: "NY-23A · Sprint 2" heading to the sprint's real finish.
       const info=sprint&&real?sprintInfo(s.course):null
-      text($('place'),info?.to?(card?.shield?(/^\d/.test(card.shield)?'NY-':'')+card.shield+' · ':'')+'Sprint '+(s.course+1):sprint?s.courseName:sectionName(section))
+      text($('place'),info?.to?(card?.shield?(/^\d/.test(card.shield)?'NY-':'')+card.shield+stacco:'')+'Sprint '+(s.course+1):sprint?s.courseName:sectionName(section))
       text($('next'),info?.to?info.to:sprint?'Finish':sectionName(section+1)||(real?roadEnds.to:finishName))
       $('timer').hidden=!(s.racing||racing)
       $('standing').hidden=!racing
@@ -426,7 +427,7 @@ export class HUD{
     this.hot=fade>(this.hot?.054:.124)
     const tyre=tyreMessage(s)
     const mechanical=!!(tyre||s.engineDamage>.27||s.tyreDamage?.some(w=>w>.38))
-    const touch=this.isTouch.matches
+    const touch=this.isTouch.matches&&!this.pad,button=this.pad?detto('recover'):'R'
     // On the throttle and not moving: stuck against something. Say the way out, every time.
     if(!(real&&Math.abs(s.vel)<1.4&&s.throttle>.35&&s.started&&!s.finished&&!s.wrecked&&!(s.countdown>0))||s.time<this.loose)this.loose=s.time
     const stuck=s.time-this.loose>1.3
@@ -437,7 +438,7 @@ export class HUD{
     let mask=s.ride?.burstMask||0
     if(note)for(let i=0;i<4;i++)if(s.tyreDamage?.[i]>.38||s.ride?.wheels[i]?.pressure<.81)mask|=1<<i
     const burst=s.ride?.burstMask||0
-    const key=note?note+','+mask+','+burst+','+touch:''
+    const key=note?note+','+mask+','+burst+','+touch+','+button:''
     if(key!==this.announce){
       this.announce=key
       const el=$('signal')
@@ -446,7 +447,7 @@ export class HUD{
       if(!note){el.textContent='';el.removeAttribute('aria-label');return}
       // Only fixed HUD copy and locally computed numerical values are drawn.
       const mark=mask?axleDiagram(mask,burst):icon(this.hot&&!repair?'brake':'car',22)
-      const hint=stuck?touch?'Tap: back on the road':'Press R: back on the road':touch?'Tap to repair':'Press R to repair'
+      const hint=stuck?touch?'Tap: back on the road':'Press '+button+': back on the road':touch?'Tap to repair':'Press '+button+' to repair'
       el.setAttribute('aria-label',note+(repair?'. '+hint:''))
       el.classList.toggle('severe',!!burst||s.wrecked)
       el.innerHTML=mark+'<span><b>'+note+'</b>'+(repair?'<small>'+hint+'</small>':'')+'</span>'

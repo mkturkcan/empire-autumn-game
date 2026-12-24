@@ -15,6 +15,8 @@
 import './carattere.js'
 import {roadCards} from './road-cards.js'
 import {skyLabel} from './meridiana.js'
+import {stacco} from './stacco.js'
+import {presa} from './impugnatura.js'
 
 const {abs}=Math
 const skies=['journey','afternoon','sunset'],words=['','After rain','Rain','','Snow','Storm']
@@ -48,13 +50,13 @@ const best={}
 export const cards=(ready,last)=>drives.map((v,i)=>{
   const big=i<2
   return '<button type="button" class="iv-card '+(big?'iv-big':'iv-small')+(i===0?' selected':'')+(v.id===last?' iv-last':'')+'" data-action="drive-'+v.id+'" data-drive="'+v.id+'">'+
-    '<span class="iv-win"><span class="iv-pic"><span class="iv-move"><img class="iv-s" alt="" src="'+pictureOf(v,true)+'"'+(big?' fetchpriority="high"':'')+'>'+
-      (big?'<img class="iv-l'+(ready?' on':'')+'" alt="" src="'+(ready&&best[v.id]||pictureOf(v))+'" onload="this.classList.add(\'on\')">':'<img class="iv-l" alt="" onload="this.classList.add(\'on\')">')+'</span></span>'+
+    '<span class="iv-win"><span class="iv-pic"><span class="iv-zoom"><span class="iv-move"><img class="iv-s" alt="" src="'+pictureOf(v,true)+'"'+(big?' fetchpriority="high"':'')+'>'+
+      (big?'<img class="iv-l'+(ready?' on':'')+'" alt="" src="'+(ready&&best[v.id]||pictureOf(v))+'" onload="this.classList.add(\'on\')">':'<img class="iv-l" alt="" onload="this.classList.add(\'on\')">')+'</span></span></span>'+
       (v.weather===4||v.weather===2?'<span class="iv-fall '+(v.weather===4?'iv-snow':'iv-rain')+'"><i></i><i></i></span>':'')+'</span>'+
-    '<span class="iv-text"><b class="iv-name">'+v.name+'</b><span class="iv-where"><em>'+shieldOf(v)+'</em>'+v.title+'</span><span class="iv-look">'+(big?v.place+' &nbsp;·&nbsp; ':'')+hourOf(v)+' &nbsp;·&nbsp; '+v.model+'</span></span>'+(big?'<span class="iv-go">Drive</span>':'')+'</button>'
+    '<span class="iv-text"><b class="iv-name">'+v.name+'</b><span class="iv-where"><em>'+shieldOf(v)+'</em>'+v.title+'</span><span class="iv-look">'+(big?v.place+stacco:'')+hourOf(v)+stacco+v.model+'</span></span>'+(big?'<span class="iv-go">Drive</span>':'')+'</button>'
 }).join('')+'<span class="iv-floor"></span>'
 // Beside them while the game is loading: the way to everything else, in the words of the title page (pagine.js).
-export const rest=[['roads','Roads',roadCards.length+' real roads'],['garage','Garage','Your cars'],['settings','Settings','Graphics'],['controls','Controls','Keys']]
+export const rest=[['roads','Roads',roadCards.length+' real roads'],['garage','Garage','Your cars'],['settings','Settings','Graphics'],['controls','Controls','Keys, controller']]
 export const others=()=>rest.map(([id,name,line])=>'<button type="button" data-wish="'+id+'"><b>'+name+'</b><small>'+line+'</small></button>').join('')
 // The slow drift of a picture runs by the clock on the wall, so every copy of a card stands exactly where the one before it stood, on the next page too.
 export const phase=()=>'--phase:-'+Date.now()%52e3+'ms'
@@ -80,6 +82,8 @@ export function vicino(list,i,way){
 const page=globalThis.document,params=new URLSearchParams(globalThis.location?.search??''),still=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const load=page?.getElementById?.('load')??null,own=load?.querySelector('.iv')??null
 const list=()=>own?[...own.querySelectorAll('.iv-card')]:[]
+// The screen of a phone, by its points.
+const hand=()=>Math.min(globalThis.innerWidth,globalThis.innerHeight)<600
 const WIDE=620 // ms the card takes to become the screen (index.html, .iv-win)
 // Does the mouse only rest where a page has opened under it? The browser says "over" for the card there as if somebody had pointed at it. The answer is
 // yes until it has moved from the place where it was first seen (seen: where the hand clicked last, if somebody knows).
@@ -110,11 +114,14 @@ export const invito={
     if(big&&!big.getAttribute('src'))big.src=best[v.id]??pictureOf(v)
     const put=(s,t)=>{const e=load.querySelector(s);if(e)e.textContent=t}
     if(here||fade||fresh){put('#loadMessage',here?'':'Opening the road');put('.loadNumber','');put('#loadBytes','')}
-    put('.av-no',shieldOf(v));put('.routeName',v.name);put('.av-way',v.title+' · '+hourOf(v)+' · '+v.model)
+    put('.av-no',shieldOf(v));put('.routeName',v.name);put('.av-way',v.title+stacco+hourOf(v)+stacco+v.model)
     void own.offsetWidth // (the cards stand where they stood on the title page; from here they move)
     load.classList.add('open')
     // (not an animation of the style sheet: the sheets of the game that arrive meanwhile would start that one again)
     if(!still())load.querySelector('.av-foot')?.animate?.([{opacity:0},{opacity:1}],{duration:380,delay:fade?0:260,fill:'backwards'})
+    // (it has arrived: index.html takes away what lies behind it)
+    clearTimeout(this.settles)
+    this.settles=setTimeout(()=>{if(load.classList.contains('open')&&!load.classList.contains('done')){load.classList.add('still');load.classList.remove('rise')}},WIDE+160);this.settles.unref?.()
   },
   // A card was picked before the world is ready.
   pick(v){
@@ -130,7 +137,7 @@ export const invito={
   farewell(){
     globalThis.dispatchEvent?.(new Event('partenza'))
     const line=load?.hidden===false||!load?.querySelector?null:load.querySelector('#bar i')
-    if(line)load.style.setProperty('--loaded','.03')
+    if(line)for(const e of [line.parentNode,load.querySelector('.loadNumber')])e?.style?.setProperty('--loaded','.03')
     if(line?.animate){for(const a of line.getAnimations?.()??[])a.cancel();line.animate([{transform:'scaleX(0)'},{transform:'scaleX(.03)'}],{duration:12e3,easing:'cubic-bezier(.1,.7,.4,1)',fill:'forwards'})}
   },
   // The road of another card is another page; everything else in the address stays.
@@ -185,7 +192,10 @@ export const invito={
   lift(){
     if(!load)return
     load.classList.add('done')
-    setTimeout(()=>{if(load.classList.contains('done')){load.hidden=true;load.classList.remove('front','open','still','rise','here','sipario')}},480)
+    setTimeout(()=>{if(load.classList.contains('done')){
+      load.hidden=true;load.classList.remove('front','open','still','rise','here','sipario')
+      if(hand())for(const i of load.querySelectorAll('.iv-l')){i.removeAttribute('src');i.classList.remove('on')} // (open() brings back the one that it needs)
+    }},480)
   }
 }
 if(load?.classList.contains('front'))try{localStorage.setItem('empire-autumn-road',params.get('route'))}catch{}
@@ -230,19 +240,21 @@ if(invito.front&&!invito.chosen){
   let held='x'
   const pad=()=>{
     if(!up())return
-    const p=[...(navigator.getGamepads?.()??[])].find(p=>p?.connected)
+    let p=null;try{p=presa.look(navigator.getGamepads?.()??[])}catch{return}
     if(p){
-      const b=i=>p.buttons[i]?.pressed,[x=0,y=0]=p.axes,now=b(0)?'a':b(14)||x<-.55?'left':b(15)||x>.55?'right':b(12)||y<-.55?'up':b(13)||y>.55?'down':''
+      const b=i=>p.force[i]>.5,[x,y]=p.wheel?[0,0]:p.axes,now=b(0)?'a':b(14)||x<-.55?'left':b(15)||x>.55?'right':b(12)||y<-.55?'up':b(13)||y>.55?'down':''
       if(now!==held){if(held!=='x'){if(now==='a')choose();else if(now)go(now)}held=now}
     }
-    setTimeout(pad,p?16:400)
+    setTimeout(pad,p?16:250)
   }
   pad()
   // (after the opening film: a button that is down already belongs to the film, and a mouse that only rests chooses nothing)
   invito.desta=()=>{held='x';ruhe.again();pad()}
   // The large pictures of the small cards, once the two big ones are there: they open sharp.
-  const wide=Math.max(innerWidth,1.6*innerHeight)*(devicePixelRatio||1)>2150
+  // (a phone: two of them are enough, and the others come when they are asked for. Each is eight megabytes of its memory, the largest ones fifteen, while a road is being built)
+  const wide=!hand()&&Math.max(innerWidth,1.6*innerHeight)*(devicePixelRatio||1)>2150
   const sharp=async()=>{
+    if(hand())return
     for(const e of list()){
       const v=driveOf(e.dataset.drive),i=e.querySelector('.iv-l'),src=wide?pictureOf(v).replace('.webp','-w.webp'):pictureOf(v),n=new Image()
       if(i.getAttribute('src')===src)continue

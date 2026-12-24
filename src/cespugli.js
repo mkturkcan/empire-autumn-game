@@ -4,6 +4,7 @@
 // from the solved rock of salto.js. They move with the wind of pioggia.js.
 import * as T from 'three'
 import {ventoGLSL} from './vento.js'
+import {Elenco,posto,corto} from './elenco.js'
 
 const {abs,min,max,floor,hypot,sqrt,sin,cos}=Math
 const hash=(a,b=0,c=0)=>{const v=Math.sin(a*12.9898+b*78.233+c*37.719)*43758.5453;return v-floor(v)}
@@ -21,11 +22,11 @@ const RIM=[-.5,0,.05,.36,.55,0,.05,-.36]
 // there the plants are seen: the farther, the fewer and larger the leaves.
 const BUSH=[[[.36,.05,.025],[.42,.1,.03],[.3,.035,.03]],[[.44,.26,.05],[.37,.2,.04],[.3,.19,.05]],[[.055,.085,.028],[.075,.1,.03],[.05,.065,.024]]]
 export function cespugli(S,far=()=>20){
-  const {at,X,Z,DX,DZ,TT,E,front,ends,K,NT,wide,half,seed,ground}=S,ix=[]
+  const {at,X,Z,DX,DZ,TT,E,front,ends,K,NT,wide,half,seed,ground}=S,ix=new Elenco(Uint32Array)
   const place=(s,t)=>[at(X,s)-at(DZ,s)*t,at(Z,s)+at(DX,s)*t]
   let cap=8192,nv=0,p=new Float32Array(3*cap),n=new Int8Array(4*cap),c=new Uint16Array(4*cap)
   const put=(x,y,z,nx,ny,nz,r,g,b,sway)=>{
-    if(nv===cap){cap*=2;const q=[p,n,c].map(a=>{const b=new a.constructor(2*a.length);b.set(a);return b});[p,n,c]=q}
+    if(nv===cap){cap*=2;const q=[p,n,c].map(a=>posto(a,2*a.length));[p,n,c]=q}
     const i=3*nv,j=4*nv;p[i]=x;p[i+1]=y;p[i+2]=z;n[j]=127*nx;n[j+1]=127*ny;n[j+2]=127*nz
     c[j]=59577*min(1.1,r);c[j+1]=59577*min(1.1,g);c[j+2]=59577*min(1.1,b);c[j+3]=59577*min(1.1,sway);return nv++
   }
@@ -96,9 +97,9 @@ export function cespugli(S,far=()=>20){
   }
   const o=new T.BufferGeometry()
   // (normals in bytes, colour and sway in 16 bits of 0..1.1)
-  o.setAttribute('position',new T.BufferAttribute(p.slice(0,3*nv),3));o.setAttribute('normal',new T.BufferAttribute(n.slice(0,4*nv),4,true));o.setAttribute('foglia',new T.BufferAttribute(c.slice(0,4*nv),4,true))
-  o.setIndex(nv>65535?new T.Uint32BufferAttribute(ix,1):new T.Uint16BufferAttribute(ix,1));if(nv)o.computeBoundingSphere()
-  o.userData.plants=count
+  o.setAttribute('position',new T.BufferAttribute(posto(p,3*nv),3));o.setAttribute('normal',new T.BufferAttribute(posto(n,4*nv),4,true));o.setAttribute('foglia',new T.BufferAttribute(posto(c,4*nv),4,true))
+  o.setIndex(new T.BufferAttribute(corto(ix.fine(),nv),1));if(nv)o.computeBoundingSphere()
+  o.userData.plants=count;o.userData.sola=true // (nobody else has these lists: scarico.js)
   return o
 }
 const vertex=/*glsl*/`

@@ -17,6 +17,7 @@ export class Feedback{
   serial=0
   water=0
   burn=false
+  gain=1 // (Settings, Controller: vibration)
   attach(pad){
     const candidate=pad?.connected&&pad?.vibrationActuator
     const driver=candidate&&typeof candidate.playEffect==='function'?candidate:null
@@ -39,6 +40,8 @@ export class Feedback{
     const kick=kind==='near'?.34:kind==='pass'?.3:kind==='launch'?.42:big?.24:0
     if(kick){this.weight=max(this.weight,kick);this.next=0}
   }
+  // One short knock, to feel how strong it is now.
+  probe(pad,gain){try{pad?.vibrationActuator?.playEffect?.('dual-rumble',{duration:170,startDelay:0,strongMagnitude:.7*gain,weakMagnitude:.45*gain})?.catch?.(()=>{})}catch{}}
   impact(data){
     if(!this.driver||this.failed||data.scrape)return
     const hit=clamp(data.deltaV/17,.02,1)
@@ -85,14 +88,14 @@ export class Feedback{
   }
   flush(now){
     if(!this.driver||this.failed||now<this.next||max(this.weak,this.strong)<.046)return
-    const strongMagnitude=min(.86,this.strong),weakMagnitude=min(.75,this.weak)
+    const {gain}=this,strongMagnitude=min(.86,this.strong)*gain,weakMagnitude=min(.75,this.weak)*gain
     this.next=now+46
     this.until=now+63
     const id=this.serial
     const fail=()=>{if(id===this.serial)this.failed=true}
     try{
       const pattern={duration:63,startDelay:0,weakMagnitude,strongMagnitude}
-      if(this.triggers){pattern.leftTrigger=min(.6,this.left);pattern.rightTrigger=min(.6,this.right)}
+      if(this.triggers){pattern.leftTrigger=min(.6,this.left)*gain;pattern.rightTrigger=min(.6,this.right)*gain}
       this.driver.playEffect(this.triggers?'trigger-rumble':'dual-rumble',pattern)?.catch?.(fail)
     }catch{fail()}
   }

@@ -15,6 +15,7 @@ import {bankGrid,COLS} from './rilievo.js'
 import {cuts} from './verge-ground.js'
 import {lite} from './leggero.js'
 import {groundUniforms} from './terreno.js'
+import {Elenco,corto} from './elenco.js'
 
 const {abs,min,max,floor,hypot,sqrt,exp}=Math,mix_=(a,b,t)=>a+(b-a)*t
 const hash=(a,b=0,c=0)=>{const v=Math.sin(a*12.9898+b*78.233+c*37.719)*43758.5453;return v-floor(v)}
@@ -345,7 +346,7 @@ export function masse(S){
     if(k)for(let j=0;j<NT;j++)b[j]=max(b[j],wet[k-1][j]*(.93-.3*smooth(half*.75,half*1.5,abs(TT(j)))))
     wet.push(b)
   }
-  const R={p:[],n:[],a:[],b:[],c:[],i:[]},W={p:[],n:[],a:[],b:[],c:[],i:[],lembo:true}
+  const liste=()=>{const o={i:new Elenco(Uint32Array)};for(const k of 'pnabc')o[k]=new Elenco(Float32Array);return o},R=liste(),W={...liste(),lembo:true}
   // rows: one strip as [[x,y,z],...] per row; normals within a strip only, so
   // every edge of a bed stays sharp.
   // gap: columns where the front jumps by a joint. No surface is averaged
@@ -361,7 +362,7 @@ export function masse(S){
       if(l>1e-7){nx/=l;ny/=l;nz/=l}else{nx=0;ny=1;nz=0}
       const f=A(r,j),h=B(r,j)
       O.p.push(P[0],P[1],P[2]);O.n.push(nx,ny,nz);O.a.push(f[0],f[1],f[2],f[3]);O.b.push(h[0],h[1],h[2],h[3]);if(O.lembo)O.c.push(open?A(r,from[j])[0]:-99,open?A(r,to[j])[0]:99,from[j]*.137%1);else if(C){const q=C(r,j);O.c.push(q[0],q[1],clamp(P[1]-S.ground(P[0],P[2]),-1,4))}
-      if(r&&j&&!(open&&gap?.[j])){const e=base+r*NT+j,f=e-NT;if(O.lembo&&max(O.a[4*e+3],O.a[4*e-1],O.a[4*f+3],O.a[4*f-1])<2e-5)continue;O.i.push(f-1,f,e-1,e-1,f,e)}
+      if(r&&j&&!(open&&gap?.[j])){const e=base+r*NT+j,f=e-NT;const q=O.a.a;if(O.lembo&&max(q[4*e+3],q[4*e-1],q[4*f+3],q[4*f-1])<2e-5)continue;O.i.push(f-1,f,e-1,e-1,f,e)}
     }
   }
   const jumps=e=>front.map(F=>{const g=new Uint8Array(NT+1);for(let j=1;j<NT;j++)g[j]=abs(F[j]-F[j-1])>e?1:0;return g}),gaps=jumps(.42),rips=jumps(.2)
@@ -900,9 +901,8 @@ export function saltoMaterials(uniforms,common){
 }
 export function geometry(M,a,b,c){
   const g=new T.BufferGeometry(),n=M.p.length/3
-  g.setAttribute('position',new T.Float32BufferAttribute(M.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(M.n,3))
-  g.setAttribute(a,new T.Float32BufferAttribute(M.a,4));g.setAttribute(b,new T.Float32BufferAttribute(M.b,4))
-  if(c)g.setAttribute(c,new T.Float32BufferAttribute(M.c,3))
-  g.setIndex(n>65535?new T.Uint32BufferAttribute(M.i,1):new T.Uint16BufferAttribute(M.i,1));g.computeBoundingSphere()
+  const put=(name,list,k)=>g.setAttribute(name,new T.BufferAttribute(list.fine(),k))
+  put('position',M.p,3);put('normal',M.n,3);put(a,M.a,4);put(b,M.b,4);if(c)put(c,M.c,3)
+  g.setIndex(new T.BufferAttribute(corto(M.i.fine(),n),1));g.computeBoundingSphere();g.userData.sola=true // (nobody else has these lists: scarico.js)
   return g
 }

@@ -9,6 +9,7 @@
 import * as T from 'three'
 import {intera} from './primo.js'
 import {apparecchio} from './leggero.js'
+import {frei} from './frei.js'
 
 const {abs,min,max,ceil,hypot}=Math
 export const BLOCK=64
@@ -61,9 +62,10 @@ function taglia(w,h,B,X,x0,y0,e,put){
 // unit the limits have; 1e9 where the point has to stay (an edge that something else is sewn to).
 export function dirada(w,h,off,limits,B=16){
   const out=(x,y)=>x<0||y<0||x>=w||y>=h,E=intera(errori(w,h,B,(i,j,ai,aj,bi,bj)=>out(ai,aj)||out(bi,bj)?1e9:off(j*w+i,aj*w+ai,bj*w+bi)))
-  return limits.map(e=>{
+  const lists=limits.map(e=>{
     const l=[];for(let y=0;y<h-1;y+=B)for(let x=0;x<w-1;x+=B)taglia(w,h,B,E,x,y,e,(ax,ay,bx,by,cx,cy)=>{if(!out(ax,ay)&&!out(bx,by)&&!out(cx,cy))l.push(ay*w+ax,by*w+bx,cy*w+cx)})
     return l})
+  frei(E);return lists
 }
 
 // From how many metres on each of the coarser levels is good.
@@ -102,12 +104,12 @@ export function* schiarisci({w,h,z,cell,near,pin=null,pinned=1800,rim=.6,flip=fa
     if(close>1e8)continue
     yield
     const levels=[];let was=1e9
-    const put=(e,idx)=>{if(idx.length&&idx.length<.85*was){levels.push({e,idx});was=idx.length}}
+    const put=(e,idx)=>{if(idx.length&&idx.length<apparecchio.thin*was){levels.push({e,idx});was=idx.length}}
     put(0,cut(Q,x,y,scarto))
     for(const d of FROM)if(d>1.2*close)put(scarto*d,cut(d<pinned?E:free,x,y,scarto*d))
     if(levels.length)blocks.push({i:x,j:y,levels})
   }
-  return blocks
+  frei(free,E,Q);return blocks
 }
 
 // pieces: [{x,y,z,r,levels:[{e,start,count}],spots}], a sphere round each, finest level first, start and count in indices. With land (orizzonte.js)

@@ -389,7 +389,8 @@ test('The paddle setting handles both keyboard and controller and keeps rear vie
     a.input.read();s.tick()
     assert.equal(s.gear,2)
     pad.axes[3]=.94
-    assert(a.input.read().back)
+    assert(Math.abs(a.input.read().orbit)>3) // the stick pulled back: the camera stands ahead of the car
+    pad.axes[3]=0
     a.action('pause')
     await m.act('settings');await m.act('set-gearbox')
     assert(!s.manual&&by('paddles').hidden)

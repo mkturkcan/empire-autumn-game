@@ -6,6 +6,7 @@
 import {Quaternion,Vector3} from 'three'
 import {PAVE,LENGTH,clamp,smooth,real,timeStr} from './route.js'
 import {sees,stake,arrivo} from './appostamento.js'
+import {stacco} from './stacco.js'
 
 const {abs,cos,exp,max,min,sign,PI}=Math
 const STEP=1/60,KEEP=80,ROOM=KEEP*60        // the last 80 s are kept
@@ -364,6 +365,6 @@ export class Moviola{
     if(!el||el.textContent&&t>=this.told&&t-this.told<.2)return
     this.told=t
     const us=this.app.prefs.imperial,clock=min(this.app.state.runTime,max(0,this.began-this.first+t-this.lead))
-    el.textContent=(this.cast.length>1?places[this.place]+' of '+this.cast.length+'  ·  ':'')+Math.round(abs(this.state.vel)*3.6*(us?.621371:1))+(us?' mph':' km/h')+'  ·  '+timeStr(clock)
+    el.textContent=(this.cast.length>1?places[this.place]+' of '+this.cast.length+stacco:'')+Math.round(abs(this.state.vel)*3.6*(us?.621371:1))+(us?' mph':' km/h')+stacco+timeStr(clock)
   }
 }

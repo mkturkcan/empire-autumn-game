@@ -21,6 +21,8 @@ import * as T from 'three'
 import {real} from './route.js'
 import {mix as flora,mixGLSL} from './miscela.js'
 import {rich} from './leggero.js'
+import {sgombera} from './sgombero.js'
+import {frei,nur} from './frei.js'
 
 const f=x=>x.toFixed(3),sr=Math.sin(real?.rot??0),cr=Math.cos(real?.rot??0),bare=flora?.bare??[0,0]
 // The tree tops, 128 m square and seamless, half a metre a texel. Layer 0 round
@@ -54,10 +56,11 @@ export function mantoMap(){
       px[o]=Math.round(255*Math.min(1,h[p]));px[o+1]=0;for(let e=0;e<4;e++)px[o+8*n*n+e]=id[p]>>>8*e&255;px[o+2]=Math.round(127.5-127.5*gx/l);px[o+3]=Math.round(127.5-127.5*gz/l)
     }
   }
+  frei(h,id);nur(px)
   map=new T.DataArrayTexture(px,n,n,4)
   map.format=T.RGBAFormat;map.wrapS=map.wrapT=T.RepeatWrapping;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter
   map.generateMipmaps=true;map.unpackAlignment=4;map.name='Versante • tree tops';map.needsUpdate=true
-  return map
+  return sgombera(map)
 }
 export function versanteUniforms(u){
   u.manto??={value:mantoMap()}

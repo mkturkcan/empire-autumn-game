@@ -1,3 +1,4 @@
+import {held} from './pezzi.js'
 import {PrivateLink,arrival,normalizeCode,roomText,validTicket} from './private-link.js'
 import {RoadPair,readFrame} from './road-pair.js'
 import {scanCode} from './invite-qr.js'
@@ -5,6 +6,7 @@ import {sections,stageAt,STAGE,LENGTH,clamp} from './route.js'
 import {lineup,inFila} from './motor.js'
 import {icon} from './icons.js'
 import {pacco} from './deposito.js'
+import {stacco} from './stacco.js'
 
 const hostStore='empire-autumn-host-v1',roomStore='empire-autumn-drive-v1'
 const $=id=>document.getElementById(id)
@@ -185,7 +187,7 @@ export class Duo{
     const msg=stale||!t.active?(this.locked?'Joining':'Reconnecting'):
       t.finished?'At the finish':t.paused?'Paused':t.wrecked?'Recovering':
       gap<3?'Alongside':distance+(d>0?' ahead':' behind')
-    return (l.host?'P2':'P1')+'  ·  '+msg
+    return (l.host?'P2':'P1')+stacco+msg
   }
   forgetDrive(){
     remember('sessionStorage',roomStore,null)
@@ -245,6 +247,7 @@ export class Duo{
     if(name!=='forget')this.confirmForget=false
     if(name==='create'||name==='replace'){await this.connect('create',name==='replace');return}
     if(name==='join'){await this.connect('join');return}
+    if(name==='write'){a.menu.write($('driveCode'),{signs:'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',places:12,groups:4});return} // (with a controller: lettere.js)
     if(name==='admit'&&l?.pin&&l.host){
       this.busy=true;this.notice=''
       try{await l.admit()}catch(e){this.notice=errors[e.message]||errors.network}
@@ -262,7 +265,7 @@ export class Duo{
       this.refresh(true);$('inviteUrl')?.select();return
     }
     if(name==='share'&&this.waiting){
-      try{await navigator.share({title:'Empire Autumn · Private drive',url:this.invitation})}
+      try{await navigator.share({title:'Empire Autumn, private drive',url:this.invitation})}
       catch(e){if(e.name!=='AbortError')return this.act('copy')}
       return
     }
@@ -305,10 +308,10 @@ export class Duo{
         body='<p class="driveLead">'+(l.host?'Check both screens':'Waiting for the host')+'</p>'+
           '<div class="verifyDrive">'+pairCode(pin)+'<p class="driveNote">'+(l.host?'Start only if the other driver sees these digits.':'Show these digits to the host to confirm your place.')+'</p></div>'+
           (l.host?row('admit','Start together','resume',true):'')+
-          '<p class="driveNote">'+location+' · Two drivers</p>'
+          '<p class="driveNote">'+location+stacco+'Two drivers</p>'
       }else if(l.host){
         body='<div class="inviteBlock">'+scanCode(this.invitation)+'<div><span class="driveTag">Invitation code</span>'+
-          '<strong class="roomCode">'+roomText(l.code)+'</strong><p class="driveNote">'+location+' · <span id="expiry"></span> left</p></div></div>'+
+          '<strong class="roomCode">'+roomText(l.code)+'</strong><p class="driveNote">'+location+stacco+'<span id="expiry"></span> left</p></div></div>'+
           row('copy','Copy invite link','duoCopy',true)+(navigator.share?row('share','Share invitation','duoShare'):'')+
           (this.showUrl?'<input id="inviteUrl" readonly aria-label="Invitation link">':'')
       }
@@ -317,7 +320,7 @@ export class Duo{
     }else if(this.joinForm){
       body='<label for="driveCode" class="driveTag">Invitation code</label>'+
         '<input id="driveCode" placeholder="XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="160" enterkeyhint="go" value="'+normalizeCode(this.code)+'">'+
-        row('join','Request to join','duo',true)+car+
+        (held()?row('write','Write the code','duoKey'):'')+row('join','Request to join','duo',true)+car+
         (this.host?row('switch','Host instead','duoKey'):'')+
         '<p class="driveNote">Enter a code or open an invite link. You’ll see four matching digits before either car joins the road.</p>'
     }else{

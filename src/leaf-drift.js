@@ -1,9 +1,11 @@
 import * as T from 'three'
-import {SPAN,blend,forests,towns,tunnels,bridges,ranges,roadPoint,TAU,smooth,clamp} from './route.js'
+import {SPAN,blend,forests,towns,tunnels,bridges,ranges,real,roadPoint,TAU,smooth,clamp} from './route.js'
 import {bladeWidths} from './leaf-blade.js'
 import {drainAt,studAt} from './road-detail.js'
 
 const {abs,min,max,floor,sin,cos,sqrt}=Math
+// Length of a leaf on the real roads: sugar maple, red maple, birch, aspen (leaves.js, shapes; as in foglie.js).
+const lengths=[.105,.08,.064,.052]
 export const stride=8,airLimit=11,litterLimit=68
 
 // Resettable version of route.random. Refill a pooled verge cell without
@@ -51,10 +53,11 @@ export function fillAir(cell,i,rng){
     q.h=7.06+rng.next()*5.13
     q.rate=(.751+rng.next()*.676)/q.h
     q.start=rng.next()
-    q.size=.067+rng.next()*.079
+    const big=rng.next()
     q.p=rng.next()*TAU
     q.swirl=4.96+rng.next()*3.21
     q.kind=floor(q.p*4)&3
+    q.size=real?lengths[q.kind]*(1+.8*big):.067+big*.079 // (leaves.js, fall: .72 of it)
     q.tone=floor(rng.next()*9)
     q.shade=.94+.085*q.start
   }
@@ -163,7 +166,6 @@ export function fillLitter(cell,i,rng){
 
 // The light game on a real road: what lies on the asphalt, by the rules of foglie.js, which only the full game has. Few in the wheel tracks, more
 // between them, most beyond the edge line; here they have gathered, there the road is nearly bare. At most many of them on eight metres.
-const lengths=[.105,.08,.064,.052]
 export function strew(cell,i,rng,many){
   cell.id=i
   cell.count=0

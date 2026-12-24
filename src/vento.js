@@ -39,6 +39,7 @@
 import * as T from 'three'
 import {real,realCover,farHeight,landCover} from './route.js'
 import {lite,prati} from './leggero.js'
+import {sgombera} from './sgombero.js'
 
 const {sin,cos,exp,sqrt,abs,min,max,floor,round,pow,hypot,atan2,log2,tanh,PI}=Math
 const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x
@@ -59,6 +60,9 @@ const LIMBS={at:10,f:[.55,.72,.95,1.25,1.65],z:[.07,.07,.07,.075,.08]}
 export const STALKS=15,AIR=16,LAYERS=17 // 15: tall stalks 1.05 Hz, short grass 1.9 Hz   16: the air itself
 export {LEAFY,STIFF,LIMBS}
 const STRATI=prati?[LEAFY.at+1,STALKS,AIR]:[LEAFY.at+1] // what the light game takes along (ventoAria): how a trunk sways; on a strong Mac how stalks do and the air besides
+
+// Where a sheet lies in the table. The light game lays out only those it reads, 1.2 MB of 6.7.
+const POSTI=lite?[...new Set([...STRATI,AIR])]:null,posto=q=>POSTI?POSTI.indexOf(q):q
 
 // ---------------------------------------------------------------- the air
 // Turbulence: octaves of periodic noise, amplitude falling with the cube root
@@ -140,7 +144,7 @@ export const DRAG=1.7 // leaves fold up in the wind: less than the square of its
 let tavola=null
 export function table(){
   if(tavola)return tavola
-  const {u,v}=aria(),N=NT*NL,data=new Float32Array(N*4*LAYERS),fx=new Float32Array(N),fy=new Float32Array(N),part=q=>data.subarray(q*N*4,(q+1)*N*4)
+  const {u,v}=aria(),N=NT*NL,data=new Float32Array(N*4*(POSTI?.length??LAYERS)),fx=new Float32Array(N),fy=new Float32Array(N),part=q=>data.subarray(posto(q)*N*4,(posto(q)+1)*N*4)
   let mean=0
   for(let i=0;i<N;i++){const s=hypot(u[i],v[i]),p=pow(s,DRAG-1);fx[i]=u[i]*p;fy[i]=v[i]*p;mean+=fx[i]}
   mean/=N;for(let i=0;i<N;i++){fx[i]/=mean;fy[i]/=mean}
@@ -176,7 +180,7 @@ export function sheet(q,t,y,out=[0,0,0,0]){
   const D=table(),N=NT*NL,a=mod(t/DT-.5,NT),b=mod(y/LANE-.5,NL),i=floor(a),j=floor(b),s=a-i,r=b-j,i1=(i+1)%NT,j1=(j+1)%NL,q0=min(LAYERS-1,floor(q)),h=min(1,q-q0)
   for(let c=0;c<4;c++){
     const g=o=>(D[4*(o+j*NT+i)+c]*(1-s)+D[4*(o+j*NT+i1)+c]*s)*(1-r)+(D[4*(o+j1*NT+i)+c]*(1-s)+D[4*(o+j1*NT+i1)+c]*s)*r
-    out[c]=h>0?g(q0*N)*(1-h)+g((q0+1)*N)*h:g(q0*N)
+    out[c]=h>0?g(posto(q0)*N)*(1-h)+g(posto(q0+1)*N)*h:g(posto(q0)*N)
   }
   return out
 }
@@ -253,14 +257,14 @@ class Vento{
   constructor(){this.hold=null;this.dir=DIR;this.U=6.1;this.front=frontSpeed(6.1);this.shift=0;this.on=1;this.clock=0;this.x=0;this.z=0;this.o=[0,0,0,0];this.s=[0,0,0,0];this.e={k:1,floor:1,x:DIR[0],z:DIR[1]};this.a={speed:0,x:DIR[0],z:DIR[1],gust:0,lift:0};this.gust=0;this.speed=0;this.pari=0;this.prima=new Float64Array(32);this.vicini=[-1,-1]}
   uniforms(){
     if(this.u)return this.u
-    const m=land(),q=new T.DataTexture(m.px,m.w,m.h,T.RGBAFormat);q.minFilter=q.magFilter=T.LinearFilter;q.wrapS=q.wrapT=T.ClampToEdgeWrapping;q.needsUpdate=true;q.name='Vento • land'
+    const m=land(),q=new T.DataTexture(m.px,m.w,m.h,T.RGBAFormat);q.minFilter=q.magFilter=T.LinearFilter;q.wrapS=q.wrapT=T.ClampToEdgeWrapping;q.needsUpdate=true;q.name='Vento • land';sgombera(q)
     let t=null,aria=null
     // (the light game: trees, and on a strong Mac grass, feel the fronts as they come. Its sheets, STRATI, lie one over the other in a flat picture, each with one lane
     // more on either side, for the filter to go round)
     if(lite){
       const D=table(),R=NL+2,h=new Uint16Array(NT*R*4*STRATI.length)
-      for(let l=0;l<STRATI.length*R;l++){const from=4*NT*(STRATI[floor(l/R)]*NL+(l%R+NL-1)%NL),to=4*NT*l;for(let i=0;i<4*NT;i++)h[to+i]=T.DataUtils.toHalfFloat(D[from+i])}
-      aria=new T.DataTexture(h,NT,STRATI.length*R,T.RGBAFormat,T.HalfFloatType);aria.minFilter=aria.magFilter=T.LinearFilter;aria.wrapS=T.RepeatWrapping;aria.generateMipmaps=false;aria.needsUpdate=true;aria.name='Vento • air over the grass'
+      for(let l=0;l<STRATI.length*R;l++){const from=4*NT*(posto(STRATI[floor(l/R)])*NL+(l%R+NL-1)%NL),to=4*NT*l;for(let i=0;i<4*NT;i++)h[to+i]=T.DataUtils.toHalfFloat(D[from+i])}
+      aria=new T.DataTexture(h,NT,STRATI.length*R,T.RGBAFormat,T.HalfFloatType);aria.minFilter=aria.magFilter=T.LinearFilter;aria.wrapS=T.RepeatWrapping;aria.generateMipmaps=false;aria.needsUpdate=true;aria.name='Vento • air over the grass';sgombera(aria)
     }
     if(!lite){
       const D=table(),h=new Uint16Array(D.length);for(let i=0;i<D.length;i++)h[i]=T.DataUtils.toHalfFloat(D[i])

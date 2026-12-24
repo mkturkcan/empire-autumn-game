@@ -50,6 +50,11 @@ test('The offline copy goes on where its unpacking ended; without animations the
   assert.equal(values[0],.21);assert.equal(values.at(-1),1);assert.equal(label.textContent,'Ready')
   assert.deepEqual(values,[...values].sort((a,b)=>a-b))
 })
+test('The number beside the bar says what the bar shows',()=>{
+  const said={},style=k=>({setProperty:(name,v)=>{assert.equal(name,'--loaded');said[k]=+v}}),bar={parentNode:{style:style('bar')}},number={style:style('number')}
+  const report=attesa({hidden:false,classList:{contains:()=>false},querySelector:s=>s==='.loadNumber'?number:bar},{},false)
+  for(const v of [0,.3,.8,1]){report(v,'Loading');assert.equal(said.number,said.bar);assert(said.bar>=v)}
+})
 test('The curve starts where the bar stands and ends under the mark',()=>{
   const o={p:.2,s:.4,v:.03,top:.6}
   assert.equal(creep(o,0),.2);assert(creep(o,.6)>.4);assert(creep(o,1e3)<=.6);assert(creep({...o,top:.1},9)<=.4+1e-9)

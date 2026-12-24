@@ -65,7 +65,7 @@ function tratta(Q,line,ph,W,wood){
     const a=line[Math.max(0,i-1)],b=line[Math.min(n-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,m=Math.hypot(dx,dz)||1,H=k=>hash(p.d*.37+k*1.7,k),town=!!ranges(p.d,towns,30)
     // t along the line, n across it, toward the road
     const tx=dx/m,tz=dz/m,s=p.l>0?1:-1,F=frame(p.x,p.z,tx,tz,tz*s*(1),-tx*s);p.F=F;p.town=town
-    const c=Q.cell(p.x,p.z),X=Q.near(p.x,p.z),y=p.y,t=y+p.h,lean=.012*(H(1)-.5),M=c.D,P=sty(C.PALO,(H(2)<.35?[.27,.255,.235]:H(2)<.78?[.21,.178,.148]:[.13,.097,.071]).map(v=>v*(.85+.3*H(5))),{g:y,e:t,seed:H(3)*240|0}),top=[p.x+lean*p.h,t,p.z+lean*p.h*.6]
+    const c=Q.cell(p.x,p.z),X=Q.near(p.x,p.z),y=p.y,t=y+p.h,lean=.012*(H(1)-.5),M=c.D,P=sty(C.PALO,(H(2)<.35?[.128,.121,.112]:H(2)<.78?[.1,.084,.07]:[.06,.045,.034]).map(v=>v*(.85+.3*H(5))),{g:y,e:t,seed:H(3)*240|0}),top=[p.x+lean*p.h,t,p.z+lean*p.h*.6]
     p.t=t;if(posato(p.x,p.z,-.1,1)&&!marciapiedi.some(w=>w[1]===s&&w[0]<=p.d+.6&&w[0]+w[4]>=p.d-.6))pozzetto(c.G,p.x,p.z,H(9))
     tube(M,[p.x,y-.4,p.z],top,.165,.105,14,P);tornio(M,top[0],top[2],[[.105,t],[.09,t+.03],[0,t+.05]],8,P)
     tube(c.F,[p.x,y-.4,p.z],top,.17,.12,4,P)
@@ -73,7 +73,7 @@ function tratta(Q,line,ph,W,wood){
     const arm=t-.42,I=(o,h)=>{const q=at(F,0,o,0);tornio(X,q[0],q[2],[[.02,h],[.07,h+.14],[.052,h+.24],[0,h+.29]],5,tr(H(4)<.6?[.2,.11,.07]:[.4,.42,.43]))}
     p.pr=ph===3?[[-1.08,arm+.33],[0,t+.32],[1.08,arm+.33]]:[[0,t+.32]]
     I(0,t+.03)
-    if(ph===3){box(M,F,-.06,.05,-1.22,1.22,arm-.06,arm+.06,sty(C.PALO,[.26,.235,.205],{seed:p.d%97|0,paint:1}),'fblrtd');box(c.F,F,-.06,.06,-1.22,1.22,arm-.06,arm+.06,P,'lrtd')
+    if(ph===3){box(M,F,-.06,.05,-1.22,1.22,arm-.06,arm+.06,sty(C.PALO,[.125,.115,.102],{seed:p.d%97|0,paint:1}),'fblrtd');box(c.F,F,-.06,.06,-1.22,1.22,arm-.06,arm+.06,P,'lrtd')
       for(const e of [-1,1]){beam(M,at(F,.08,e*.62,arm-.05),at(F,.08,e*.1,arm-.68),.035,steel,.012);I(e*1.08,arm+.05)}}
     p.nu=[[.16,t-1.75]];box(X,F,-.05,.05,.1,.2,t-1.8,t-1.7,tr([.4,.42,.43]),'fblrtd')
     const can=town?i%3===1:i%6===2
@@ -104,11 +104,11 @@ const serviti=new Set()
 // The wall as it was built on the line through a point along n at height y:
 // metres outward from the point, null where there is none.
 function tocca(Q,x,z,nx,nz,y){
-  if(!Q.muri){Q.muri=[];Q.houses?.traverse?.(m=>{if(m.isMesh&&m.name==='detail'&&m.geometry.index){m.updateWorldMatrix(true,false);const g=m.geometry,e=m.matrixWorld.elements,s=g.boundingSphere??(g.computeBoundingSphere(),g.boundingSphere);Q.muri.push({p:g.attributes.position.array,I:g.index.array,x:e[12],y:e[13],z:e[14],cx:s.center.x+e[12],cz:s.center.z+e[14],r:s.radius})}})}
+  if(!Q.muri){Q.muri=[];Q.houses?.traverse?.(m=>{if(m.isMesh&&m.name==='detail'&&m.geometry.index){m.updateWorldMatrix(true,false);const g=m.geometry,e=m.matrixWorld.elements,s=g.boundingSphere??(g.computeBoundingSphere(),g.boundingSphere);Q.muri.push({g,x:e[12],y:e[13],z:e[14],cx:s.center.x+e[12],cz:s.center.z+e[14],r:s.radius})}})}
   if(!Q.muri.length)return 0
   let best=null
   for(const m of Q.muri){if(Math.hypot(m.cx-x,m.cz-z)>m.r+3)continue
-    const {p,I}=m,X=x-m.x,Y=y-m.y,Z=z-m.z
+    const p=m.g.attributes.position.array,I=m.g.index.array,X=x-m.x,Y=y-m.y,Z=z-m.z // (asked for only now: on a phone most houses lie packed, cantina.js)
     for(let i=0;i<I.length;i+=3){const a=I[i]*3,dx=p[a]-X,dz=p[a+2]-Z;if(dx>12||dx<-12||dz>12||dz<-12)continue
       let n=0,ax=0,az=0,bx=0,bz=0;for(let j=0;j<3;j++){const u=I[i+j]*3,v=I[i+(j+1)%3]*3,h=p[u+1],k=p[v+1];if(h>Y===k>Y)continue;const t=(Y-h)/(k-h),qx=p[u]+(p[v]-p[u])*t-X,qz=p[u+2]+(p[v+2]-p[u+2])*t-Z;if(n++){bx=qx;bz=qz}else{ax=qx;az=qz}}
       if(n!==2)continue

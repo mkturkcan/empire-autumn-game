@@ -4,7 +4,8 @@
 // see, undo, compare, buy, share, and a camera that walks to what changes.
 import {lineup,rimessa,inFila} from './motor.js'
 import {parata,posa,scheda,css as parataCss} from './parata.js'
-import {tabs,adjust,slider,swatches,tile,meter,hints,topBar,row} from './pezzi.js'
+import {tabs,adjust,slider,swatches,tile,meter,hints,topBar,row,held as withPad} from './pezzi.js'
+import {Lettere} from './lettere.js'
 import {icon} from './icons.js'
 import {OrbitGesture} from './orbit.js'
 import {interiorFirst,limitView,photoView} from './photo-views.js'
@@ -18,6 +19,7 @@ import {consegna,archivio,misure} from './allestimento.js'
 import {ruota,pannello} from './officina-figure.js'
 import {fianco} from './fianco.js'
 import {riposo} from './invito.js'
+import {stacco} from './stacco.js'
 
 const {sin,cos,tan,atan,exp,max,min,abs,hypot,round,PI}=Math
 // More cars than the first six stand in a line-up below the picture (parata.js).
@@ -185,6 +187,14 @@ export class OfficinaPagina{
   }
   leave(){this.app.audio.cue('back');this.close();this.back?.()}
   touch(){this.touched=now()}
+  // The right stick and the triggers of a controller (menu.js): round the car and nearer, as far as they are pushed.
+  stroll(turn,tilt,near,dt){
+    if(!this.el||this.letters||!turn&&!tilt&&!near)return false
+    const o=this.orbit;this.touch();this.goal=null;this.stirred=now()
+    if(o.seat){o.azimuth+=turn*dt*1.5;o.pitch+=tilt*dt*.8;o.fov=clamp(o.fov*exp(-near*dt*.9),30,66);limitView(o)}
+    else{o.azimuth+=turn*dt*2.1;o.pitch=clamp(o.pitch+tilt*dt*1.1,.02,1.2);o.radius=clamp(o.radius*exp(-near*dt*1.1),2.2,max(11,o.radius))}
+    this.app.invalidate();return true
+  }
 
   // --- camera -------------------------------------------------------------------
   go(stand,at_once=false){
@@ -252,7 +262,7 @@ export class OfficinaPagina{
     g.fov=2*atan(max((e[1]-e[0])/(2*aspect*(F.x1-F.x0)),(e[3]-e[2])/(2*(F.y1-F.y0)))*r/g.radius)*180/PI
   }
   get roaming(){return !this.orbit.seat&&now()-this.touched>14&&!this.app.reducedMotion?.matches&&document.activeElement?.type!=='text'}
-  get moving(){return !!this.el&&(!!this.goal||this.roaming||!!this.app.game.filo?.busy)}
+  get moving(){return !!this.el&&(!!this.goal||this.roaming||now()-(this.stirred??-9)<.25||!!this.app.game.filo?.busy)}
   step(dt){
     const o=this.orbit,g=this.goal
     o.film=true
@@ -513,13 +523,14 @@ export class OfficinaPagina{
       (open.length?'<p>'+names(open)+'</p>'+(short>0?'<p>'+short.toLocaleString('en-US')+' credits short. Every sprint pays.</p>':'<button class="row go" data-action="buy"><span>Fit</span><span class="end">'+coins(cost)+'</span></button>'):'')+'</div>'
   }
   title(i=this.car){
-    const o=this.order,c=lineup[i],d=designs.find(d=>d.id===o.design),head='<div class="kicker">'+(c.make??'Thorne')+' &nbsp;·&nbsp; '+c.year+'</div><h1>'+c.name+'</h1>'
+    const o=this.order,c=lineup[i],d=designs.find(d=>d.id===o.design),head='<div class="kicker">'+(c.make??'Thorne')+stacco+c.year+'</div><h1>'+c.name+'</h1>'
     if(!this.tab&&parade())return head+'<p>'+c.type+'</p>'
-    return head+'<p><i style="--color:'+o.paint+'"></i>'+paintName(o.paint)+' &nbsp;·&nbsp; '+finishes[o.fin].name+(d.id?' &nbsp;·&nbsp; '+d.name:'')+'</p>'
+    return head+'<p><i style="--color:'+o.paint+'"></i>'+paintName(o.paint)+stacco+finishes[o.fin].name+(d.id?stacco+d.name:'')+'</p>'
   }
   label(){const n=this.el?.querySelector('.offName');if(n)n.innerHTML=this.title()}
   build(fresh=false){
     const el=this.el;if(!el)return
+    this.letters=null
     if(this.shut(this.tab))this.tab=0
     const pages=this.pages,wide=!this.tab&&parade();this.spoken=this.car
     this.resting?.again()
@@ -527,7 +538,7 @@ export class OfficinaPagina{
     const inside=[this.cars,this.paint,this.design,this.wheels,this.body,this.cabin,this.setup,this.orders][this.tab].call(this)
     el.innerHTML='<div class="page'+(wide?' cars':'')+'">'+topBar(this.app)+'<div class="offMain"><section class="offPanel">'+tabs(pages,pages.findIndex(t=>t.i===this.tab))+'<div class="offName">'+this.title()+'</div><div class="offBody">'+inside+'</div></section>'+
       '<aside class="offSide">'+(this.tab===6?this.meters():'')+this.bill()+'</aside></div>'+(wide?parata(inFila,this.car,lineup.map((c,i)=>i===this.car?this.order:this.book.orders[i])):'')+(this.compare?'<div class="offBefore">Before</div>':'')+
-      '<div class="foot">'+hints(['compare',this.compare?'Now':'Before','B'],['undo','Undo','Z'],['random','Surprise me','R'],['front','Walk round','C'],['back','Done','Esc'])+'</div></div>'
+      '<div class="foot">'+hints(['compare',this.compare?'Now':'Before','B'],['undo','Undo','Z'],['random','Surprise me','R'],['front','Walk round','C'],...(withPad()?[['','Turn','turn']]:[]),['back','Done','Esc'])+'</div></div>'
     if(wide)this.line()
     if(!this.past.length)el.querySelector('[data-action=undo]')?.setAttribute('disabled','')
     el.querySelectorAll('.swatches').forEach(s=>{const f=s.firstElementChild;if(f&&/^(rim|lip|caliper|trim)-0$/.test(f.dataset.action))f.classList.add('none')})
@@ -538,7 +549,7 @@ export class OfficinaPagina{
   // The cars below in the size this window has room for; in a narrow one the row runs, and the chosen one stands in the middle.
   line(){const n=this.el?.querySelector('.parata');if(!n)return;posa(n);if(n.classList.contains('runs')){const b=n.querySelector('.on');if(b)n.scrollLeft=b.offsetLeft+b.offsetWidth/2-n.clientWidth/2}}
   // --- keys and pad: the nearest button in the direction pressed ---------------------------
-  get spots(){return [...this.el.querySelectorAll('.offPanel .offBody [data-action],.parata [data-action],.offBill [data-action]')].filter(b=>b.tagName!=='INPUT'||b.type==='text')}
+  get spots(){return [...this.el.querySelectorAll('.offPanel .offBody [data-action],.parata [data-action],.offBill [data-action]')].filter(b=>b.tagName!=='INPUT'||b.type==='text'&&(b.dataset.action==='plate'||!this.app.input?.controller))}
   mark(id,quiet=false){
     this.held=id
     for(const b of this.el.querySelectorAll('.selected'))b.classList.remove('selected')
@@ -548,15 +559,18 @@ export class OfficinaPagina{
     this.tell(b.classList.contains('parCar')?+id.slice(4):this.car)
     return b
   }
+  // The plate with a controller: letter by letter (lettere.js).
+  spell(field){this.letters=new Lettere(field,{signs:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ',places:8,end:()=>{this.letters=null;this.app.audio.cue('confirm')}})}
   key(code){
     if(!this.el)return false
     this.touch()
+    if(this.letters){this.letters.key(code);return true}
     const letters={KeyB:'compare',KeyP:'compare',KeyZ:'undo',KeyV:'undo',KeyY:'redo',KeyR:'random',KeyX:'random',KeyC:'front',Escape:'back',Backspace:'back'}
     if(letters[code]){this.act(letters[code]);return true}
     if(code==='KeyQ'||code==='KeyE'||code==='PageUp'||code==='PageDown'||code==='Tab'){const l=this.pages,n=l.length;this.held=null;this.act(l[(l.findIndex(t=>t.i===this.tab)+(code==='KeyQ'||code==='PageUp'?n-1:1))%n].id);return true}
     if(/^Digit[1-8]$/.test(code)){const t=this.pages[+code[5]-1];if(t){this.held=null;this.act(t.id)}return true}
     const now_=this.spots.find(b=>b.dataset.action===this.held&&b.classList.contains('selected'))
-    if(code==='Enter'||code==='Space'){if(now_){if(now_.type==='text')now_.focus();else this.act(now_.dataset.action)}else this.step1();return true}
+    if(code==='Enter'||code==='Space'){if(now_){if(now_.type==='text'){if(this.app.input?.controller)this.spell(now_);else now_.focus()}else this.act(now_.dataset.action)}else this.step1();return true}
     const [dx,dy]={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],KeyA:[-1,0],KeyD:[1,0],KeyW:[0,-1],KeyS:[0,1]}[code]??[0,0]
     if(!dx&&!dy)return false
     if(!now_){this.step1();return true}

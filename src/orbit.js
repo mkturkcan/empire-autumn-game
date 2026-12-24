@@ -51,7 +51,7 @@ export function orbitCamera(cam,s,carPosition,orbit){
   const vertical=portrait?clamp(1.19/aspect,1.56,3.3):orbit.free?clamp(1.6/aspect,1,2.9):orbit.shift?clamp(1.73/aspect,1,1.98):clamp(1.42/aspect,1,2.4)
   cam.fov=clamp(2*atan(tan(orbit.fov*PI/360)*scale*vertical)*180/PI,17,94)
   if(portrait)cam.setViewOffset(aspect,1,0,.303,aspect,1)
-  else if(orbit.shift)cam.setViewOffset(aspect,1,-orbit.shift*aspect*(orbit.free?1:smooth(.65,1.24,aspect)),orbit.rise||0,aspect,1) // free: the car stands in one blade of a cut (taglio.js), on a phone too
+  else if(orbit.shift||orbit.pan)cam.setViewOffset(aspect,1,-((orbit.shift||0)*(orbit.free?1:smooth(.65,1.24,aspect))+(orbit.pan||0))*aspect,orbit.rise||0,aspect,1) // free: the car stands in one blade of a cut (taglio.js), on a phone too
 }
 
 // A mirror sees left and right swapped. The camera of a mirror image needs the

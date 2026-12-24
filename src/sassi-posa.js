@@ -13,7 +13,8 @@ import {G,KINDS} from './sassi-forme.js'
 const {min,max,abs,hypot,floor,ceil,sqrt,cos,sin,PI}=Math
 const hash=(x,z,k)=>{const v=sin(x*12.9898+z*78.233+k*37.719)*43758.5453;return v-floor(v)}
 export const POSED=64      // slot 3 from here on: 64 + shape
-const STEEP=.82,HEAP=5,DEEP=.27,CELL=.035,TILE=32,EMPTY=-1e9
+const STEEP=.82,HEAP=5,DEEP=.27,BIG=.3, // (DEEP: this share of its height goes into what lies below; for one from BIG half lengths on more, see assesta)
+  CELL=.035,TILE=32,EMPTY=-1e9
 
 // The blocks and splinters that have a broad side: shapes whose shortest direction runs
 // along one of their axes (within 20 degrees), with that axis. The others would lie askew.
@@ -147,12 +148,13 @@ export function assesta(e,quarry,id=0){
   for(const o of heap){
     const X=e[o+12],Y=e[o+11],Z=e[o+14];posa(e,o,e[o+19],quarry);cast(e,o,quarry.form)
     let lo=1e9,hi=-1e9;for(let k=0;k<W*L;k++)if(low[k]<1e8){lo=min(lo,low[k]);hi=max(hi,top[k])}
-    const high=max(.01,hi-lo),step=max(1,floor(.45*e[o+7]/CELL)),floor_=(i,j)=>{if(!i&&!j)return 0;const y=ground(X+i*CELL,Z+j*CELL);return y<-1e8?1e3:y-Y}
+    // (a big block presses what is small aside and sits in the heap: on top of it, its undercut side in full view, it stood there like a flower pot)
+    const high=max(.01,hi-lo),deep=(DEEP+.33*min(1,max(0,(e[o+7]-BIG)/.3)))*high,step=max(1,floor(.45*e[o+7]/CELL)),floor_=(i,j)=>{if(!i&&!j)return 0;const y=ground(X+i*CELL,Z+j*CELL);return y<-1e8?1e3:y-Y}
     let bi=0,bj=0,up=0
     for(let turn=0;turn<2;turn++){
       let best=1e9;const ci=bi,cj=bj
       for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
-        const i=ci+a*step,j=cj+b*step,q=lift(i,j,1.4),g=floor_(i,j),y=max(g,q-DEEP*high),far=a||b?.03*high:0
+        const i=ci+a*step,j=cj+b*step,q=lift(i,j,1.4),g=floor_(i,j),y=max(g,q-deep),far=a||b?.03*high:0
         // (lower by a little is not worth the way)
         if(y+far<best){best=y+far;bi=i;bj=j;up=y-g}
       }

@@ -5,7 +5,8 @@ import {reconstruct} from './reconstruct.js'
 import {clamp,mix,real,smooth} from './route.js'
 import {filmGLSL,filmSet} from './pellicola.js'
 import {raggiUniforms,aimRays} from './raggi.js'
-import {sciaGLSL,exposureTime} from './scia.js'
+import {sciaGLSL,exposure} from './scia.js'
+import {gainGLSL} from './sopra.js'
 // The light game has a short last pass and looks its film up in a table.
 import {lite,machine} from './leggero.js'
 import {cortoGLSL,cortoFrame,cortoUniforms} from './corto.js'
@@ -44,7 +45,7 @@ const corners=film=>/*glsl*/`
   varying float gain0;
   uniform sampler2D meter;
   uniform float exposure,autoKey,keyShift,autoStrength,autoLow,autoHigh,dusk;
-${film?/*glsl*/`  varying float seen0;
+${real?gainGLSL:''}${film?/*glsl*/`  varying float seen0;
   uniform vec3 lightUV;
   uniform float weatherRain,inside;
 `:''}  void main(){
@@ -52,7 +53,7 @@ ${film?/*glsl*/`  varying float seen0;
     vec3 seen=textureLod(meter,vec2(.5),0.).rgb; // (b: how much of the sun's place is open, glides over a quarter of a second)
     // In the shade of a mountain the upper stop lies three quarters of a stop higher: the eye opens
     // to the road, however bright the far shore is. Where sun lies on it, it does not.
-    gain0=exposure*clamp(exp((autoKey${real?'+keyShift':'-.2*dusk'}-seen.r)*autoStrength),autoLow,autoHigh${real?'*(1.+.7*seen.g)':''});
+    gain0=exposure*${real?'gainOf(seen.rg)':'clamp(exp((autoKey-.2*dusk-seen.r)*autoStrength),autoLow,autoHigh)'};
 ${film?/*glsl*/`    seen0=0.;
     if(lightUV.z>.2){
       vec2 edge=min(lightUV.xy,1.-lightUV.xy);
@@ -112,7 +113,7 @@ const common=/*glsl*/`
   // history, where the neighbourhood clamp would grow it into a black block.
   // isnan() may be compiled away on D3D11, max/min hand a NaN on where fast math is
   // on (a Mac, in programs without isnan()): the bits of the number are the portable guard.
-  bool nessuno(float x){return ${machine.metal?'((floatBitsToUint(x)|uint(floatBitsToInt(px.x)>>31))&0x7fffffffu)>=0x7f800000u':`isnan(x)${lite?'||(floatBitsToUint(x)&0x7fffffffu)>0x7f800000u':''}`};}
+  bool nessuno(float x){return ${machine.mac?'((floatBitsToUint(x)|uint(floatBitsToInt(px.x)>>31))&0x7fffffffu)>=0x7f800000u':`isnan(x)${lite?'||(floatBitsToUint(x)&0x7fffffffu)>0x7f800000u':''}`};}
   vec3 finite(vec3 c){c=vec3(nessuno(c.r)?0.:c.r,nessuno(c.g)?0.:c.g,nessuno(c.b)?0.:c.b);return min(max(c,vec3(0.)),vec3(6.e4));}
   vec3 radiance(vec3 c){return clamp(finite(c),0.,12.);}
   float sat(float a){return clamp(a,0.,1.);}
@@ -301,9 +302,9 @@ ${brief?/*glsl*/`    // The light game adds up here, once for some thirty pixels
 // A centre-weighted log-average over a 16x9 grid of the resolved frame,
 // blended with the previous value: a slow, eye-like adaptation.
 // (what this pass adds up itself is no number read from a picture: there isnan() stays, on a Mac too. It draws one point.)
-const rotto=machine.metal?'rotto':'nessuno'
+const rotto=machine.mac?'rotto':'nessuno'
 const metering=/*glsl*/`
-${machine.metal?'  bool rotto(float x){return isnan(x)||(floatBitsToUint(x)&0x7fffffffu)>=0x7f800000u;}\n':''}  uniform float weatherRain,vistaRate,cabina; // (the other passes declare it in their own head)
+${machine.mac?'  bool rotto(float x){return isnan(x)||(floatBitsToUint(x)&0x7fffffffu)>=0x7f800000u;}\n':''}  uniform float weatherRain,vistaRate,cabina; // (the other passes declare it in their own head)
   // Does one see the sun's bit of sky there? Bright land beyond a kilometre counts as
   // open for the shafts, but the low sun must not burn through a snowy mountain.
   // Nineteen places over three degrees: behind a crown the glare breathes with the gaps between the twigs. (Five within the disc, asked anew
@@ -585,19 +586,19 @@ export class Optics{
     this.valid=false
     this.cycle=0
     const unit=value=>({value})
-    this.u={memory:unit(this.previous.textures[1]),resolving:unit(new T.Vector4(3.6,8,20,1.25)),carCount:unit(0),carAt:unit(Array.from({length:6},()=>new T.Vector4())),carFlow:unit(Array.from({length:6},()=>new M())),mainColor:unit(target.texture),zBuffer:unit(target.depthTexture),accumulated:unit(this.previous.texture),
+    this.u={memory:unit(this.previous.textures[1]),resolving:unit(new T.Vector4(3.6,8,20,1.25)),carCount:unit(0),carHere:unit(new T.Vector4()),carUp:unit(new V3(0,1,0)),carAt:unit(Array.from({length:6},()=>new T.Vector4())),carFlow:unit(Array.from({length:6},()=>new M())),mainColor:unit(target.texture),zBuffer:unit(target.depthTexture),accumulated:unit(this.previous.texture),
       px:unit(new V2()),sceneScale:unit(new V2(1,1)),displayPixel:unit(new V2()),jitter:unit(new T.Vector4(0,0,0,0)),smallPixel:unit(new V2()),worldFlow:unit(new M()),bodyFlow:unit(new M()),wheelFlow:unit(new M()),skyFlow:unit(new M()),
       localAir:unit(this.localAir.texture),previousAir:unit(this.previousAir.texture),airPixel:unit(new V2()),
       clipNear:unit(.2),clipFar:unit(6600),viewExtent:unit(new V2()),lightView:unit(new V3()),viewToLight:unit(new M()),
       shadeDepth:u.shadeDepth,shadeLast:u.shadeLast,shadeHistory:u.shadeHistory,shadeRoll:u.shadeRoll??unit(new V2()),viewToPreviousLight:unit(new M()),
-      weatherRain:u.rainCloud,wetAir:u.damp??unit(0),framePhase:unit(0),airQuality:unit(1),viewShift:unit(new V2()),canopySample:u.canopySample??unit(new V2()),
+      weatherRain:u.rainCloud,wetAir:u.damp??unit(0),framePhase:unit(0),dentro:unit(0),airQuality:unit(1),viewShift:unit(new V2()),canopySample:u.canopySample??unit(new V2()),
       bright:unit(this.light.texture),veil:unit(this.scatter.texture),dusk:u.dusk,elapsed:u.clock,inside:u.under,
       aperture:unit(new T.Vector4()),lensClip:unit(new V2(.2,6600)),sampleMix:unit(0),carry:unit(0),shutter:unit(0),woods:u.forest,aspect:unit(1),lightUV:unit(new V3()),sunHue:unit(new V3(1,.82,.562)),dawn:u.dawn??unit(0),
       haloCount:unit(0),haloAt:unit(Array.from({length:12},()=>new T.Vector4())),haloTone:unit(Array.from({length:12},()=>new T.Vector4())),haloAir:unit(0),
       exposure:unit(real?.585:.45),whiteBalance:unit(new V3(1,1,1)),filmContrast:unit(1.22),saturation:unit(real?filmSet.saturation:1.3),
       knee:unit(.70),vignette:unit(.30),filmGrain:unit(0),
       lente:unit(null),lentePixel:unit(new V2()),kino:unit(new V3()),
-      cabina:u.cabina??=unit(9),meter:unit(null),meterHistory:unit(null),meterRate:unit(1),vistaRate:unit(1),autoKey:unit(-1.31),keyShift:unit(0),snowCover:u.snowCover??unit(0),autoStrength:unit(.75),autoLow:unit(.8),autoHigh:unit(real?4.4:3)}
+      cabina:u.cabina??=unit(9),meter:unit(null),meterHistory:unit(null),meterRate:unit(1),vistaRate:unit(1),autoKey:unit(-1.31),keyShift:unit(0),snowCover:u.snowCover??unit(0),autoStrength:unit(.75),autoLow:unit(.8),autoHigh:unit(real?5.6:3)}
     Object.assign(this.u,lensUniforms,veliUniforms) // pioggia; the smoke of a crash
     if(real)Object.assign(this.u,raggiUniforms(u))
     // Partial adaptation (strength .75, as the eye): snowfields stay
@@ -700,7 +701,7 @@ export class Optics{
       const snow=u.snowCover.value,rain=u.weatherRain.value,wet=Math.max(rain,Math.min(1,u.wetAir.value)),a=u.dusk.value
       const lift=(1-snow)*(u.keyLift?.value??.42)*rain*clamp((a-.3)/.7,0,1)*Math.max(0,1-near/4)
       u.keyShift.value=-.12*a+lift-.13*(1-snow)*(1-.5*wet)
-      u.autoHigh.value=4.4*Math.exp(lift*u.autoStrength.value) // there the gain stands at its upper stop
+      u.autoHigh.value=5.6*Math.exp(lift*u.autoStrength.value) // there the gain stands at its upper stop
     }
   }
   // Where in its pixel this frame samples the scene. A refined still may take any number
@@ -770,7 +771,7 @@ export class Optics{
     const vp=this.projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
     const inv=this.tmp.copy(vp).invert()
     u.carry.value=continuous?clamp(.798-3.23*Math.max(0,dt-1/60),.46,.798):u.sampleMix.value
-    u.shutter.value=continuous&&motion?clamp(exposureTime/dt,.01,.3):0
+    u.shutter.value=continuous&&motion?clamp(exposure(dt)/dt,.01,.3):0
     // Eye-like adaptation: 2.7 s time constant while driving, instant
     // after a cut, in photo mode and in still captures. (At 1.5 s it went by a quarter
     // of a stop a second where NY-73 dives into the wood at 70 mph, and one saw it.)
@@ -788,9 +789,11 @@ export class Optics{
     const own=(car.shell??car).matrixWorld
     u.bodyFlow.value.copy(own).invert().multiply(inv).premultiply(this.oldBody).premultiply(this.oldVP)
     // (The steering wheel turns in the cabin: its own way, cockpit.js ruota, alpha .06. With the way of the shell its spokes stood twice, half transparent.)
+    u.dentro.value=this.posto?.root.visible?1:0 // (reconstruct.js)
     const giro=this.posto?.root.visible?this.posto.ruota:null
     if(giro)u.wheelFlow.value.copy(giro).multiply(inv).premultiply(this.oldVP);else u.wheelFlow.value.copy(u.bodyFlow.value)
     this.follow(cam,inv)
+    {const r=(car.shell?.geometry?.boundingSphere?.radius??2.7)+.9,v=this.carV.setFromMatrixPosition(car.matrixWorld).applyMatrix4(cam.matrixWorldInverse);u.carHere.value.set(v.x,v.y,v.z,1/(r*r));const e=car.matrixWorld.elements;u.carUp.value.set(e[4],e[5],e[6]).transformDirection(cam.matrixWorldInverse)}
     // (how fast the camera goes, metres a second, evened out over some ten pictures: corto.js)
     if(brief){const e=cam.matrixWorld.elements,o=this.stood??=new V3(e[12],e[13],e[14]),v=continuous?Math.hypot(e[12]-o.x,e[13]-o.y,e[14]-o.z)/dt:0;o.set(e[12],e[13],e[14]);this.pace=continuous?mix(this.pace||0,Math.min(v,99),.1):0;cortoFrame(u,this.pace)}
     this.oldVP.copy(vp);this.oldBody.copy(own)

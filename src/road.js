@@ -15,7 +15,7 @@ import {cuts} from './scatter.js'
 import {tunnelLampColors} from './tunnels-light.js'
 import {bankPacket} from './rilievo.js'
 import {sottile} from './fascio.js'
-import {lite} from './leggero.js'
+import {lite,apparecchio} from './leggero.js'
 import {rupe} from './rupe.js'
 import {radicame} from './ribalta.js' // torn edges over the cuts, thrown trees
 import {SPAN,apron,pullOffs,CHUNK,LENGTH,STAGE,drift,RAIL,PAVE,sidePoint,groundPoint,roadPoint,bank,heading,curve,grade,tunnels,ranges,bridges,towns,noise,random,mix,smooth,clamp,real} from './route.js'
@@ -528,12 +528,12 @@ export function roadData(start){
 
 // Which of its lists of triangles does the ground of a stretch need, seen from this camera? (rilievo.js; the metre grid reaches 74 m to each side)
 function daLontano(mesh,steps,intero,{x,y,z}){
-  const {index,drawRange}=mesh.geometry
+  const {index,drawRange}=mesh.geometry,voll=index.array.length
   mesh.onBeforeRender=(r,s,camera)=>{
     if(camera.isOrthographicCamera)return
-    const e=camera.matrixWorld.elements,d=(Math.hypot(e[12]-x,e[13]-y,e[14]-z)-85)*2.1/Math.max(.5,camera.projectionMatrix.elements[5])
+    const e=camera.matrixWorld.elements,d=(Math.hypot(e[12]-x,e[13]-y,e[14]-z)-85)*apparecchio.scarto*2.1/Math.max(.5,camera.projectionMatrix.elements[5])
     let k=steps.length-1;while(k>=0&&d<steps[k][2])k--
-    if(k>=0){index.count=index.array.length;drawRange.start=steps[k][0];drawRange.count=steps[k][1]}
+    if(k>=0){index.count=voll;drawRange.start=steps[k][0];drawRange.count=steps[k][1]}
   }
   mesh.onAfterRender=()=>{index.count=intero;drawRange.start=0;drawRange.count=intero}
 }

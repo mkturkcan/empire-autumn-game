@@ -113,6 +113,10 @@ Key names are positions on a US keyboard. On a touch screen pedals and a slider
 for steering appear; two buttons or tilting the phone can take the place of the
 slider. The first drive there begins with a short tutorial.
 
+Xbox, PlayStation and Switch controllers work at once, and the hints on the screen show
+their signs. A steering wheel or an old gamepad is set up once with sixteen questions.
+*Settings › Controller* changes the buttons, the steering curve and the vibration.
+
 ## Playing
 
 - **Free drive:** no clock. Start at any section or viewpoint, with or without
@@ -182,8 +186,8 @@ How far out trees keep their finer forms is found out during the drive. If the c
 late, they give before the picture turns soft; if it has time to spare, they reach
 farther. The next visit starts from there (`src/borsa.js`).
 
-**Phones and tablets** get the light version with a smaller picture, packed textures and,
-on phones as fast as an iPhone 13, 30 frames per second. *Low* saves the battery.
+**Phones and tablets** get the light version with the materials of a strong Mac, a smaller
+picture, packed textures and, on phones as fast as an iPhone 13, 30 frames per second. *Low* saves the battery.
 
 In the address, `?route=<name>` chooses the road, `?lite=1` the light version and
 `?lite=0` the full one. The code is in `src/fidelity.js`, `src/scelta.js` and
@@ -263,7 +267,7 @@ PC, Mac and phone run the same files. What differs between them stands in one ta
 - **A picture or scan** is packed into blocks on a phone while the game loads, without
   extra work.
 - **A shader program** is compiled with `LEGGERO` defined for the light version, with
-  `RICCO` as well on a strong Mac. What only a PC can afford goes between
+  `RICCO` as well on Macs and phones. What only a PC can afford goes between
   `#ifndef LEGGERO` and `#endif`.
 - **A car** gets its light body from `node tools/garage.mjs`.
 - `node tools/bilancio.mjs phone all` opens all six roads as an iPhone, `mac` and `pc`
@@ -284,6 +288,8 @@ its options.
 | `tools/motion.mjs`, `tools/pops.mjs` † | Find things that jump, shimmer or appear suddenly |
 | `tools/perf-probe.mjs`, `tools/gpu-passes.mjs`, `tools/memory.mjs` † | Frame times, time of each part of the picture, memory |
 | `tools/bilancio.mjs` † | Does the game still fit a phone, a Mac and a PC? |
+| `tools/peso.mjs` † | Memory of the page and of the graphics chip together, as a phone counts it |
+| `tools/itch-pair.mjs` † | The finished package beside the source or beside an older package, picture by picture |
 | `tools/songs.mjs` | Plays and packs the title piece and the song *Cascade*; the instruments are in `tools/orchestra.mjs` |
 | `tools/race-check.mjs` | Races every sprint without a browser |
 | `tools/banco-guida.mjs` | Test bench for the driving models: acceleration, braking, grip, laps |
@@ -299,8 +305,8 @@ In PowerShell write `$env:ROUTE='ny23a'; node tools/...`.
 ## Limits
 
 - The game was made and measured on one Windows computer with Chrome. Firefox,
-  Linux, real phones and real controllers were not tried. The phone version was only
-  tested in Chrome set up like an iPhone.
+  Linux and real controllers were not tried. The phone version was only tested in
+  Chrome set up like an iPhone; versions up to 11.3 ran out of memory on a real one.
 - *Cinematic* needs a very fast graphics card.
 - The version for Macs was made on that Windows computer too. It runs in Chrome on a
   Mac with an M5 Pro, the only one it was tried on. Its speed there has not been

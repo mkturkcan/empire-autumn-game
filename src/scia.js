@@ -12,9 +12,12 @@
 // mainColor (tag in alpha), worldFlow, jitter, displayPixel, shutter, sat(),
 // toClip(), exposureGain().
 import {real} from './route.js'
+import {rich} from './leggero.js'
 
-export const exposureTime=.0017,longest=.0068 // s; share of the picture's height
-export const sciaGLSL=/*glsl*/`
+// (Seconds; a machine that draws thirty pictures a second leaves the shutter open for half as long again: there the ground jumps by a metre from one picture to the next.)
+export const exposure=dt=>.0017*Math.min(1.5,Math.sqrt(Math.max(1,dt*60)))
+const longest=.0085 // share of the picture's height
+const strisce=/*glsl*/`
   // Way of the picture during the exposure at this pixel, in display pixels.
   // Cars, the driver's hands and the sky have none: they are followed or stand still.
   vec2 streak(vec2 uv,float code,vec2 sceneUV,float tag){
@@ -50,7 +53,10 @@ export const sciaGLSL=/*glsl*/`
     }
     return mix(own.rgb,sum.rgb/sum.a,smoothstep(.35,1.6,len));
   }
-  // Contrast-adaptive sharpening of the resolved frame. Fine texture gets more,
+`
+// The light game with the rich materials (corto.js) has its own sharpening. Plain, on weak chips, nothing smears.
+export const strisciaGLSL=rich?strisce:''
+export const sciaGLSL=strisce+/*glsl*/`  // Contrast-adaptive sharpening of the resolved frame. Fine texture gets more,
   // a strong edge (a wire or a branch before the sky) next to nothing, and no
   // value may leave the range of its neighbours by more than a few percent of it:
   // no bright rim along the ridge, no dark one round the clouds.

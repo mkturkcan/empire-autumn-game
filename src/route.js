@@ -1,4 +1,6 @@
 import {Vector3, MathUtils} from 'three'
+import {base64} from './base64.js'
+import {frei} from './frei.js'
 export const {clamp,lerp}=MathUtils
 export const mix=lerp
 export const TAU=Math.PI*2
@@ -26,7 +28,8 @@ function readRoute(id){
       const x=new XMLHttpRequest()
       x.open('GET',realURL(id),false);x.send()
       if(x.status&&x.status!==200)throw Error('HTTP '+x.status)
-      return JSON.parse(x.responseText)
+      const road=JSON.parse(x.responseText);x.abort() // (four megabytes of text: gone now, not when the browser finds the time)
+      return road
     }
     const fs=globalThis.process?.getBuiltinModule?.('node:fs')
     return JSON.parse(fs.readFileSync(globalThis.process.cwd()+'/public/real/'+id+'.json','utf8'))
@@ -66,12 +69,12 @@ export function apron(d,side){
   return w
 }
 const fictional={sections:[
-  {name:'Lake George',label:'NY-9N · Lake Shore Drive',start:0},
-  {name:'Kaaterskill Clove',label:'NY-23A · Catskills',start:4000},
-  {name:'Lake Placid',label:'NY-86 · Olympic village & marina',start:8000},
-  {name:'Wilmington Notch',label:'NY-86 · Ausable River gorge',start:12000},
+  {name:'Lake George',label:'NY-9N, Lake Shore Drive',start:0},
+  {name:'Kaaterskill Clove',label:'NY-23A, Catskills',start:4000},
+  {name:'Lake Placid',label:'NY-86, Olympic village & marina',start:8000},
+  {name:'Wilmington Notch',label:'NY-86, Ausable River gorge',start:12000},
   {name:'Whiteface',label:'Veterans Memorial Highway',start:16000},
-  {name:'Champlain Shore',label:'NY-22 · Lakes to Locks Passage',start:20000}
+  {name:'Champlain Shore',label:'NY-22, Lakes to Locks Passage',start:20000}
 ]}
 // (where the survey has an odd or a clipped name, the one people use on the spot)
 const detto={'Fish Pt.':'Fish Point','Flume Falls':'Wilmington','The Flume Fall':'The Flume','High Falls (Main)':'High Falls Gorge','Bear Cubby':'Cascade Brook','Balanced Boulders':'Cascade Lakes','Cornwall Landing':'Cornwall-on-Hudson','Lake George at Bolton':'Bolton'}
@@ -167,7 +170,7 @@ function sampleSpline(points,d,i){
   return mix(y,t,f*f*(3-2*f))+f*(1-f)*((1-f)*m0-f*m1)
 }
 const initHeading=[[-1700,0],[-440,-.16],[-189,.31],[-76,-.028],[-12,-.009],[5,.007],[73,.395],[105,.48],[190,-.281],[235,-.336],[317,.385],[376,.416],[468,-.174],[552,-.465],[661,.199],[721,.192],[851,-.354],[999,-.196]]
-const decode=(s,T)=>{const b=typeof Buffer!=='undefined'?Buffer.from(s,'base64'):Uint8Array.from(atob(s),c=>c.charCodeAt(0));return new T(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))}
+const decode=(s,T)=>new T(base64(s).buffer)
 function buildReal(){
   const rx=decode(real.X,Float32Array),rz=decode(real.Z,Float32Array),ry=decode(real.Y,Float32Array),n=rx.length,last=n-1
   const end=(j,k)=>Math.atan2(rx[j]-rx[k],-(rz[j]-rz[k]))
@@ -281,6 +284,7 @@ if(real?.water!=null)for(const [v,W,k] of [[realFar.v,realFar.w,.25],[realGrid.v
     let n=0;for(const q of [-W-1,-W,-W+1,-1,1,W-1,W,W+1])if(o[i+q]*k<-1)n++
     if(n>5)v[i]=-1.6/k
   }
+  frei(o)
   if(v!==realFar.v)continue
   // So does a flat of a few samples far from any shore: noise on Lake George
   // (its islands stand higher), mud under the tide on the Hudson.
@@ -295,6 +299,7 @@ if(real?.water!=null)for(const [v,W,k] of [[realFar.v,realFar.w,.25],[realGrid.v
     // (up to a hectare, if it hardly rises: the far ground draws this grid now)
     if(group.length<9&&top<low||group.length<26&&top<(real.id==='ny218'?3.5:.6))for(const p of group)v[p]=-1.6/k
   }
+  frei(seen)
 }
 // The other way round: cells at sea level up on a hillside, where the survey
 // had no return (a pond, a wet roof). Shafts up to 190 m deep beside Storm
@@ -317,6 +322,7 @@ if(real?.water!=null)for(const [v,W,k] of [[realFar.v,realFar.w,.25],[realGrid.v
     for(const y of rim){low=Math.min(low,y);sum+=y}
     if(low*k>8)for(const p of group)v[p]=Math.round(sum/rim.length)
   }
+  frei(seen)
 }
 // The far hills (real-far.js, lontano.js) decode their own grid of the survey:
 // the same flats go from there before they read it.

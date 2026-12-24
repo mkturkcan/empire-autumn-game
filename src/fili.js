@@ -8,10 +8,11 @@ import {common} from './light.js'
 import {Quadro} from './stima.js'
 import {PAVE} from './route.js'
 import {ventoGLSL} from './vento.js'
+import {apparecchio} from './leggero.js'
 
 // metres, metres, cards per square metre up to D0, cards of a slice, patch (m), slices, layers of blades on a card; where they come in, tuft by tuft over six metres:
 // where the real blades of lame.js get few (tall grass a little later than a lawn)
-const REACH=46,D0=8,RHO=250,CARDS=24,SIZE=4,CAP=5200,LAYERS=4,INIZIO=[13,14]
+const REACH=46,D0=8,RHO=apparecchio.blades[4],CARDS=24,SIZE=4,CAP=5200,LAYERS=4,INIZIO=[apparecchio.blades[1],apparecchio.blades[1]+1]
 const vertex=field=>common+'#define VENTO_PRATO 1\n'+ventoGLSL+field+/*glsl*/`
 attribute vec4 tile;
 uniform sampler2D capM,mapA,mapB,mapE;

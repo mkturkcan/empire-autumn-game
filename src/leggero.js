@@ -4,7 +4,9 @@
 //   import {lite,machine} from './leggero.js'
 //   #ifdef LEGGERO … #endif      in every shader that contains `common` of light.js (or start yours with `leggero`)
 // For tests: ?lite=1, ?lite=0, ?power=.2 (1 is a GeForce GTX 1060), ?metal=1 (as in Chrome on a Mac).
-import {APPARECCHI,handheld} from './apparecchi.js'
+import {APPARECCHI,FORME,MEZZO,handheld} from './apparecchi.js'
+import {forma} from './riserva.js'
+import {frei} from './frei.js'
 const q=new URLSearchParams(globalThis.location?.search||''),num=k=>q.has(k)&&Number.isFinite(+q.get(k))?+q.get(k):null
 const read=k=>{if(typeof document==='undefined')return null;try{return JSON.parse(localStorage.getItem(k))}catch{return null}},KEY='empire-autumn-machine',VERSION=3
 export const TRIAL='empire-autumn-trial'
@@ -36,9 +38,10 @@ export const software=name=>/swiftshader|llvmpipe|basic render|\bwarp\b|software
 // What has gone to the card is forgotten by the page: 70 MB of falls, drives and hedges on ny23a that nobody reads again.
 // (The light game only: after a lost context it loads anew anyway. Not for what can be knocked over, birilli.js reads that.)
 function leer(){this.array=new this.array.constructor(0)}
+function ganz(){const x=this.array;leer.call(this);frei(x)} // (nobody else has it: userData.sola)
 export function snello(root){
   if(lite)root?.traverse(o=>{const g=o.geometry;if(!g)return;if(!g.boundingSphere)g.computeBoundingSphere()
-    for(const a of [...Object.values(g.attributes),g.index])if(a?.isBufferAttribute&&!a.isInstancedBufferAttribute&&a.usage===35044&&!Object.hasOwn(a,'onUploadCallback'))a.onUpload(leer)})
+    for(const a of [...Object.values(g.attributes),g.index])if(a?.isBufferAttribute&&!a.isInstancedBufferAttribute&&a.usage===35044&&!Object.hasOwn(a,'onUploadCallback'))a.onUpload(g.userData.sola?ganz:leer)})
   return root
 }
 // Below this the full programs do not reach 60 frames a second in the rain at any size worth looking at (Medium with half a million pixels, frameCost in
@@ -98,9 +101,10 @@ const cores=globalThis.navigator?.hardwareConcurrency||4
 // metal: Chrome, Edge and the like, which say so in the name of the chip.
 const metal=num('metal')??+/\bmetal\b/i.test(seen.name),mac=!!metal||/apple/i.test(seen.name)||/^(Mac|iP)/.test(globalThis.navigator?.platform||'')
 // Its column in the table of machines. (Safari and Firefox do not say how much memory there is: the table does.)
-export const apparecchio=APPARECCHI[pad?'phone':mac?'mac':'pc']
-const memory=globalThis.navigator?.deviceMemory||apparecchio.memory
-export const machine={...seen,learned:!!learned,power:num('power')??(learned||seen.power),cores,memory,handheld:pad,mac,metal:!!metal,
+// (a phone whose browser has closed the game gets the next smaller form: riserva.js)
+const column=APPARECCHI[pad?'phone':mac?'mac':'pc'],memory=globalThis.navigator?.deviceMemory||column.memory,power=num('power')??(learned||seen.power)
+export const apparecchio=pad?{...column,...FORME[forma(FORME.length)]}:mac&&!column.rich(power,memory)&&MEZZO.rich(power)?{...column,...MEZZO}:column
+export const machine={...seen,learned:!!learned,power,cores,memory,handheld:pad,mac,metal:!!metal,
   // Somebody has asked for the full game on this Mac, and it never got as far as the road (main.js): the light one again.
   failed:mac&&!q.has('lite')&&saved?.quality>1&&!!read(TRIAL),
   // Kept for the next start: the measured power, and that this chip needs the light game.
@@ -114,7 +118,9 @@ export const forced=q.has('lite')
 export const lite=typeof document==='undefined'?false:q.has('lite')?q.get('lite')!=='0':staging?false:pad||chosen===1||chosen===0&&machine.light||machine.failed
 // The light game for a strong Mac (M4 Pro, M5 Pro, the Max chips): the same short programs, because Apple's compiler refuses the long ones whatever the chip can do,
 // but full textures (small, texel), more plants, longer shadows and views (fidelity.js). Elsewhere a strong chip gets the full game, and Low stays small. ?rich=1, ?rich=0.
-export const rich=lite&&(q.has('rich')?q.get('rich')!=='0':machine.mac&&!machine.handheld&&machine.power>=2&&memory>=8)
+export const rich=lite&&(q.has('rich')?q.get('rich')!=='0':apparecchio.rich(machine.power,memory))
+// A phone has the same programs with fewer corners, smaller pictures and nearer ends: the numbers are in the table. This is what only a strong Mac has room for.
+export const lavish=rich&&apparecchio.lavish
 // Leaves, needles and bark of the strong Mac with the light of the full game (fronda-ricca.js, radici.js, graffio.js). ?foglia=0: the short programs.
 export const ricche=rich&&q.get('foglia')!=='0'
 // Its grass: real blades near the camera (lame.js), fine cards behind them (fili.js). ?erba=0: the short cards of every other light game (ciuffi.js).
@@ -125,7 +131,7 @@ export const strewn=rich&&q.get('foglie')!=='0'
 // leaves came and went from picture to picture (contorni.js, fronda.js). ?ms=4: with them; one number, before the first draw: the driver finishes its programs for it.
 export const contorni=rich?Math.max(0,Math.min(4,Number(q.get('ms'))||0)):0
 // For shaders without `common`.
-export const leggero=lite?'#define LEGGERO 1\n'+(rich?'#define RICCO 1\n':''):''
+export const leggero=lite?'#define LEGGERO 1\n'+(rich?'#define RICCO 1\n':'')+(apparecchio.sparse?'#define SPARSO 1\n':''):''
 // Pictures. ?scan=half: all scans at half their side, a quarter of their memory, and nothing else changed. The tools work like this (LEAN,
 // tools/chrome.mjs), and so do cards with about 4 GB of their own. ?scan=full: the files as they are.
 const wish=q.get('scan')||globalThis.__scan
@@ -137,7 +143,7 @@ export const filtro=(n,kind)=>avaro?Math.min(n,quanto[kind]??n):n
 // Filter for a picture of 32-bit floats: linear, or the nearest texel where the chip cannot do better (T.LinearFilter, T.NearestFilter).
 export const floatFilter=machine.floatLinear?1006:1003
 // Share of the full side that a page brings: below .75 the big texture packs stay where they are (affina.js).
-export const texel=rich?1:lite||halved?.5:1
+export const texel=lavish?1:lite||halved?.5:1
 // Side of a picture in this game: small(2048) is 512 in the light one, 1024 in the rich one (two millimetres of ground: what the chase camera can show at 4K).
 // 8192 stands for "as large as the file is".
-export const small=(n,most=512)=>lite?Math.min(n,rich?2*most:most):halved?n>4096?.5:n/2:n
+export const small=(n,most=512)=>lite?Math.min(n,lavish?2*most:most*apparecchio.grain):halved?n>4096?.5:n/2:n

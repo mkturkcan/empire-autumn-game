@@ -47,7 +47,7 @@ test('The late programs and trees of the first seconds do not take the points aw
   }
 })
 test('The ends of the plan hold, and one value for both is taken at once',()=>{
-  const p=new Passo(),profile={pixels:8.3e6,scale:1,output:8.3e6,rich:true,lite:true},plan=resolutionPlan(profile,1728,1117,2,60,3)
+  const p=new Passo(),profile={pixels:8.3e6,scale:1,output:8.3e6,rich:true,lavish:true,lite:true},plan=resolutionPlan(profile,1728,1117,2,60,3)
   assert(plan.passo&&plan.floor<=.5&&plan.initial>=.55&&plan.initial<=.67&&plan.maxScale===1)
   assert.equal(p.step(5000,.016,.7,{floor:.4,maxScale:.4,rate:60},5,5),.4)
 })

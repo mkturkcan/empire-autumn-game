@@ -8,6 +8,8 @@ import {common} from './light.js'
 import {alpineFar} from './alpine.js'
 import {fallMosaicGLSL} from './bosco.js'
 import {ISOLE} from './fila.js'
+import {sgombera} from './sgombero.js'
+import {nur} from './frei.js'
 
 export const pitch=10
 export const lo=-1590,hi=LENGTH+1590
@@ -51,7 +53,7 @@ export function forestUniforms(u){
     if(c)for(let j=0;j<h;j++)for(let i=0;i<w;i++){const q=conifer(c.x0+(i+.5)*c.step,c.z0+(j+.5)*c.step);if(q>=0){px[2*(j*w+i)]=Math.round(q*255);px[2*(j*w+i)+1]=255}}
     coniferTex=new T.DataTexture(px,w,h,T.RGFormat)
     coniferTex.minFilter=coniferTex.magFilter=T.LinearFilter;coniferTex.wrapS=coniferTex.wrapT=T.ClampToEdgeWrapping;coniferTex.generateMipmaps=false
-    coniferTex.name='Conifer share';coniferTex.needsUpdate=true
+    coniferTex.name='Conifer share';coniferTex.needsUpdate=true;nur(px);sgombera(coniferTex)
   }
   if(!u.coniferMap)u.coniferMap={value:coniferTex}
   return u
@@ -150,7 +152,47 @@ vec3 realCanopy(vec2 xz,float E,float cold,float tone){
   return col*.34;
 }
 `:''
-export const highland=fallCanopyGLSL+realCanopyGLSL+/*glsl*/`
+// What grows between the trees of a slope: young firs and beeches, hobblebush, blueberries, ferns gone brown, from the knee to over a man's head. Smooth as it was the floor lay there
+// like sand, and a thin wood on a dune. A look comes in flat, and what one sees is the first bush it meets: so it walks from cell to cell (two metres), from the eye down to the ground, and
+// asks each one's bush for its outline across the look. They stand upright on every slope and at every angle; marched through as heights they lay along the hill like feathers.
+// fronte: the way a steep face looks (level, length 1), so that its cells are counted up the face too; 0 on a hill that one can walk. abete: share of firs, punto: metres a pixel at that
+// distance. Out: rgb its colour with the shade inside it, a how its flank stands to the sun.
+export const macchiaGLSL=/*glsl*/`
+vec4 macchia(vec3 p,vec3 n,vec2 fronte,float abete,float punto){
+  const float CELLA=.5,ALTO=2.2;
+  vec3 v=p-cameraPosition;v/=length(v);
+  float lv=max(length(v.xz),.05),w=1.-smoothstep(.14,.45,punto*CELLA),fondo=max(n.y+dot(n.xz,fronte),.2);
+  vec2 d=-v.xz/lv,la=vec2(-d.y,d.x),q=(p.xz-fronte*p.y)*CELLA,z=(d*max(n.y,.05)+dot(n.xz,d)*fronte)*CELLA*ALTO*lv/max(-dot(v,n),.02);
+  float T=length(z);z/=max(T,1e-3);
+  vec2 o=q+z*min(T,8.5),i=floor(o),sg=sign(-z),inv=1./max(abs(z),1e-4),tm=(sg*.5+.5-(o-i)*sg)*inv;
+  vec4 k=vec4(0.);vec3 h=vec3(0.);float fir=0.,fin=min(T,8.5)*1.06+.35; // fin: behind it the look is in the ground; k: across the bush, height on it, its number, 1 where one stands; h: radius, height, second number
+  if(w>0.)for(int j=0;j<11;j++){
+    float a=hash21(i),b=fract(a*57.31),c=fract(a*113.7);vec2 r=(i+.5+.3*(vec2(b,c)-.5)-q)/CELLA;
+    // its root lies on the ground, the look passes beside it at l and over it at y
+    float ry=-dot(n.xz,r)/fondo;r+=fronte*ry;
+    float l=-dot(r,la),y=-v.y*dot(r,d)/lv-ry,ra=.54+.34*c,ho=.55+1.05*b*b,s;
+    float f=step(fract(a*31.3),.1+.4*abete),rag=.34*sin(l*15.5+a*40.)*sin(y*15.+b*40.);
+    if(f>.5){ho=.9+1.3*b;ra*=.8;s=1.-y/ho-abs(l)/ra+.7*rag*(1.2-y/ho);}else{vec2 u=vec2(l/ra,(y-.4*ho)/(.6*ho));s=1.-dot(u,u)+rag;}
+    if(s>0.&&y>-.12){k=vec4(l,y,a,1.);h=vec3(ra,ho,b);fir=f;break;}
+    if(min(tm.x,tm.y)>fin)break;
+    if(tm.x<tm.y){i.x+=sg.x;tm.x+=inv.x;}else{i.y+=sg.y;tm.y+=inv.y;}
+  }
+  float mip=log2(max(1.,punto*317.)),alza=sat(k.y/max(h.y,.1));
+  vec2 g=k.xy+k.z*vec2(71.,33.);if(k.w<.5)g=p.xz-fronte*p.y;
+  vec4 u1=textureLod(fields,g*.31,mip),u2=textureLod(fields,g*1.3,mip+2.);
+  // (stands of one kind: grey twigs, copper beeches, brown fern, wine-red hobblebush, yellow birch)
+  float b=fract(h.z*.45+textureLod(fields,(i+.5)*.054+.4,3.).b*1.7);
+  vec3 fr=mix(vec3(.112,.088,.064),vec3(.188,.102,.036),step(.22,b));
+  fr=mix(fr,vec3(.155,.092,.041),step(.5,b));fr=mix(fr,vec3(.125,.05,.034),step(.7,b));fr=mix(fr,vec3(.225,.145,.038),step(.8,b));
+  fr=mix(fr,vec3(.034,.05,.024),fir)*clamp(1.+1.9*(u1.g-.5)+1.7*(u2.r-.5),.2,2.1);
+  float x=clamp(k.x/max(h.x,.1),-1.,1.);
+  vec3 terra=vec3(.042,.03,.019)*(.6+.8*u1.b),m=normalize(vec3(la.x,0.,la.y)*x+vec3(0.,.25+.8*alza,0.)+vec3(d.x,0.,d.y)*sqrt(1.02-x*x)+1.2*(vec3(u1.r,u1.b,u2.g)-.5));
+  float lume=max(0.,dot(m,sun))*(.25+.75*alza);
+  // finer than a pixel: what it comes to on the whole
+  return mix(vec4(mix(vec3(.085,.06,.034),vec3(.04,.045,.027),.2+.5*abete),.3),vec4(mix(terra,fr*(.4+.65*alza),k.w),mix(.08,1.15*lume,k.w)),w);
+}
+`
+export const highland=fallCanopyGLSL+realCanopyGLSL+(real?macchiaGLSL:'')+/*glsl*/`
 uniform sampler2D groves;
 uniform vec2 terrainReach;
 uniform float odometer;
@@ -169,7 +211,11 @@ vec3 highlandColour(vec3 p,vec3 n){
   // the 30-45 deg Adirondack slopes are wooded to the top.
   float escarpment=${real?"smoothstep(.46,.62,1.-n.y+.3*(field.b-.5))":"smoothstep(.174,.54,1.-n.y+.207*(field.b-.5))"};
   // a cold north aspect behaves like higher ground: hemlock, spruce, bare crowns
-  vec3 pine=${real?"realCanopy(p.xz,p.y+"+real.datum.toFixed(1)+",180.*max(0.,dot(n.xz,vec2("+(-Math.sin(real.rot)).toFixed(3)+","+(-Math.cos(real.rot)).toFixed(3)+"))),stand.g)":"fallCanopy(p.xz,p.y+0.,stand.g)"}*1.55;
+  ${real?`#ifdef PIEDE
+  vec3 pine=vec3(.21,.12,.045); // (the ground right under the trees, where no crown is painted on it: it does without the program for them)
+  #else
+`:''}  vec3 pine=${real?"realCanopy(p.xz,p.y+"+real.datum.toFixed(1)+",180.*max(0.,dot(n.xz,vec2("+(-Math.sin(real.rot)).toFixed(3)+","+(-Math.cos(real.rot)).toFixed(3)+"))),stand.g)":"fallCanopy(p.xz,p.y+0.,stand.g)"}*1.55;
+  ${real?"#endif":""}
   pine=mix(pine,vec3(.4,.34,.19),.42*meadow);
   // Real routes: mapped land cover (light.js coverAt). Lawns, fields and
   // shores open to cured grass, bare rock and alpine slabs to stone.
@@ -194,7 +240,19 @@ vec3 highlandColour(vec3 p,vec3 n){
   // in their shade, litter or needles, with no crowns painted on it: seen at
   // a flat angle those drew out into streaks down the mountain.
   crowns=(1.-meadow)*(1.-smoothstep(3000.,3900.,length(p-cameraPosition)));
-  pine=mix(pine,mix(vec3(.105,.07,.04),vec3(.062,.05,.033),coniferAt(p.xz,.4))*(.7+.6*field.g),crowns);`:''}
+  // (and the far bank of a lake, which the map calls water, down to the stones, and whatever is open and too steep for a hay field)
+  float fratta=max(crowns,openLand*max(secca,smoothstep(.05,.15,1.-n.y)*(1.-cv.g)*(1.-cv.a)))*(1.-snowCover);vec4 mac=vec4(0.);
+  vec3 vv=p-cameraPosition,ge=cross(dFdx(vv),dFdy(vv));float lv=length(vv),pu=lv*length(dFdx(vv/lv));ge*=(dot(ge,vv)>0.?-1.:1.)/max(length(ge),1e-9);
+  if(fratta>.01){
+    // (how the face really stands, not what its corners say: where the two differ every bush became a column)
+    vec2 av=abs(ge.xz);
+    #ifdef PIEDE
+    mac=macchia(p,ge,vec2(0.),coniferAt(p.xz,.4),pu);
+    #else
+    mac=macchia(p,ge,ge.y>.6?vec2(0.):av.x>av.y?vec2(sign(ge.x),0.):vec2(0.,sign(ge.z)),coniferAt(p.xz,.4),pu);
+    #endif
+  }
+  pine=mix(pine,mac.rgb,fratta);`:''}
   // Crown-scale stipple: lit crowns and dark gaps at tree size, faded to the
   // mean by screen footprint so it never aliases.
   vec4 tc=texture2D(fields,p.xz*.13+vec2(.21,.47));
@@ -202,8 +260,10 @@ vec3 highlandColour(vec3 p,vec3 n){
   pine*=mix(1.,.82+.36*smoothstep(.3,.75,tc.r+.2*(tc.a-.5)),tw*(1.-.6*meadow)${real?"*meadow":""});
   // A coarser octave of crown clumps and gaps carries the texture further.
   vec4 tg=texture2D(fields,p.xz*.031+vec2(.63,.17));
+  #ifndef PIEDE
   float tw2=1.-smoothstep(.5,1.4,length(fwidth(p.xz*.031))*4.);
   pine*=mix(1.,.8+.4*smoothstep(.25,.75,tg.g+.25*(tg.b-.5)),tw2*(1.-tw)*(1.-.6*meadow)*(1.-crowns));
+  #endif
   if(snowCover>.01){
     // Bare hardwood slopes: snow seen through a grey-violet twig haze,
     // with dark spruce-fir stands; meadows and ledges stay open white.
@@ -246,7 +306,10 @@ vec3 highlandColour(vec3 p,vec3 n){
   float line=highPass(p);
   if(line>.045)cover=mix(cover,firn(fold.b,.66),snowDepth(p,n,line,fold.b,.053)*(1.-min(1.,wooded*1.55)*(1.-escarpment))${real?.treeline?'*(1.-.85*spun)':''});
   float key=sat(dot(n,sun))*(.124+.819*smoothstep(.196,.819,field.g))*(1.-.8*snowCover*abeti);
+  ${real?`// (the trunks and crowns that stand there throw long shadows over it, away from the sun)
+  if(fratta>.01){vec2 so=normalize(sun.xz+1e-4);float fila=texture2D(fields,vec2(dot(p.xz,so)*.0135,dot(p.xz,vec2(-so.y,so.x))*.061)).g;key=mix(key,mac.a*mix(.22,1.,smoothstep(.44,.6,fila))*smoothstep(-.12,.2,dot(n,sun)),fratta*(1.-escarpment));}`:''}
   vec3 lit=cover*(bounce*(.65+.37*n.y)+keyLight*(.084+key));
+  #ifndef PIEDE
   if(rainCloud>.05&&snowCover<.01){
     ${real?`// Rain: torn stratus hangs on the wooded slopes in drifting bands. Only
     // its broad shapes: fine detail here read as streaks of snow.
@@ -260,6 +323,7 @@ vec3 highlandColour(vec3 p,vec3 n){
     float band=exp(-sq((p.y-base)/(38.+30.*drift.b)))*smoothstep(.35,.7,drift.r+.25*field.a);
     lit=mix(lit,mist*1.08,rainCloud*.85*band);`}
   }
+  #endif
   return lit;
 }
 `

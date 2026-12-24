@@ -2,7 +2,7 @@ import {climate} from './climate.js'
 import {damp,resetChassis,setRatio,setup,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact} from './contact.js'
 import {lineup,paint,rimessa} from './motor.js'
-import {lite,rich} from './leggero.js'
+import {lite,lavish} from './leggero.js'
 import {SPAN,clamp,curve,smooth,sprints,routeName,real,LENGTH} from './route.js'
 import {think,steer,character,fumble} from './pilota.js'
 import {scuderia} from './officina.js'
@@ -104,7 +104,7 @@ export const raceGrid=[
 // One table: who drives what, the first of his list that stands in the garage (rimessa, motor.js); in snow some take another one. A weak computer keeps
 // the light old bodies (each new one is a packet of two megabytes), and so do two players and the race of the day (there everybody meets the same field) and the elimination, where nobody evens the cars out (duello.js).
 const cars={'J. Mercer':[1],'K. Doyle':[7],'T. Walsh':[9],'R. Hayes':[8],'D. Brennan':[0]},snowy={'T. Walsh':[10]}
-const strong=!lite||rich
+const strong=!lite||lavish
 for(const r of raceGrid)r.old=r.carId
 let dressed=''
 export function gridIn(white=false,modern=true){

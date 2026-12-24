@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {castDirection} from './light.js'
 import {shadowTarget} from './sun-cache.js'
+import {lite,apparecchio} from './leggero.js'
 
 // The car's own shadow on itself: the wing on the deck, the mirrors on the
 // doors, the body on its wheels. The road's shadow atlas has texels of a few
@@ -8,7 +9,7 @@ import {shadowTarget} from './sun-cache.js'
 // This map is drawn in the car's own frame and rides with it: a straight road
 // costs nothing, a bend one depth pass each time the sun has moved by a third
 // of a degree against the car.
-const HALF=2.75,SIZE=1024,TURN=Math.cos(.35*Math.PI/180)
+const HALF=2.75,SIZE=lite?apparecchio.maps[1]:1024,TURN=Math.cos(.35*Math.PI/180)
 export const sagomaUniforms=()=>({sagomaMap:{value:null},sagomaVP:{value:new T.Matrix4()},sagomaOn:{value:0}})
 export class Sagoma{
   constructor(u,r){

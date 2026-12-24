@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {asset} from './asset.js'
-import {lite,rich} from './leggero.js'
+import {lite,lavish} from './leggero.js'
 import {pacco} from './deposito.js'
 
 // Half-size base mip on phones (halves, apparecchi.js). These are distant panoramas and the
@@ -17,9 +17,12 @@ export function mipSize(file,w,h,small,maxSide){
 
 const normal=new T.TextureLoader()
 const path=file=>asset('./surface/'+file)
+// Whoever wants the points of a picture for himself says so before it is asked for, lettori['name.png']=texture=>…, and gets them in the moment they are there. A moment
+// later the picture lies on the card and nowhere else (arrivi.js).
+export const lettori={}
 export function materialImage(file,bank){
-  if(!bank||pacco||!compact.has(file))return normal.loadAsync(path(file)) // (itch.io edition: affina.js answers, every atlas starts at half size there)
-  return bank.load(file)
+  // (itch.io edition: affina.js answers, every atlas starts at half size there)
+  return (!bank||pacco||!compact.has(file)?normal.loadAsync(path(file)):bank.load(file)).then(t=>{lettori[file]?.(t);return t})
 }
 const tick=()=>new Promise(resolve=>setTimeout(resolve,16))
 
@@ -29,7 +32,7 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,16))
 export class SurfaceImages {
   constructor(halves,index,maxSide,redraw,source=new T.ImageLoader()){
     this.halves=halves
-    this.small=lite&&!rich||halves&&index<=1
+    this.small=lite&&!lavish||halves&&index<=1
     this.maxSide=maxSide||8192
     this.redraw=redraw
     this.source=source
@@ -61,7 +64,7 @@ export class SurfaceImages {
     return texture
   }
   select(index){
-    const small=lite&&!rich||this.halves&&index<=1
+    const small=lite&&!lavish||this.halves&&index<=1
     if(small===this.small)return
     this.small=small
     // Scrubbing through presets must not enqueue full texture sets.

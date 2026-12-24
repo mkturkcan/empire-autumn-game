@@ -123,7 +123,10 @@ ${lite?/*glsl*/`  // Beside the road nobody looks: one read where the ray points
   vec2 rim=min(hit,1.-hit),w=gl_FragCoord.xy;
   float seam=.5+.25*(sin(w.x*.21+1.7*sin(w.y*.13))+sin(w.y*.27+1.3*sin(w.x*.11)));
   if(rim.y<.034*seam+.01*noise)discard;
-  gl_FragColor=vec4(min(textureLod(seen,hit,0.).rgb,vec3(40.)),1.);
+  // The map has fewer points than the picture it looks into: with one look for each of them a crown in a pool was a heap of single leaves, another heap in every frame.
+  vec2 e=.125*vec2(dFdx(at.x),dFdy(at.y)),o=vec2(e.x,-e.y);
+  vec3 c=min(textureLod(seen,hit+e,0.).rgb,vec3(40.))+min(textureLod(seen,hit-e,0.).rgb,vec3(40.))+min(textureLod(seen,hit+o,0.).rgb,vec3(40.))+min(textureLod(seen,hit-o,0.).rgb,vec3(40.));
+  gl_FragColor=vec4(.25*c,1.);
   gl_FragDepth=0.;
   if(way>0.){
     // A little before the thing itself, or its own card in the geometry would lie over it.

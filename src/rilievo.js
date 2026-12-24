@@ -131,9 +131,18 @@ const shore=(()=>{
   }
 })()
 
+// What was worked out stays at hand, in two halves: when the young one is full it becomes the old one, and what nobody has asked for since goes. (One heap without
+// an end held 100,000 points of the whole valley, twice, in the page and in the worker: 20 MB on a phone.)
+class Memoria{
+  constructor(n){this.n=n;this.young=new Map();this.old=new Map()}
+  get(k){let v=this.young.get(k);if(v===undefined&&(v=this.old.get(k))!==undefined)this.set(k,v);return v}
+  set(k,v){if(this.young.size>=this.n){this.old=this.young;this.young=new Map()}this.young.set(k,v)}
+}
+const POINTS=8000
+
 export class Rilievo{
   // vertex(d,s,i): the survey point at even station d, side s, column i.
-  constructor(vertex){this.vertex=vertex;this.nodes=new Map()}
+  constructor(vertex){this.vertex=vertex;this.nodes=new Memoria(POINTS)}
   node(d,s,i){
     const key=(d*64+i)*2+(s>0?1:0)
     let q=this.nodes.get(key)
@@ -297,7 +306,7 @@ export class Rilievo{
 // chunk: the lattice rasterises the same rows.
 const FINE=56,ROWS=CHUNK+1
 export const INNER=5,COLS=INNER+FINE
-const grids=new Map(),cut={cut:0},out={},cached=new Map(),sums=new Map()
+const grids=new Map(),cut={cut:0},out={},cached=new Memoria(POINTS),sums=new Map()
 let rows=new Map(),older=new Map()
 // Survey points under the bank, one memory for every chunk (and for whoever asks for one row).
 // The survey is a grid of 4 by 3 m. A bank a metre high that runs across it slantwise is a flight
@@ -312,7 +321,7 @@ const spigolo=(d,l,e)=>{
   const t=hypot(realHeight(d+7,l)-realHeight(d-7,l),realHeight(d,l+7)-realHeight(d,l-7))/14
   return clamp(q,-1.2,.6)*(1-smooth(.3,.45,t))*max(both,smooth(.08,.24,-q))
 }
-const vertex=(d,s,i)=>{const key=(d*64+i)*2+(s>0?1:0);let p=cached.get(key);if(!p){if(cached.size>60000)cached.clear();cached.set(key,p=(i>EDGE?wide:groundPoint)(d,s*cuts[i]));if(i<=EDGE&&cuts[i]>=40)p.y-=sink(p.x,p.z);if(real&&cuts[i]>13){const k=smooth(13,17,cuts[i]-max(apron(d-2,s),apron(d,s),apron(d+2,s)));if(k)p.y+=spigolo(d,s*cuts[i],onRiver?greto(p.x,p.z).e:99)*k}if(shared&&cuts[i]>22)p.y-=6*yields(p.x,p.z,d,cuts[i])}return p}
+const vertex=(d,s,i)=>{const key=(d*64+i)*2+(s>0?1:0);let p=cached.get(key);if(!p){cached.set(key,p=(i>EDGE?wide:groundPoint)(d,s*cuts[i]));if(i<=EDGE&&cuts[i]>=40)p.y-=sink(p.x,p.z);if(real&&cuts[i]>13){const k=smooth(13,17,cuts[i]-max(apron(d-2,s),apron(d,s),apron(d+2,s)));if(k)p.y+=spigolo(d,s*cuts[i],onRiver?greto(p.x,p.z).e:99)*k}if(shared&&cuts[i]>22)p.y-=6*yields(p.x,p.z,d,cuts[i])}return p}
 export {vertex as survey}
 const field=new Rilievo(vertex)
 // cumulative weight of the columns at an even row

@@ -17,7 +17,7 @@ import * as T from 'three'
 import {common} from './light.js'
 import {real,otherRoad,landCover,PAVE,SPAN} from './route.js'
 import {impronta,improntaGLSL} from './impronta.js'
-import {lite} from './leggero.js'
+import {lite,apparecchio} from './leggero.js'
 
 // ---- outlines: right half from the stalk to the tip, length 1, [across, along] ----
 const teeth=(w,p,e,k,deep)=>Array.from({length:3*k+1},(_,i)=>{const v=i/(3*k),f=v*k%1;return [w*Math.sin(Math.PI*Math.min(1,v)**p)**e*(1-deep*(i%3===0?1:1-f)),v]})
@@ -33,7 +33,7 @@ const FORME=[
   [teeth(.26,.93,.9,10,.05),ribs(10,.07,.12),0],  // beech
   // red oak: bristle-tipped lobes
   [[[0,0],[.04,.05],[.1,.11],[.23,.17],[.13,.23],[.08,.28],[.17,.33],[.33,.41],[.28,.47],[.17,.47],[.09,.51],[.17,.57],[.36,.66],[.31,.71],[.18,.69],[.1,.73],[.15,.79],[.25,.87],[.14,.88],[.07,.91],[0,1]],()=>[[0,0,0,.97,1],[0,.08,.2,.17,.6],[0,.24,.3,.42,.6],[0,.45,.33,.66,.6],[0,.68,.23,.86,.5]],0],
-  [teeth(.47,.86,.68,16,.04),ribs(6,.06,.16),0],  // aspen
+  [Array.from({length:43},(_,i)=>{const v=i/42;return [.48*Math.sin(Math.PI*v**.8)**.66*(1-.62*Math.max(0,(v-.7)/.3)**1.3)*(1+.045*Math.cos(v*66)),v]}),ribs(6,.06,.16),0],  // aspen: nearly round, a short tip
   [Array.from({length:43},(_,i)=>{const v=i/42;return [.3*Math.sin(Math.PI*v**1.3)**.8*(1+.1*Math.cos(v*44)),v]}),ribs(11,.08,.1),0], // chestnut oak
   [teeth(.2,.9,1,18,.05),ribs(9,.08,.09),0]       // cherry
 ]
@@ -78,7 +78,7 @@ const ALTO=real?.treeline?real.datum:0
 const M=160,N=64 // leaves per square metre where they lie thickest; leaves per slice
 // Side of a square, vertex columns and rows of a leaf in it, most slices.
 // (The light game of a strong Mac, tappeto.js: close by only, two kinds of squares, three draws. Farther off the pictures of the ground have the leaves in them.)
-const LODS=lite?[[2,3,3,900],[4,2,2,1500]]:[[1,5,4,900],[2,3,2,1700],[4,2,2,2600],[8,2,2,1300]],SPLIT=lite?[0,9.5]:[0,7.5,17,42],FAR=lite?50:100
+const LODS=lite?[[2,apparecchio.fine<1?2:3,3,900],[4,2,2,1500]]:[[1,5,4,900],[2,3,2,1700],[4,2,2,2600],[8,2,2,1300]],SPLIT=lite?[0,9.5]:[0,7.5,17,42],FAR=lite?50:100
 const VIA=[17,27,34,50] // there: from where to where the last ones go, on the ground and on the road
 // (up to PIENO metres all of them, from there on ever fewer and a little larger ones; the dark under them ends at BUIO)
 const PIENO=lite?8:10,BUIO=9,share=r=>r<PIENO?1:Math.pow(PIENO/r,1.5)
@@ -136,7 +136,10 @@ void main(){
   // (bare stone sheds them where it leans; on a level slab they lie as on any ground)
   vec2 tilt=road?vec2(0.):vec2(G.b-8.*floor((G.b+4.)*.125),G.a-4.*code);float level=sqrt(max(0.,1.-dot(tilt,tilt)));
   float lies=road?A.a*A.a*mix(1.,.22+2.3*smoothstep(.45,.6,.55*textureLod(fields,root*.37+.19,0.).r+.45*textureLod(fields,root*1.27+.57,0.).g),smoothstep(3.2,4.1,abs(G.b))):A.a*(1.-.93*smoothstep(.25,.6,rock)*smoothstep(.985,.93,level))*mix(.36,.95,1.-smoothstep(${f(PAVE+.15)},${f(PAVE+1.1)},lat));
-  ${lite?'if(road)lies*=mix(.33,1.,smoothstep(2.9,3.7,abs(G.b))); // (between the lines the cars have blown most of them away)':''}
+  ${lite?`if(road)lies*=mix(.33,1.,smoothstep(2.9,3.7,abs(G.b))); // (between the lines the cars have blown most of them away)
+  // What the cars blow off the road and the wind off the wood catches where the grass begins: a drift along the edge, torn, thin over long stretches and thick again.
+  float bordo=road?abs(G.b):lat;bordo=smoothstep(${f(PAVE-.8)},${f(PAVE-.15)},bordo)*(1.-smoothstep(${f(PAVE+.3)},${f(PAVE+1.)},bordo));
+  if(bordo>0.)lies=max(lies,bordo*1.*smoothstep(.06,.27,A.a)*(1.-.93*smoothstep(.25,.6,rock))*smoothstep(road?.3:.34,road?.43:.5,.55*textureLod(fields,root*.027+.41,0.).g+.45*textureLod(fields,root*.23+.77,0.).r));`:''}
   float litter=0.;
   if(!road){
     // The floor of a wood is covered; wind sweeps it thin here and piles it up there, over metres and over hands.
@@ -344,9 +347,20 @@ void main(){
 #else
   if(a.r<.5)discard;
 #endif
-  vec3 V=safeNorm(cameraPosition-P),n=safeNorm(N);if(dot(n,V)<0.)n=-n;
+  vec3 V=safeNorm(cameraPosition-P),n=safeNorm(N);bool sotto=dot(n,V)<0.;if(sotto)n=-n;
+  vec2 rilievo=vec2(dFdx(a.g),dFdy(a.g));vec3 ex=dFdx(P-cameraPosition),ey=dFdy(P-cameraPosition);
+  float near=1.-smoothstep(.015,.07,fwidth(blade.y));
   vec4 t=texture2D(fields,blade.xy*vec2(.42,.05)+C.rg*3.);
-  vec3 rho=C*(.74+.52*t.r);rho=mix(rho,rho*1.3+.01,a.g*.5)*(1.-.35*damp);
+  vec3 rho=C*(.74+.52*t.r);
+  if(near>0.){
+    vec4 s=texture2D(fields,blade.xy*vec2(2.1,.26)+C.gb*7.);
+    rho*=mix(1.,(.8+.42*s.b)*(1.+.2*(1.-smoothstep(0.,.05,abs(textureLod(fields,blade.xy*vec2(9.6,1.2)+C.rg,0.).r-.5)))-.07),near);
+    rho=mix(rho,vec3(.17,.09,.042),.6*near*smoothstep(.56,.78,t.g+.5*smoothstep(.09,0.,a.r-.5)));
+    if(sotto)rho=mix(rho,vec3(dot(rho,vec3(.4,.5,.1)))*vec3(1.08,.9,.62)+.01,.4*near);
+    vec3 u=cross(ey,n),v=cross(n,ex);float area=dot(ex,u);
+    n=safeNorm(abs(area)*n-(sotto?.0009:-.0006)*near*sign(area)*(rilievo.x*u+rilievo.y*v)+vec3(1.e-9));
+  }
+  rho=mix(rho,mix(rho*1.3+.01,rho*vec3(1.2,1.45,1.4)+vec3(.03,.026,.007),near),a.g*.5)*(1.-.35*damp);
   shadeLite=true;
   vec3 kl=keyLight*staticShadow(P);
   float nl=dot(n,sun);
@@ -354,7 +368,7 @@ void main(){
   kl*=sat(length(N)*1.04-1.); // (what the car leaves of the sun, leaves.js)
   rho=mix(rho,vec3(.03-.014*damp),bed);kl*=1.-bed;
 #endif
-  vec3 col=rho*ambientLight(n,P)+kl*rho*(sat(nl)+(.2+rho)*sat(-nl));
+  vec3 col=rho*ambientLight(n,P)+kl*(rho*(sat(nl)+(.2+rho)*sat(-nl))+.3*(.035+.965*pow(1.-sat(dot(n,V)),5.))*pow(sat(dot(n,safeNorm(sun+V))),18.));
   // Tumbling it leaves no trail in the history of the picture (alpha below 1).
   gl_FragColor=vec4(aerial(col,P),blade.z>.998?1.:.62);
 }`
@@ -423,7 +437,7 @@ export class Foglie{
       if(k&&near<SPLIT[k]*range){for(let q=0;q<4;q++)visit(k-1,2*i+(q&1),2*j+(q>>1));return}
       const v=this.most(k,i,j);if(!v||lite&&near>VIA[1]&&v!==.75&&v!==.035)return // (far off only the squares that touch the road)
       // (the squares with a dark come first, the others are laid down from the end of the list)
-      const D=this.draws[k],slices=Math.ceil(M*dens*Math.min(v,thaw)*share(near)*size*size/N),t=D.tile.array,late=lite&&!k&&near>BUIO-.4
+      const D=this.draws[k],slices=Math.ceil(M*dens*(lite?(v===.75?Math.sqrt(apparecchio.litter):apparecchio.litter):1)*Math.min(v,thaw)*share(near)*size*size/N),t=D.tile.array,late=lite&&!k&&near>BUIO-.4
       for(let q=0;q<slices&&D.n+D.late<D.cap;q++){const o=4*(late?D.cap-++D.late:D.n++);t[o]=i*size;t[o+1]=j*size;t[o+2]=size;t[o+3]=q}
     }
     const top=LODS.length-1,s=LODS[top][0]

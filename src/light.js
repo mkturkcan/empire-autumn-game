@@ -10,6 +10,8 @@ import {Nubi,nubiShade,nubiSky} from './nubi.js'
 import {roadSuns} from './meridiana.js'
 import {lumiUniforms,lumiGLSL,lampLevel} from './lumi.js'
 import {vento} from './vento.js'
+import {sgombera} from './sgombero.js'
+import {nur} from './frei.js'
 
 export const surfaceFiles=['weather','chip','fields','beads','bark','schist','slate','groves','treeline.webp','luce.webp','tramonto.webp','aretes.webp']
 export async function fetchMaps(names,onLoad,images){
@@ -44,8 +46,8 @@ function coverTexture(){
   }
   const t=new T.DataTexture(px,c?c.w:1,c?c.h:1,T.RGBAFormat)
   t.minFilter=t.magFilter=T.LinearFilter;t.wrapS=t.wrapT=T.ClampToEdgeWrapping;t.generateMipmaps=false
-  t.name='Land cover';t.needsUpdate=true
-  return t
+  t.name='Land cover';t.needsUpdate=true;nur(px)
+  return sgombera(t)
 }
 export class LightRig {
   constructor(textures){

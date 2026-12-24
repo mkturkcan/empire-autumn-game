@@ -24,27 +24,31 @@ import {groundUniforms,altiGLSL,rockMean} from './terreno.js'
 import {pietraGLSL,PIETRA} from './litica.js'
 import {real,routeName} from './route.js'
 import {nearBuilding} from './scatter.js'
-import {lite,rich,leggero} from './leggero.js'
+import {lite,rich,lavish,leggero,apparecchio} from './leggero.js'
 import {sassiRicca,gronda} from './ricca.js'
 import {trapasso} from './cambio.js'
 import {forma,catalogo,KINDS,G,seatOf} from './sassi-forme.js'
 import {bins,conci,piede,coltre,HEIGHT} from './conci.js'
 import {posa,assesta,POSED} from './sassi-posa.js'
 import {suolo} from './suolo.js'
+import {sgombera} from './sgombero.js'
+import {frei,nur} from './frei.js'
 
 const {min,max,abs,hypot,floor,sqrt,cos,sin,PI}=Math
-const N=lite?129:257,LEVELS=5,CAPS=rich?[1,560,2000,4000,11000]:lite?[1,1,24,120,380]:[260,800,2200,4200,7000]
+const N=lite?129:257,LEVELS=5,CAPS=rich?apparecchio.stones[0]:lite?[1,1,24,120,380]:[260,800,2200,4200,7000]
 // How many half widths away a stone keeps its finest mesh (at Cinematic, the next one lasts
 // twice as far): at 14 it is about 340 pixels wide at 4K. With 32 a metre of rock kept its
 // 8192 triangles out to 24 m, one for every pixel, and a heap came to five million.
 // On a strong Mac the meshes last as long as at Cinematic, however far its preset shows them (quality): with places for 80 and 420 stones, and the border at a
 // quarter of the way, the boulders beside the road changed their shape 13 to 48 m before the car.
-const NEAREST=rich?20:14,SEEN=lite?1000:1500,resa=()=>rich?1:quality
+// (WEIT: a phone's picture has a third of the rows, so the same step of a wall stands that much nearer there; COLTRE: as far as the snow on a coping is one cover)
+const WEIT=rich?apparecchio.fine:1,COLTRE=WEIT<1?40:66
+const NEAREST=lavish?20:14,SEEN=lite?1000:1500,resa=()=>rich?1:quality
 // Which mesh a stone wears is asked again every PASSO metres there, not only when the trees are gathered anew, every six: a stone as big as a head goes through two
 // meshes on that way, and the one it still wore had long slid onto the next when that one had already begun to slide itself. AGIO: how old the answer may be.
 const PASSO=2,AGIO=2.6
 // a weak machine draws at most so many triangles of stones, those of the river (torrente.js) among them
-const WEAK=rich?14e5:4e4,WET=rich?14e4:8e3
+const WEAK=rich?apparecchio.stones[1]:4e4,WET=rich?apparecchio.stones[2]:8e3
 let wet=0
 let quality=1
 // From this shape on they are the stones of a wall (conci.js).
@@ -66,7 +70,7 @@ function shapes(){
       return new Promise(done=>{
         try{
           const w=new WorkerModule.default({name:'quarry'})
-          w.onmessage=({data})=>{if(data.done){w.terminate();done()}else put(data)}
+          w.onmessage=({data})=>{if(data.done){w.terminate();done()}else{put(data);frei(data.map,data.form)}}
           w.onerror=()=>{w.terminate();here(mine).then(done)}
           w.postMessage({jobs:mine,N})
         }catch{here(mine).then(done)}
@@ -74,8 +78,8 @@ function shapes(){
     }))
     const skin=new T.DataArrayTexture(map,N,N,L)
     skin.format=T.RGBAFormat;skin.type=T.UnsignedByteType;skin.colorSpace=T.NoColorSpace
-    skin.minFilter=T.LinearMipmapLinearFilter;skin.magFilter=T.LinearFilter;skin.generateMipmaps=true;skin.anisotropy=lite?rich?8:1:4
-    skin.name='Sassi • skin';skin.needsUpdate=true
+    skin.minFilter=T.LinearMipmapLinearFilter;skin.magFilter=T.LinearFilter;skin.generateMipmaps=true;skin.anisotropy=lite?lavish?8:rich?2:1:4
+    skin.name='Sassi • skin';skin.needsUpdate=true;nur(map);sgombera(skin)
     const body=new T.DataArrayTexture(form,G+1,G+1,L)
     body.format=T.RGBAFormat;body.type=T.FloatType;body.minFilter=body.magFilter=T.NearestFilter;body.generateMipmaps=false
     body.name='Sassi • form';body.needsUpdate=true
@@ -223,7 +227,7 @@ void main(){
   float range=length(sassiEye.xz-q0.xz),gone=smoothstep(sassiVia*seat.z,seat.z,range);
   float level=sassiBand.z==0.?1.:smoothstep(sassiBand.x,sassiBand.y,range);if(sassiBand.z>0.)level=1.-level;
   if(gone>.999||level<=0.){gl_Position=vec4(3.,3.,3.,1.);return;}
-  if(wall&&seat.x>0.)lontana=smoothstep(46.,62.,range);
+  if(wall&&seat.x>0.)lontana=smoothstep(${(COLTRE-20).toFixed(1)},${(COLTRE-4).toFixed(1)},range);
   sc=vec3(dot(M[0],M[0]),dot(M[1],M[1]),dot(M[2],M[2]));
   #ifdef LONTANO
   // Far off a wall stone is a cut block: its face, the worn edges, the sides, no corner
@@ -710,7 +714,7 @@ export class Sassi{
 // The parapets, stone by stone (conci.js). They stand in a line along the road, ten
 // to a metre: bins of 8 m, made when they come into reach. The near ones are sorted
 // into their meshes every 2.5 m, the long rest, all of the coarsest mesh, every 16 m.
-const NEARBY=64,VISTA=214,PRIMO=110,SECONDO=330
+const NEARBY=64,VISTA=214*WEIT,PRIMO=110*WEIT,SECONDO=330*WEIT
 // How far a squared stone reaches on each side, not at its last corner but on the
 // average of its lower spots: laid by that measure the stones of a wall touch here and
 // there, as they do, and only their rounded corners leave the mortar bare. [low, high] along x, y, z; face: of the front half.
@@ -733,7 +737,7 @@ class Muro{
     this.root=new T.Group();this.root.name='Sassi • parapets';this.shared=shared
     this.meshes=[];this.lods=[];this.bins=new Map();this.at=null;this.far=null
     this.eye=shared.eyePos??shared.playerPos
-    Sassi.prototype.build.call(this,quarry,...rich?[[[2,1100,1],[3,3400,1],[4,8200,1],[2,170],[3,420],[4,900,2]]]:[[40,420,900,2600,1,7600],5])
+    Sassi.prototype.build.call(this,quarry,...rich?[[[2,1100,1],[3,3400,1],[4,8200,1],[2,170],[3,420],[4,900,2]].map(([l,n,...parte])=>[l,WEIT<1?Math.ceil(.45*n):n,...parte])]:[[40,420,900,2600,1,7600],5])
     const {of,body}=quarry,form=body.image.data,V=(G+1)**2,box=k=>squared(form.subarray(4*V*k,4*V*(k+1)),k<of.coperta[0])
     // a shape for a cell so many times as wide as high: one of the four that fit it best
     const pick=kind=>{const [first,n]=of[kind],l=Array.from({length:n},(_,i)=>{const b=box(first+i);return [first+i,b,(b[0][1]-b[0][0])/(b[1][1]-b[1][0])]}),near=[1,1.4,2,2.8,4].map(a=>l.slice().sort((p,q)=>abs(Math.log(p[2]/a))-abs(Math.log(q[2]/a))).slice(0,min(n,4)))
@@ -758,7 +762,7 @@ class Muro{
     const g=this.cover.geometry,{position:p,bank:h}=g.attributes,x=g.index,e=this.eye.value;let v=0,t=0
     for(const [b,far] of this.sotto.map(b=>[b,hypot(b.x-e.x,b.z-e.z)]).sort((a,b)=>a[1]-b[1])){
       const c=b.snow===undefined?b.snow=coltre(b.k):b.snow;if(!c)continue
-      const n=c.v.length/7,l=c.ix[far<(rich?48:38)?0:far<(rich?90:60)?1:2];if(v+n>p.count||t+l.length>x.count)break
+      const n=c.v.length/7,l=c.ix[far<(rich?48*WEIT:38)?0:far<(rich?90*WEIT:60)?1:2];if(v+n>p.count||t+l.length>x.count)break
       for(let i=0,o=0;i<n;i++,o+=7){for(let k=0;k<3;k++)p.array[3*(v+i)+k]=c.v[o+k];for(let k=0;k<4;k++)h.array[4*(v+i)+k]=c.v[o+3+k]}
       for(let i=0;i<l.length;i++)x.array[t+i]=l[i]+v
       v+=n;t+=l.length
@@ -790,10 +794,10 @@ class Muro{
     for(const [k,x,z] of this.all){
       if(hypot(x-p.x,z-p.z)>VISTA+8)continue
       const b=this.bin(k);if(!b)continue
-      if(hypot(x-p.x,z-p.z)<66){this.close.push(b);this.sotto.push(b)}
+      if(hypot(x-p.x,z-p.z)<COLTRE){this.close.push(b);this.sotto.push(b)}
       for(let o=0;o<b.length;o+=20){
         // (3: the splinters in the gaps, as far as they are more than a few pixels. The rest: each stone ends at a place of its own, over the last quarter of the way.)
-        const kind=b[o+19],away=hypot(b[o+12]-p.x,b[o+14]-p.z),far=kind===3?34:VISTA*(1-.24*(b[o+15]*7.31%1));if(kind>3||away>far)continue
+        const kind=b[o+19],away=hypot(b[o+12]-p.x,b[o+14]-p.z),far=kind===3?34*WEIT:VISTA*(1-.24*(b[o+15]*7.31%1));if(kind>3||away>far)continue
         // (PRIMO and SECONDO half widths, and the 2.5 m that the lists are old at the most: by then the corners have slid onto the coarser mesh. With 38 and 120
         // of them it happened 7 and 24 m from the eye, right beside the car)
         let l=(kind===1?3:0)+(away-3.2<PRIMO*b[o+7]?0:away-3.2<SECONDO*b[o+7]?1:2);while(l%3<2&&this.lods[l].n>=this.lods[l].cap)l++

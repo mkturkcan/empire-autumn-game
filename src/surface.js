@@ -22,6 +22,7 @@ import {mown} from './flora.js'
 import {pieno} from './pieno.js'
 import {terraLieve,stradaLieve} from './lieve.js'
 import {stradaRicca} from './ricca.js'
+import {pressoGLSL} from './presso.js'
 import {relay} from './staffetta.js'
 import {posti,fermi} from './solchi.js'
 import {zolleGLSL,strataGLSL,footGLSL,spanGLSL,bocche} from './neve.js'
@@ -41,8 +42,9 @@ float cliffBump(float d,float y,float lat){
 const worldVertex=ripple+/*glsl*/`
 invariant gl_Position;
 varying vec3 P,N;
-varying vec2 coord;
-varying vec3 paint;
+varying vec2 coord,presso; // (presso and gaze: presso.js)
+varying vec3 paint,gaze;
+uniform float odometer;
 attribute vec3 tone;
 #ifdef HILL
   uniform float cliffRelief;
@@ -73,7 +75,7 @@ void main(){
       P+=normal*cliffBump(uv.y,position.y,lat)*zone;
     }
   #endif
-  coord=uv;
+  coord=uv;gaze=P-cameraPosition;presso=vec2(uv.x,uv.y-odometer);
   paint=tone;
   // Subtract the eye before projection. Combining the projection and view
   // matrices first loses millimetres of precision at the far end of the pass.
@@ -142,7 +144,7 @@ vec3 localLight(vec3 w,vec3 p,vec3 axis,float brake,float lamps,float grain,vec4
   return tail*mix(bulbs.z,bulbs.w,rear)+head*cone*mix(bulbs.x,bulbs.y,project);
 }`
 const sparse=real&&!lite&&!/[?&]foglie=0/.test(globalThis.location?.search??'')
-const roadFrag=/*glsl*/`
+const roadFrag=pressoGLSL+/*glsl*/`
 //<0
 uniform sampler2D chip,weather,mirrorMap;
 //>
@@ -183,8 +185,10 @@ vec2 rings(vec2 p,float t,float seed){
 float lampColumn(vec3 l,vec3 v,vec3 n,float nv,float a2){
   float r2=dot(l,l);l*=inversesqrt(r2);
   vec3 h=normalize(v+l);
-  float nh=sat(dot(n,h)),nl=max(dot(n,l),0.),dg=nh*nh*(a2-1.)+1.;
-  return a2/(dg*dg)*(.02+.98*pow(1.-sat(dot(v,h)),5.))*nl/(.06+nl+nv)/(.5+r2);
+  float nh=sat(dot(n,h)),nl=max(dot(n,l),0.);
+  // (what looks at the eye from the sides of the stones lies along the sight line: narrow across it, long toward the eye)
+  float x=dot(h,normalize(cross(n,v)+1e-6)),x2=x*x,dg=x2/(.3*a2)+max(0.,1.-nh*nh-x2)/(3.4*a2)+nh*nh;
+  return 1./(a2*dg*dg)*(.02+.98*pow(1.-sat(dot(v,h)),5.))*nl/(.06+nl+nv)/(.5+r2);
 }
 // Street lamps, porches and lit windows near the road (riflessi.js, lumi.js).
 uniform vec4 wetLampAt[8];
@@ -251,10 +255,10 @@ void main(){
 //[a
   // Scans at true scale. Coordinates wrap on whole tiles and fetch with the
   // unwrapped gradients: no mip seam, no float creep down a long route.
-  vec2 wrapD=vec2(coord.x,d-404.*floor(d/404.));
-  vec2 sA=wrapD/4.04,gA=dFdx(coord)/4.04,hA=dFdy(coord)/4.04;
-  vec3 c1=cross(dFdy(P),norm),c2=cross(norm,dFdx(P));
-  vec3 tanX=c1*dFdx(coord.x)+c2*dFdy(coord.x),tanY=c1*dFdx(d)+c2*dFdy(d);
+  vec2 wrapD=vec2(coord.x,giro(404.));
+  vec2 sA=wrapD/4.04,gA=dFdx(presso)/4.04,hA=dFdy(presso)/4.04;
+  vec3 c1=cross(dFdy(gaze),norm),c2=cross(norm,dFdx(gaze));
+  vec3 tanX=c1*dFdx(presso.x)+c2*dFdy(presso.x),tanY=c1*dFdx(presso.y)+c2*dFdy(presso.y);
   float tb=inversesqrt(max(1e-12,max(dot(tanX,tanX),dot(tanY,tanY))));
   tanX*=tb;tanY*=tb;
   // Relief mapping near the eye: 12 mm of scanned binder and stones.
@@ -299,7 +303,7 @@ void main(){
   ${real?`// The long crack of this scan stood at the same place beside the car on every
   // old stretch: it wanders across the lane by a metre and breaks off here and there.
   vec4 roam=textureLod(fields,vec2(.23,d*.0031),0.),gone=textureLod(fields,vec2(coord.x*.013+.4,d*.0117),0.);`:''}
-  vec2 sD=vec2(coord.x${real?'+1.7*(roam.r-.5)':''},d-300.*floor(d/300.))/3.,gD=dFdx(coord)/3.,hD=dFdy(coord)/3.;
+  vec2 sD=vec2(coord.x${real?'+1.7*(roam.r-.5)':''},giro(300.))/3.,gD=dFdx(presso)/3.,hD=dFdy(presso)/3.;
   float damage=old*(.6+.4*smoothstep(2.2,3.6,lane))${real?'*mix(.12,1.,smoothstep(.4,.6,gone.g))':''}*(1.-sideGutter);
 #ifndef ROAD_LITE
   if(damage>.001){
@@ -317,7 +321,7 @@ void main(){
 #endif
   // The pavement ends in a ragged, ravelled edge onto the gravel shoulder:
   // the asphalt scan's own relief decides where the last stones break off.
-  vec2 sG=vec2(coord.x,d-220.*floor(d/220.))/2.2,gG=dFdx(coord)/2.2,hG=dFdy(coord)/2.2;
+  vec2 sG=vec2(coord.x,giro(220.))/2.2,gG=dFdx(presso)/2.2,hG=dFdy(presso)/2.2;
   // A fresh overlay ends on a clean rolled edge; old pavement breaks away.
   float ragged=lane+(.32*(.45-hS)+.18*large+.1*(texture2D(fields,vec2(.37,d*.09)).g-.5))*(.3+.9*age)-.06*old*smoothstep(.55,.8,texture2D(fields,vec2(.71,d*.031)).r);
   sideGutter=smoothstep(4.05,4.16,ragged);
@@ -355,7 +359,7 @@ void main(){
   // (along the edge it stands right at its brim: there the fine scan, 2 cm of it, tore the film stone by stone into bits of foil)
   // (calm over the whole ramp of that brim and a little beyond it, and far off, where a shred is as large as a leaf)
   float still=max(smoothstep(2.6,3.3,lane)*(1.-opens),.7*smoothstep(9.,30.,dist));
-  float mm=(shape.y-.5)*20.+(top.g-.46)*mix(14.,3.,still)+(top.r-.5)*mix(6.,1.2,still)-9.2-1.3*(1.-smoothstep(0.,.9,lane))
+  float mm=(shape.y-.5)*20.+(top.g-.46)*mix(14.,3.,still)+(top.r-.5)*mix(6.,1.2,still)-3.6-1.3*(1.-smoothstep(0.,.9,lane))
     +ruts*(3.2+5.2*smoothstep(.2,.9,age))+brim*(5.2+2.*low)+low*3.4-steep*(5.5-3.*brim)+4.8*rain-4.*(1.-damp)
     -(1.-sat(rain*5.))*3.4*(1.-smoothstep(2.,3.1,lane)); // (once the rain is over the crown and the middle of a lane run dry first: a pool as wide as the lane is none)
   // Stones make the shore uneven. Where a pixel holds more than one of them the water covers a part of it:
@@ -418,7 +422,7 @@ void main(){
     amb=mix(amb,grey*mix(vec3(1.),vec3(.93,1.,1.12),dusk),mix(.55,.8,dusk)*smoothstep(0.,.35,(amb.r-amb.b)/max(grey,1e-4)));
   }
   float fw=max(.002,fwidth(coord.x));
-  float paa=max(fwidth(d),fw);
+  float paa=max(fwidth(presso.y),fw);
 //[c
   base*=mix(.6,1.03,smoothstep(0.,.85,age));
   // Repairs, from the patch crews and the utility cuts: saw-cut rectangles
@@ -691,7 +695,7 @@ void main(){
     ${real?`
     // (the scan lies turned by 16 degrees: along the road it comes back after 50 m, not after two)
     const mat2 storto=mat2(.96,.28,-.28,.96);
-    vec2 qc=storto*vec2(coord.x,d-200.*floor(d/200.))*.5,qx=storto*dFdx(coord)*.5,qy=storto*dFdy(coord)*.5;
+    vec2 qc=storto*vec2(coord.x,giro(200.))*.5,qx=storto*dFdx(presso)*.5,qy=storto*dFdy(presso)*.5;
     vec3 grana=textureGrad(snowMap,qc,qx,qy).rgb;
     float solco,cm=fanghiglia(coord,grana,solco),px=length(fwidth(coord))*.7,apre=lane>2.4?1.-argine(P.xz):0.,bocca=apre*smoothstep(2.4,3.5,lane),fango=0.;
     if(bocca>0.){vec2 m=imbocco(P.xz,dot(grana,vec3(.3,.59,.11)));cm=mix(cm,m.x,bocca);fango=m.y;solco=mix(solco,.45,bocca);}
@@ -1018,7 +1022,7 @@ void main(){
   // The map shows what lies ahead. Behind (the driver's mirrors) the film
   // takes the tone of the trees or the sky, or the road looks snowed over.
   if(clip.w<.01){env=bounce*mix(1.,.4,forest);valid=1.;}
-  float reflectivity=${real?'(.02+(.58+.34*drowned+.1*sat(rain*3.))*g5+(.03+.04*sat(rain*3.))*graze)*(1.-.5*plaster)':'(.03+.56*g5+.05*graze)'}*moisture*(1.-puddle)+mix(${real?'.13':'.21'},1.,g5)*puddle*away+.03*fres;
+  float reflectivity=${real?'(.02+(.58+.34*drowned+.1*sat(rain*3.))*g5+(.03+.04*sat(rain*3.))*graze)*(1.-.5*plaster)':'(.03+.56*g5+.05*graze)'}*moisture*(1.-puddle)+mix(${real?'.34':'.21'},1.,g5)*puddle*away+.03*fres;
   reflectivity*=(1.-lines*.34*(1.-puddle))*smoothstep(0.,.135,damp);
   reflectivity*=valid*(1.-.61*shoulder*(1.-puddle)*(1.-opens))*(1.-smoothstep(500.,900.,dist));
   // By day low beams are nothing beside an overcast sky.
@@ -1109,7 +1113,7 @@ void main(){
     }
     float nv=max(dot(up,v),.02);
     for(int i=0;i<wetLampCount;i++)lit+=wetLampTone[i]*wetLampAt[i].w*lampColumn(wetLampAt[i].xyz-P,v,up,nv,a2);
-    c+=lit*k*(1.-.61*shoulder*(1.-puddle));
+    c+=lit*k*(1.-.61*shoulder*(1.-puddle))${real?'*(1.+1.6*sat(rain*2.))':''};
   }
   if(front>.01){
     // Where a sheet of rain lands, its spray runs over the asphalt with the

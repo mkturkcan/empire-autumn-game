@@ -31,11 +31,12 @@ import {Siepi,siepeMesh} from './real-siepi.js'
 import {mostra} from './vetrina.js'
 import {css,riga,usura,tavola,spezza,SERIF,SANS,FAT,SLAB} from './sign-bottega.js'
 import {nascosto,oscura,recintato} from './cartelli-ny.js'
-import {lite,rich} from './leggero.js'
+import {lite,rich,lavish} from './leggero.js'
 import {Passaggio,FASCE} from './cambio.js'
 import {Quartiere,intero} from './quartiere.js'
 import {pareggiando} from './calpesto.js'
 import {intera} from './primo.js'
+import {satt} from './cantina.js'
 export {css,riga,usura,tavola,spezza,SERIF,SANS,FAT,SLAB}
 
 // The open ground in front of a shop or an inn is mown: no saplings and ferns
@@ -98,7 +99,7 @@ export function tornio(M,x,z,prof,n,S){
 const AW=2048,AH={ny23a:4864,ny9n:3456,ny86:2944,ny218:2688,whiteface:768,ny73:1280}[real?.id]||2048 // the tests count boards that found no room
 class Atlante{
   constructor(){this.y=0;this.shelves=[];this.map=new Map();this.full=0
-    if(typeof document!=='undefined'){const q=lite&&!rich?.35:1;this.cv=document.createElement('canvas');this.cv.width=Math.round(AW*q);this.cv.height=Math.round(AH*q);this.g=this.cv.getContext('2d');if(q<1)this.g.scale(q,q)}}
+    if(typeof document!=='undefined'){const q=lite&&!lavish?.35:1;this.cv=document.createElement('canvas');this.cv.width=Math.round(AW*q);this.cv.height=Math.round(AH*q);this.g=this.cv.getContext('2d');if(q<1)this.g.scale(q,q)}}
   put(key,w,h,draw,ppm=135){
     const hit=this.map.get(key);if(hit)return hit
     const k=Math.min(ppm,820/w,470/h),W=Math.max(8,Math.round(w*k)),H=Math.max(8,Math.round(h*k))
@@ -114,7 +115,7 @@ class Atlante{
   }
   texture(){
     if(!this.cv)return new T.DataTexture(new Uint8Array(4),1,1)
-    const t=new T.CanvasTexture(this.cv);t.colorSpace=T.SRGBColorSpace;t.anisotropy=lite?rich?8:2:16;t.minFilter=T.LinearMipmapLinearFilter;return t
+    const t=new T.CanvasTexture(this.cv);t.colorSpace=T.SRGBColorSpace;t.anisotropy=lite?lavish?8:2:16;t.minFilter=T.LinearMipmapLinearFilter;return t
   }
 }
 export const signS=sty(C.SIGN,[.5,.5,.5]),neonS=sty(C.NEON,[1,1,1]),cassaS=sty(C.NEON,[1,1,1],{seed:9})
@@ -1110,7 +1111,7 @@ export function* erigiLuoghi(u,houses){ // (in pieces: primo.js)
   const lodAt=(c,name,g,reach)=>{g.computeBoundingBox();const l=new Passaggio(u),y=(g.boundingBox.min.y+g.boundingBox.max.y)/2,b=blockOf(c);l.name=name;l.position.set(c.ox,y,c.oz);l.lift=o=>{o.position.y=-y;return o};b.g.add(l);b.lods.push([l.position,reach]);return l}
   const gusci=[],piazze=[]
   for(const [key,c] of cells){
-    yield
+    yield satt()
     let gd=c.D.geometry(),gf=c.F.geometry(),gg=c.G.geometry()
     if(lite){ // (as in real-buildings.js)
       gd=intero(gd)
@@ -1122,7 +1123,7 @@ export function* erigiLuoghi(u,houses){ // (in pieces: primo.js)
     if(gd||gf){const l=lodAt(c,'Places • '+key,gd||gf,FAR[1]+CELL);l.pair(gd&&l.lift(add(gd,'detail')),gf&&l.lift(add(gf,'far')),...FAR)}
     if(gg){calpesta(gg,c.ox,c.oz);const m=new T.Mesh(gg,ground);m.position.set(c.ox,0,c.oz);m.name='Drives • '+key;m.layers.set(7);m.onBeforeRender=probe;blockOf(c).g.add(m);meshes.push(m)} // flat ground: main camera only
   }
-  for(const [key,c] of nears){yield;const g=c.X.geometry();if(!g)continue;const l=lodAt(c,'Fittings • '+key,g,CLOSE[1]+NEAR),m=add(g,'near'),v=siepeMesh(c.X.siepi,u);if(v){m.add(v);meshes.push(v)}l.pair(l.lift(m),null,...CLOSE)}
+  for(const [key,c] of nears){yield satt();const g=c.X.geometry();if(!g)continue;const l=lodAt(c,'Fittings • '+key,g,CLOSE[1]+NEAR),m=add(g,'near'),v=siepeMesh(c.X.siepi,u);if(v){m.add(v);meshes.push(v)}l.pair(l.lift(m),null,...CLOSE)}
   if(lite){
     for(const [key,b] of blocks){b.g.name='Block • '+key;root.add(b.g)}
     yield* pareggiando();yield;houses.userData.unisci();yield

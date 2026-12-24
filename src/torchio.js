@@ -137,10 +137,11 @@ void main(){
 
 // What the press gives back must look like what went in: 64 by 64 points spread over the picture and its half (and over the layers of a pack), as numbers from 0 to 255.
 // (slopes may be a little farther off: an eye sees colours, of a slope it sees only what the light makes of it)
+// pack: 0 a picture, 1 a pack of them, 2 a single layer beside its place in a pack.
 const SPOTS=64,FAR=7.2,STEEP=9
 const verify=pack=>head+`precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DArray;
-uniform ${pack?'sampler2DArray':'sampler2D'} src,made;
-uniform ivec3 size;
+uniform ${pack===1?'sampler2DArray':'sampler2D'} src;uniform ${pack?'sampler2DArray':'sampler2D'} made;
+uniform ivec3 size;uniform int layer;
 uniform bool srgb;
 out vec4 o;
 vec3 code(vec3 c){return srgb?mix(1.055*pow(max(c,vec3(1e-6)),vec3(1./2.4))-.055,c*12.92,lessThan(c,vec3(.0031308))):c;}
@@ -148,8 +149,8 @@ void main(){
   ivec2 n=ivec2(gl_FragCoord.xy);int k=n.y*${SPOTS}+n.x,l=k&1;ivec2 s=max(size.xy>>l,ivec2(1));
   // (a walk that meets every place in a block and every part of the picture)
   ivec2 p=ivec2(fract(vec2(k)*vec2(.7548777,.5698403))*vec2(s));
-  ${pack?'ivec3 q=ivec3(p,k%size.z);':'ivec2 q=p;'}
-  vec4 a=texelFetch(src,q,l),b=texelFetch(made,q,l);
+  ${pack?'ivec3 q=ivec3(p,'+(pack>1?'layer':'k%size.z')+');':'ivec2 q=p;'}
+  vec4 a=texelFetch(src,${pack>1?'p':'q'},l),b=texelFetch(made,q,l);
   o=vec4(min(abs(code(a.rgb)-code(b.rgb))*4.,1.),a.a<.998||b.a<.998?min(abs(a.a-b.a)*4.,1.):0.);
 }`
 const plain=head+'void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}'
@@ -171,12 +172,12 @@ export function torchio(renderer){
   }
   // How far off the worst channel is, on the average (root of the mean square, 0 to 255).
   const px=new Uint8Array(SPOTS*SPOTS*4)
-  const check=(src,made,w,h,d,srgb,two)=>{
-    const eye=eyes[d?1:0]??=(()=>{
+  const check=(src,made,w,h,d,srgb,two,layer=-1)=>{
+    const kind=layer>=0?2:d?1:0,eye=eyes[kind]??=(()=>{
       const p=gl.createProgram(),add=(k,s)=>{const o=gl.createShader(k);gl.shaderSource(o,s);gl.compileShader(o);gl.attachShader(p,o)}
-      add(gl.VERTEX_SHADER,plain);add(gl.FRAGMENT_SHADER,verify(!!d));gl.linkProgram(p)
+      add(gl.VERTEX_SHADER,plain);add(gl.FRAGMENT_SHADER,verify(kind));gl.linkProgram(p)
       if(!gl.getProgramParameter(p,gl.LINK_STATUS)){me.bad='no eye: '+gl.getProgramInfoLog(p);return {}}
-      const at=n=>gl.getUniformLocation(p,n);return {p,src:at('src'),made:at('made'),size:at('size'),srgb:at('srgb')}
+      const at=n=>gl.getUniformLocation(p,n);return {p,src:at('src'),made:at('made'),size:at('size'),srgb:at('srgb'),layer:at('layer')}
     })()
     if(!eye.p)return 255
     const target=d?T3:T2
@@ -185,19 +186,24 @@ export function torchio(renderer){
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(T2,eyes.sheet);G.texStorage2D.call(gl,T2,1,gl.RGBA8,SPOTS,SPOTS)
       gl.bindFramebuffer(gl.FRAMEBUFFER,eyes.fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,T2,eyes.sheet,0)
     }else gl.bindFramebuffer(gl.FRAMEBUFFER,eyes.fb)
-    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(target,made);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(target,src)
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(target,made);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(kind>1?T2:target,src)
     for(const k of [gl.BLEND,gl.DEPTH_TEST,gl.CULL_FACE,gl.SCISSOR_TEST,gl.STENCIL_TEST])gl.disable(k)
     gl.colorMask(true,true,true,true);gl.viewport(0,0,SPOTS,SPOTS);gl.useProgram(eye.p);gl.bindVertexArray(eyes.vao)
-    gl.uniform1i(eye.src,0);gl.uniform1i(eye.made,1);gl.uniform3i(eye.size,w,h,d||1);gl.uniform1i(eye.srgb,srgb?1:0)
+    gl.uniform1i(eye.src,0);gl.uniform1i(eye.made,1);gl.uniform3i(eye.size,w,h,d||1);gl.uniform1i(eye.srgb,srgb?1:0);gl.uniform1i(eye.layer,Math.max(0,layer))
     gl.drawArrays(gl.TRIANGLES,0,3);px.fill(255);gl.readPixels(0,0,SPOTS,SPOTS,gl.RGBA,gl.UNSIGNED_BYTE,px)
     const sum=[0,0,0,0];for(let i=0;i<px.length;i++)sum[i&3]+=(px[i]/4)**2
     return Math.sqrt(Math.max(...two?sum.slice(0,2):sum)/(SPOTS*SPOTS))
   }
+  // Work space on the card: one plain picture with all its levels.
+  const table=(kind,w,h,levels)=>{
+    const key=[kind,w,h].join()
+    if(dockKey===key){gl.bindTexture(T2,dock);return dock}
+    if(dock)gl.deleteTexture(dock);dock=gl.createTexture();dockKey=key;gl.bindTexture(T2,dock);G.texStorage2D.call(gl,T2,levels,kind,w,h)
+    gl.texParameteri(T2,gl.TEXTURE_MIN_FILTER,gl.NEAREST_MIPMAP_NEAREST);gl.texParameteri(T2,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return dock
+  }
   // One layer of a pack with all its levels, as a picture of its own.
   const lay=(old,kind,w,h,levels,z)=>{
-    const key=[kind,w,h].join()
-    if(dockKey!==key){if(dock)gl.deleteTexture(dock);dock=gl.createTexture();dockKey=key;gl.bindTexture(T2,dock);G.texStorage2D.call(gl,T2,levels,kind,w,h);gl.texParameteri(T2,gl.TEXTURE_MIN_FILTER,gl.NEAREST_MIPMAP_NEAREST);gl.texParameteri(T2,gl.TEXTURE_MAG_FILTER,gl.NEAREST)}
-    else gl.bindTexture(T2,dock)
+    table(kind,w,h,levels)
     fb??=gl.createFramebuffer();gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fb)
     for(let l=0;l<levels;l++){gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,old,l,z);gl.copyTexSubImage2D(T2,l,0,0,0,0,Math.max(1,w>>l),Math.max(1,h>>l))}
     gl.framebufferTexture2D(gl.READ_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,T2,null,0);gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null)
@@ -256,6 +262,42 @@ export function torchio(renderer){
     t.generateMipmaps=false
     if(t.source.dataReady)Object.defineProperty(t,'needsUpdate',{configurable:true,set(on){if(!on)return;delete t.needsUpdate;t.generateMipmaps=true;done.delete(t);t.dispose();t.userData.exact=true;t.needsUpdate=true}})
     return true
+  }
+  // Everything here draws and binds for itself: three.js is told afterwards.
+  const apart=f=>{
+    const t0=performance.now(),back=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel()
+    try{return f()}catch(e){me.bad=String(e)}finally{renderer.resetState();renderer.setRenderTarget(back,face,level);me.ms+=performance.now()-t0}
+  }
+  // A pack whose layers go up one at a time, each as soon as it is there, and lie in blocks at once: all of them together were 120 MB of the page before the first
+  // went up, and as much again on the card until they were pressed.  srgb: colours; slopes: as in make().
+  //   const p=t.pila(w,h,layers,{srgb,slopes});p.strato(z,bytes) …;p.fine(texture)      null, false: not here, all of it the old way
+  me.pila=(w,h,d,{srgb=false,slopes=0}={})=>{
+    if(me.bad||gl.isContextLost()||w%4||h%4||w*h<16384)return null
+    const kind=srgb?formats.srgb:formats.linear,base=srgb?gl.SRGB8_ALPHA8:gl.RGBA8,levels=Math.floor(Math.log2(Math.max(w,h)))+1;let fresh=null,laid=0
+    const strato=(z,bytes)=>!me.bad&&!!apart(()=>{
+      if(!fresh){fresh=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(T3,fresh);G.texStorage3D.call(gl,T3,levels,kind,w,h,d);gl.texParameteri(T3,gl.TEXTURE_MIN_FILTER,gl.NEAREST_MIPMAP_NEAREST);gl.texParameteri(T3,gl.TEXTURE_MAG_FILTER,gl.NEAREST)}
+      gl.activeTexture(gl.TEXTURE0);const from=table(base,w,h,levels)
+      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4)
+      for(const k of ['ROW_LENGTH','IMAGE_HEIGHT','SKIP_PIXELS','SKIP_ROWS','SKIP_IMAGES'])gl.pixelStorei(gl['UNPACK_'+k],0)
+      G.texSubImage2D.call(gl,T2,0,0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);gl.generateMipmap(T2)
+      const ok=press.print(from,kind,w,h,levels,[0,0,1,1],(l,b,c,size,at)=>{gl.bindTexture(T3,fresh);G.compressedTexSubImage3D.call(gl,T3,l,0,0,z,b,c,1,kind,size,at)},{slopes})
+      if(!ok){me.bad='no pack';return false}
+      const off=check(from,fresh,w,h,d,srgb,slopes>1,z),much=slopes?STEEP:FAR;me.worst=Math.max(me.worst,off>much?0:off)
+      // (the very first one shows whether this card reads what it has made. Later ones are pictures that are known to be fit for it.)
+      if(off>much){me.left.push('layer '+z+' of '+d+' '+off.toFixed(1));if(!laid){me.bad='wrong blocks: '+off.toFixed(1);return false}}
+      laid++;return true
+    })
+    const fine=t=>!!apart(()=>{
+      // (three.js sets the texture up with a single point; then its place is taken by the one that is full)
+      t.image={data:new Uint8Array(4),width:1,height:1,depth:1};t.source.dataReady=true;t.onUpdate=null;t.needsUpdate=true;renderer.initTexture(t)
+      const p=renderer.properties.get(t),old=p.__webglTexture;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(T3,old)
+      const was=keep.map(k=>gl.getTexParameter(T3,gl[k])),many=aniso?gl.getTexParameter(T3,aniso.TEXTURE_MAX_ANISOTROPY_EXT):0;gl.bindTexture(T3,fresh)
+      keep.forEach((k,i)=>{if(was[i]!=null)k.endsWith('LOD')?gl.texParameterf(T3,gl[k],was[i]):gl.texParameteri(T3,gl[k],was[i])});if(many>1)gl.texParameterf(T3,aniso.TEXTURE_MAX_ANISOTROPY_EXT,many)
+      p.__webglTexture=fresh;gl.deleteTexture(old);t.image={data:null,width:w,height:h,depth:d};t.source.dataReady=false;t.generateMipmaps=false;done.set(t,true)
+      const all=w*h*d*16/3;me.count++;me.before+=all;me.after+=all/4;return true
+    })
+    const via=()=>{if(fresh)gl.deleteTexture(fresh);fresh=null}
+    return {strato,fine,via}
   }
   // The work space goes back to the card.
   me.rest=()=>{

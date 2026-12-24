@@ -6,7 +6,7 @@
 import {kinds,clamp,mix,add,sub,cross,norm,lerp,UP,random,builder,tube,W8,H5} from './chioma-base.js'
 import {specie,ramo,palchi,forme,fusto,numero,chi as sorte} from './aghi.js'
 import {rich} from './leggero.js'
-import {RAMETTI} from './cambio.js'
+import {RAMETTI,FINE} from './cambio.js'
 const {sin,cos,sqrt,max,min,PI,exp,floor,ceil,round,hypot}=Math
 
 // Needle area in cells of the crown; what a point sees of the sphere past it, and to
@@ -191,7 +191,7 @@ export function conifer(slot){
   if(rich){
     hero.idx.length=hero.legno;folto.sort((a,b)=>a.chi-b.chi);const upto=q=>folto.flatMap(g=>g.chi<=q?g:[])
     hero.elenchi=(slot===3?[[hero.idx,.5,0,0],[grossi,.5,RAMETTI,RAMETTI],[grossi,.36,RAMETTI,RAMETTI],[grossi,.22,RAMETTI,RAMETTI],[fili,.25,RAMETTI,1e3],[fili,.12,RAMETTI,1e3]]:
-      [[grossi,.5,0,0],[grossi,.36,0,0],[fili,.3,RAMETTI,24],[fili,.17,RAMETTI,24],[fili,.09,RAMETTI,24]]).map(([wood,q,...from])=>[[...wood,...upto(q)],q,...from])
+      [[grossi,.5,0,0],[grossi,.36,0,0],[fili,.3,RAMETTI,24*FINE],[fili,.17,RAMETTI,24*FINE],[fili,.09,RAMETTI,24*FINE]]).map(([wood,q,...from])=>[[...wood,...upto(q)],q,...from])
     for(const g of folto)for(const i of g)hero.idx.push(i)
   }
   return {hero,mid,k,boughs:boughsAll}

@@ -205,7 +205,7 @@ const vec4 PARI[12]=vec4[12](
 /*pari*/vec4(0.884,0.985,1.001,0.6),vec4(0.774,0.744,0.816,0.6),vec4(0.892,0.94,1.042,0.789),vec4(0.639,0.569,0.778,0.6),vec4(0.904,0.954,0.925,0.975),vec4(0.642,0.591,0.657,0.771),vec4(0.985,1.001,0.982,0.949),vec4(0.484,0.629,0.703,0.652),vec4(0.956,0.971,0.931,1.031),vec4(0.789,0.806,0.815,0.854),vec4(0.955,0.976,0.936,0.975),vec4(0.743,0.7,0.891,0.865)/*irap*/);
 // bark on the card, as corteccia.js paints it near by
 const vec3 FUSTO[6]=vec3[6](
-/*fusto*/vec3(0.149,0.125,0.085),vec3(0.353,0.317,0.258),vec3(0.191,0.169,0.116),vec3(0.196,0.154,0.115),vec3(0.608,0.569,0.511),vec3(0.443,0.438,0.326)/*otsuf*/);
+/*fusto*/vec3(0.149,0.125,0.085),vec3(0.353,0.317,0.258),vec3(0.191,0.169,0.116),vec3(0.196,0.154,0.115),vec3(0.462,0.432,0.388),vec3(0.443,0.438,0.326)/*otsuf*/);
 // a number for the branch a leaf grows on: branches turn one by one
 float ramoTinta=.5;
 // October leaves, linear reflectance, as leaves on a table measure: green, olive,
@@ -798,7 +798,7 @@ export const chiomaFrag=/*glsl*/`
     if(!conif)c=min(c,vec3(.55));
     c=mix(c,(naked?gap?vec3(.1,.087,.075):far?mix(vec3(.148,.126,.108),vec3(.088,.074,.066),snowCover):mix(vec3(.27,.228,.195),vec3(.092,.074,.062),snowCover):
 #ifdef RAMI2
-      far&&!conif?FUSTO[specie]:
+      far&&!conif?FUSTO[specie]*(1.-(specie>3?.22:.27)*damp*rainCloud*(1.-snowCover)):
 #endif
       sp>3.5&&!conif?vec3(.21,.17,.15):vec3(.17,.145,.125))*(.5+fa.g),wood);
 #if defined(RAMI2)&&!defined(FARWOOD)&&(PARTE==0||PARTE==4)

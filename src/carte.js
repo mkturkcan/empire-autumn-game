@@ -4,7 +4,7 @@
 // and every cut twice; and where two programs did not agree on a depth, a tree stayed in the pale colour the picture is cleared with.
 // Here a card brings its numbers with it. Sun, shade of the grove and air are asked at its corners, not in each pixel, and a pixel reads one picture.
 // Two kinds of record in the same nineteen numbers (instanceMatrix, instanceColor), told apart by [2].y: 0 the tree line as scatter.js writes it
-// (filare.js), 1, 2, 4 a crown of the far slopes and its ring (lontano.js):
+// (filare.js), 1, 2, 4 a crown of the far slopes and its ring (lontano.js), 8 one on a rock face (rupestri.js; [2].x: the light on it):
 //   tree line   [0] width . . phase     [1] lean x, height, lean z, tile    [2] . 0 size code        [3] root, station          colour
 //   far crown   [0] width taper pick lean   [1] height, stretch, sink, cell   [2] step ring size code   [3] root, station (+1e6)   tone, slope of the ground
 import * as T from 'three'
@@ -98,7 +98,7 @@ void main(){
     top=slot<2.5?.24:.02;high=t;vInk=instanceColor;vD.x=smoothstep(130.,480.,dist);
   }else{
     // A crown of the far slopes: grows in and out at the rims of its ring, stands on the ground that is drawn there.
-    float ring=floor(C.y),big=fract(C.y)*1.0101,grow=ring<1.5?1.-smoothstep(${NEAR-260}.,${NEAR-40}.,dist):ring<3.?smoothstep(${NEAR-320}.,${NEAR-100}.,dist)*(1.-smoothstep(${FAR-700}.,${FAR-100}.,dist)):smoothstep(${FAR-760}.,${FAR-160}.,dist)*(1.-smoothstep(${LAST-900}.,${LAST-100}.,dist));
+    float ring=floor(C.y),big=fract(C.y)*1.0101,grow=ring<1.5?1.-smoothstep(${NEAR-260}.,${NEAR-40}.,dist):ring<3.?smoothstep(${NEAR-320}.,${NEAR-100}.,dist)*(1.-smoothstep(${FAR-700}.,${FAR-100}.,dist)):(ring<6.?smoothstep(${FAR-760}.,${FAR-160}.,dist):1.)*(1.-smoothstep(${LAST-900}.,${LAST-100}.,dist));
     if(grow<.02)return;
     bool planted=D.w<5e5;float delta=(planted?D.w:D.w-1e6)-odometer;
     if(planted){
@@ -108,7 +108,7 @@ void main(){
       ${altaFila?`float folla=floor(B.w/2048.),s3=fract(A.z*17.3),E=q.y+${real.datum.toFixed(1)};if(keep<.999){${altaFila}}
       `:''}if(keep<.001)return;
     }
-    q.y+=C.x*smoothstep(.84,.98,abs(delta)/(delta>0.?terrainReach.x:terrainReach.y))-dist*dist*7.85e-8;
+    q.y-=dist*dist*7.85e-8;if(ring<6.)q.y+=C.x*smoothstep(.84,.98,abs(delta)/(delta>0.?terrainReach.x:terrainReach.y));
     sc=C.z*mix(.7,1.,smoothstep(.02,.4,grow))*grow;pick=A.z;
     // cell: column of the picture + 8 x species + 128 x bare (1 in snow, 2 always) + 1024 if mirrored
     // + 2048 x how many firs stand on it (fila.js); then A.y is its width in pictures
@@ -127,6 +127,8 @@ void main(){
       local=vec3(right.x*w,(t*B.x-.84)*B.y-B.z+su*w,right.y*w)*sc;
     }
     vInk=vec3(instanceColor.r*mix(.68,1.1,smoothstep(-.12,.62,dot(vec3(-s.x,1.,-s.y),sun)*inversesqrt(1.+dot(s,s)))));vD.xy=vec2(smoothstep(60.,330.,dist),1.);
+    // (on a rock face, rupestri.js: the wall throws its shade over what grows on it, one value for each of the three suns)
+    if(ring>6.)vInk*=mix(mix(.42,1.,rainCloud),1.,dot(mod(floor(C.x*vec3(1.,.0625,.00390625)),16.)/15.,sunPick));
   }
   // it leans with the wind like the 3D tree it stands for (vento.js)
   vec4 aria;vec3 land=ventoThere(q.xz);
@@ -212,7 +214,7 @@ void main(){
     if(snowCover>.01){c=mix(c,mix(vec3(.17,.08,.035),vec3(.28,.155,.075),fract(seed*29.3))*(.75+.5*seed),(sp<1.5?.85:.3)*snowCover);c=mix(c,dot(c,vec3(.3,.59,.11))*vec3(1.14,1.,.88),.25*snowCover);}
     if(!fines)c*=mix(vec3(1.),mix(vec3(.86,.74,.6),vec3(1.05,1.14,1.1),smoothstep(.12,.7,a)*mix(.6,1.,smoothstep(-.4,.6,dot(nb,sun)))),.6);
     c=min(c*(2.*fa.g)*1.1,vec3(.55));
-    c=mix(c,(fines?mix(vec3(.148,.126,.108),vec3(.088,.074,.066),snowCover):FUSTO[specie])*(.5+fa.g),wood);
+    c=mix(c,(fines?mix(vec3(.148,.126,.108),vec3(.088,.074,.066),snowCover):FUSTO[specie]*(1.-(specie>3?.22:.27)*soak))*(.5+fa.g),wood);
     float tissue=1.-wood;
     if(snowCover>.01){
       // white on what faces the sky, in clots

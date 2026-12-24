@@ -16,7 +16,8 @@ import {card,allRoads,sprintInfo,sprintTitle,roadTitle,roadEnds,bothUnits,height
 import {weatherNames} from './climate.js'
 import {lineup,colours,rimessa,inFila} from './motor.js'
 import {designOptions,raceNumbers} from './livery.js'
-import {row,adjust,tabs,swatches,tile,meter,stats,hints,medal,head,topBar,driver} from './pezzi.js'
+import {row,adjust,tabs,swatches,tile,meter,stats,hints,medal,head,topBar,driver,held} from './pezzi.js'
+import {segno} from './pulsanti.js'
 import {profileSVG,hasRelief} from './mappa.js'
 import {driftTargets,slalomTargets} from './sfide.js'
 import {cards,phase,nextDrive,driven,film,makers,drives} from './invito.js'
@@ -24,6 +25,7 @@ import {fisica} from './fisica.js'
 import {proprie} from './ospite.js'
 import {fronte} from './fronte.js'
 import {tasti} from './tastiera.js'
+import {stacco} from './stacco.js'
 
 const page=(kind,body,foot,top)=>'<div class="page '+kind+'">'+top+body+'<div class="foot"><p class="help"></p>'+foot+'</div></div>'
 const backHint=()=>hints(['select','Select','Enter'],['back','Back','Esc'])
@@ -57,7 +59,7 @@ export function scenery(c){
   if(has(tunnels))parts.push('rock cuts')
   if(has(bridges))parts.push('bridges')
   if(has(towns))parts.push('a village')
-  return (sites.length?sites.join(' · ')+'. ':'')+(parts.length?'Expect '+parts.join(', ')+'.':'Open forest road.')
+  return (sites.length?sites.join(', ')+'. ':'')+(parts.length?'Expect '+parts.join(', ')+'.':'Open forest road.')
 }
 
 // New York State, longitude and latitude, clockwise from Lake Erie.
@@ -90,7 +92,7 @@ export function title(app,saved){
   // (the road's own side has its button to drive already: there one chooses where to start. On a phone the line above the tiles has no room: a tile turns the page)
   list.push(small('driveNow','Free drive','road','No clock').replace('row tile','row tile cardsOnly deskOnly'),small('ownRoad','NY '+card.shield,'road','This road').replace('row tile','row tile cardsOnly handOnly'),small('route','Route map','pin','Pick a start').replace('row tile','row tile roadOnly'),small('roads','Roads',stateMap(routeName),allRoads.length+' real roads'),small('garage','Garage','car',own.name))
   if(saved)list.push(saved)
-  list.push(small('settings','Settings','tune','Graphics<span class="wide">, sound</span>'),small('controls','Controls','controls','Keys<span class="wide">, gamepad</span>'))
+  list.push(small('settings','Settings','tune','Graphics<span class="wide">, sound</span>'),small('controls','Controls','controls','Keys<span class="wide">, controller</span>'))
   return '<div class="iv" style="'+phase()+'">'+cards(true,driven().at(-1))+'</div><div class="page title"><div class="topBar"><div class="mark">'+brand+'</div>'+driver(app)+'</div>'+ownRoad(app)+
     '<div class="titleFoot" data-n="'+(list.length-2)+'"><button class="row thisRoad fade" data-action="ownRoad"><span class="shield">'+card.shield+'</span><b>'+roadName+'</b><span>'+bothUnits(LENGTH,p.imperial)+'</span><span class="wide">'+lookName(routeName,p.sky,p.weather)+'</span>'+icon('arrow',15)+'</button>'+
       '<nav class="strip">'+list.join('')+'</nav></div>'+
@@ -129,7 +131,7 @@ export function routes(menu){
   for(const c of sprints){
     const info=sprintInfo(c.index),best=Math.min(...['trial','race'].map(k=>every(c.index,k)||Infinity))
     list+='<button class="row course" data-action="course-'+c.index+'"><span class="ordinal">'+(c.index+1)+'</span>'+
-      '<span class="courseName"><span class="pair">'+(info.from?info.from+' <i class="to">→</i> '+info.to:info.title)+'</span><small>'+bothUnits(info.length,p.imperial)+(info.climb!=null?' · ▲ '+heightLabel(info.climb,p.imperial):'')+'</small></span>'+
+      '<span class="courseName"><span class="pair">'+(info.from?info.from+' <i class="to">→</i> '+info.to:info.title)+'</span><small>'+bothUnits(info.length,p.imperial)+(info.climb!=null?stacco+'▲ '+heightLabel(info.climb,p.imperial):'')+'</small></span>'+
       '<span class="end">'+(Number.isFinite(best)?timeStr(best):'<em>No time</em>')+medal(app.bestMedal(c.index))+'</span></button>'
   }
   const whole=k=>every('tour',k)?timeStr(every('tour',k)):bothUnits(LENGTH,p.imperial)
@@ -158,7 +160,7 @@ function fictionRoutes(menu){
   })
   list+='<div class="routeRegion"><span>Road</span><small>Real roads from OpenStreetMap and USGS elevation</small></div>'
   for(const c of allRoads)list+='<button class="row course" data-action="road-'+c.id+'"><span class="courseName">'+c.title+'<small>'+bothUnits(c.length,p.imperial)+'</small></span></button>'
-  list+='<div class="routeRegion"><span>Grand Tour</span><small>All six regions · '+full+'</small></div>'+
+  list+='<div class="routeRegion"><span>Grand Tour</span><small>All six regions'+stacco+full+'</small></div>'+
     row('race','Grand Tour race','chequers',records?.best('tour','race')?timeStr(records.best('tour','race')):'')+row('trial','Grand Tour time trial','timer',p.best?timeStr(p.best):'')
   return page('sidePage','<section class="stack">'+head('Upstate New York','Race routes')+'<div class="rows">'+list+'</div></section>',backHint(),topBar(app))
 }
@@ -180,16 +182,16 @@ export function course(menu,labels){
   const bestT=own('trial'),bestR=own('race'),km=v=>(v*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
   const time=t=>t?medalBadge(medalFor(t,targets))+timeStr(t):'—' // (a race on a real road: there the place wins the medal, not the time)
   return page('coursePage','<div class="cols"><section class="stack">'+
-      head((real?'<span class="shield">'+card.shield+'</span> '+roadName+' &nbsp;·&nbsp; ':sections[c.region].name+' &nbsp;·&nbsp; ')+'Sprint '+(c.index+1)+' of '+sprints.length,real&&info.to?info.to:c.name,real&&info.from?'From '+info.from:'')+
+      head((real?'<span class="shield">'+card.shield+'</span> '+roadName:sections[c.region].name)+stacco+'Sprint '+(c.index+1)+' of '+sprints.length,real&&info.to?info.to:c.name,real&&info.from?'From '+info.from:'')+
       '<p class="detail in">'+scenery(c)+'</p>'+
-      '<div class="rows">'+go('courseRace','Race','chequers',real?'Six cars, first to the line':'6 cars · first to the line')+big('courseTrial','Time trial','timer','You against the clock')+
+      '<div class="rows">'+go('courseRace','Race','chequers',real?'Six cars, first to the line':'6 cars, first to the line')+big('courseTrial','Time trial','timer','You against the clock')+
       adjust('set-difficulty','Rivals'+rivalNote(app,c.index),difficultyNames[p.difficulty])+
       adjust('set-start','Start',labels.start[p.start])+
       adjust('set-weather','Weather'+best(1),labels.weather[p.weather])+
       adjust('set-sky','Time of day'+best(0),labels.sky[p.sky])+
       row('garage','Car','',car.name+icon('arrow',15))+'</div></section>'+
     '<section class="viewer fade">'+(real&&hasRelief(routeName)?'<canvas class="relief" aria-hidden="true"></canvas><div class="profileBox">'+profileSVG(routeName,{from:c.start/LENGTH,to:c.finish/LENGTH,imperial:p.imperial,label:false})+'</div>':'')+
-      figures([[real?miles(info.length,p.imperial):km((c.finish-c.start)/1000),'long'],...(info.climb!=null?[[metres(info.climb,p.imperial),'climb']]:[]),[time(bestT),'your best trial'+past('trial')],[real&&bestR?timeStr(bestR):time(bestR),'your best race'+past('race')],...(real?[]:[[pace?timeStr(pace):app.par?timeStr(app.par(c.index)):'—',pace?'Reference pace':'Par · Corsa 6S, dry']])])+
+      figures([[real?miles(info.length,p.imperial):km((c.finish-c.start)/1000),'long'],...(info.climb!=null?[[metres(info.climb,p.imperial),'climb']]:[]),[time(bestT),'your best trial'+past('trial')],[real&&bestR?timeStr(bestR):time(bestR),'your best race'+past('race')],...(real?[]:[[pace?timeStr(pace):app.par?timeStr(app.par(c.index)):'—',pace?'Reference pace':'Par, Corsa 6S, dry']])])+
       (targets?'<div class="medalTargets">'+(real?'<h2>Time trial</h2>':'')+targets.map((t,i)=>'<div>'+medalBadge(3-i)+'<span>'+medalNames[3-i]+'</span><b>'+timeStr(t)+'</b></div>').join('')+'</div>':'')+
       '<div class="gridList"><h2>On the grid</h2><ol>'+gridIn(p.weather===4).map((r,i)=>[r.name,r.carId,r.paint??colours[r.tint][1],slotOf(i,c.index)]).concat([['You',s.carId,mio.paint??colours[p.paints[s.carId]][1],startPlace(s,c.index,p.difficulty)-1.5]]).sort((a,b)=>a[3]-b[3]).map(([name,id,hex],i)=>'<li class="rise'+(name==='You'?' you':'')+'" style="--paint:'+hex+'"><b>'+(i+1)+'</b><span>'+name+'<small>'+lineup[id].name+'</small></span></li>').join('')+'</ol></div></section></div>',
     hints(['decrease','Less','←'],['increase','More','→'],['back','Back','Esc']),topBar(app))
@@ -253,7 +255,7 @@ export const settings=(menu,labels)=>page('settingsPage','<section class="sheet"
 export function controls(menu,coarse){
   const {app}=menu,p=app.prefs
   // On a phone what the fingers do; else the keyboard and the controller as drawings (tastiera.js).
-  if(!coarse)return page('sidePage wide controlsPage drawn','<section class="stack">'+head('','Controls')+tasti(app)+'</section>',hints(['back','Back','Esc']),topBar(app))
+  if(!coarse)return page('sidePage wide controlsPage drawn','<section class="stack">'+head('','Controls')+tasti(app)+'</section>',hints(['leve','Change buttons','Enter'],['back','Back','Esc']),topBar(app))
   const slider=p.steering===0,tilted=p.steering===2
   return page('sidePage wide controlsPage','<section class="stack">'+head('','Controls')+'<div class="touchGuide">'+
       [['steer','Steer',tilted?'Turn the phone like a wheel. Hold it level to go straight.':slider?'Slide the wheel left or right. Release to center it.':'Hold either direction. Slide between the two buttons to turn.'],
@@ -266,7 +268,7 @@ export function controls(menu,coarse){
 // The plain garage of the fictional road, and until officina-pagina.js stands.
 export function garage(menu){
   const {app}=menu,p=app.prefs,s=app.state,car=lineup[s.carId],paint=p.paints[s.carId]
-  return page('sidePage garagePage','<section class="stack">'+head((car.make??'Thorne')+' &nbsp;·&nbsp; '+car.year,car.name,car.type)+
+  return page('sidePage garagePage','<section class="stack">'+head((car.make??'Thorne')+stacco+car.year,car.name,car.type)+
     stats([['Power',car.power+' hp'],['Curb weight',p.imperial?(Math.round(car.weight*2.20462/10)*10).toLocaleString('en-US')+' lb':car.weight.toLocaleString('en-US')+' kg'],['Top speed',Math.round(car.speed*(p.imperial?.621371:1))+(p.imperial?' mph':' km/h')]])+
     '<div class="kicker">'+colours[paint][0]+'</div>'+swatches(colours,paint)+
     '<div class="rows carGrid">'+inFila.map(i=>row('car-'+i,lineup[i].name,'#'+(i+1),s.carId===i?icon('check'):'')).join('')+row('workshop','Customize','tune',icon('arrow',15))+'</div></section>',
@@ -274,7 +276,7 @@ export function garage(menu){
 }
 export function workshop(menu){
   const {app}=menu,p=app.prefs,s=app.state,car=lineup[s.carId],paint=p.paints[s.carId],order=p.designs[s.carId]
-  return page('sidePage garagePage','<section class="stack">'+head((car.make??'Thorne')+' &nbsp;·&nbsp; '+car.name,'Design',colours[paint][0]+(order[0]===2?' &nbsp; Nº '+raceNumbers[s.carId]:''))+swatches(colours,paint)+
+  return page('sidePage garagePage','<section class="stack">'+head((car.make??'Thorne')+stacco+car.name,'Design',colours[paint][0]+(order[0]===2?' &nbsp; Nº '+raceNumbers[s.carId]:''))+swatches(colours,paint)+
     '<div class="rows">'+adjust('repaint','Color',colours[paint][0])+designOptions.map((choices,i)=>adjust('order-'+i,['Livery','Finish','Wheels'][i],choices[order[i]])).join('')+row('factory','Restore original','restart')+'</div></section>',
     hints(['decrease','Prev','←'],['increase','Next','→'],['front','Rotate','C'],['back','Done','Esc']),topBar(app))
 }
@@ -329,12 +331,14 @@ export function finish(menu,{times,km,full}){
       '<section class="viewer mapped">'+(real&&hasRelief(routeName)?'<h2>'+roadName+'</h2><canvas class="relief" aria-hidden="true"></canvas><div class="profileBox">'+profileSVG(routeName,{from:(s.entry||0)/LENGTH,to:1,imperial:p.imperial,label:false})+'</div>':'')+level+'</section></div>',after,topBar(app))
 }
 export function photo(menu,labels){
-  const {orbit}=menu,seated=!!orbit.seat,focus=seated?cabinFocus:focusLabels
-  return '<div class="photoFrame"><i></i><i></i><i></i><i></i></div><div class="tip"><b class="show">'+photoLabels[menu.photoIndex]+'</b><span>'+labels.sky[menu.app.prefs.sky]+'</span><span>'+(seated?'Drag to look around':'Drag to orbit')+(matchMedia('(pointer:coarse)').matches?', pinch to zoom</span>':', scroll or pinch to zoom</span>')+'</div>'+
-    '<div class="focusRing"><button data-action="aperture" aria-label="Aperture" title="Aperture (F)">'+icon('iris',18)+apertures[orbit.aperture]+'</button>'+
-    (orbit.aperture?'<button data-action="focus" aria-label="Focus distance" title="Focus distance (G)">'+icon('view',17)+focus[orbit.focus]+'</button>':'')+'</div><div class="hints">'+
-    ['front','set-sky','download','back'].map((a,i)=>'<button data-action="'+a+'">'+icon(['view','sun','save','close'][i])+' '+['Camera','Light','Save photo','Exit'][i]+'</button>').join('')+'</div>'
+  const {orbit}=menu,seated=!!orbit.seat,focus=seated?cabinFocus:focusLabels,pad=held(),sign=(n,pic,size)=>pad?'<kbd>'+segno(n)+'</kbd>':icon(pic,size)
+  const how=pad?(seated?'<span><kbd>'+segno('Right stick')+'</kbd> Look around</span>':'<span><kbd>'+segno('Right stick')+'</kbd> Orbit</span><span><kbd>'+segno('Left stick')+'</kbd> Move</span>')+'<span><kbd>'+segno('LT')+'</kbd><kbd>'+segno('RT')+'</kbd> Zoom</span>'
+    :'<span>'+(seated?'Drag to look around':'Drag to orbit')+(matchMedia('(pointer:coarse)').matches?', pinch to zoom</span>':', scroll or pinch to zoom</span>')
+  return '<div class="photoFrame"><i></i><i></i><i></i><i></i></div><div class="tip"><b class="show">'+photoLabels[menu.photoIndex]+'</b><span>'+labels.sky[menu.app.prefs.sky]+'</span>'+how+'</div>'+
+    '<div class="focusRing"><button data-action="aperture" aria-label="Aperture" title="Aperture (F)">'+sign('LB','iris',18)+apertures[orbit.aperture]+'</button>'+
+    (orbit.aperture?'<button data-action="focus" aria-label="Focus distance" title="Focus distance (G)">'+sign('RB','view',17)+focus[orbit.focus]+'</button>':'')+'</div><div class="hints">'+
+    ['front','set-sky','download','back'].map((a,i)=>'<button data-action="'+a+'">'+sign(['Y','X','A','B'][i],['view','sun','save','close'][i])+' '+['Camera','Light','Save photo','Exit'][i]+'</button>').join('')+'</div>'
 }
 // Nothing but the film (moviola.js) and a line that says who and where.
 export const replay=s=>'<div class="reel"><b class="show">Replay</b><span>'+(s.course>=0?sprintTitle(s.course):roadTitle)+'</span><span id="reelNow"></span></div>'+hints(['nextShot','Next camera','C'],['back','Back','Esc'])
-export {raceTable,raceResult,go,big,backHint,shortTitle}
+export {raceTable,raceResult,go,big,backHint,shortTitle,page}

@@ -47,8 +47,8 @@ test('Road catalogue covers every surveyed road with an outline and named sprint
     assert.ok(c.climb>0&&c.top>c.bottom&&c.length>5000)
     for(const s of c.sprints)assert.ok(s.from&&s.to&&s.from!==s.to,c.id+' sprint names')
   }
-  assert.equal(bothUnits(2880),'1.8 mi · 2.9 km')
-  assert.equal(bothUnits(2880,false),'2.9 km · 1.8 mi')
+  assert.equal(bothUnits(2880),'1.8 mi\u20032.9 km')
+  assert.equal(bothUnits(2880,false),'2.9 km\u20031.8 mi')
 })
 
 test('Pace notes grade corners by radius and call hairpins',()=>{

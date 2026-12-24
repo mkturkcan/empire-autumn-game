@@ -19,6 +19,7 @@ import {lampeggia} from './servizio.js'
 import {LightRig,makeSky,common,surfaceFiles,fetchMaps,snapShadow,castDirection,rulla} from './light.js'
 import {Rullo} from './rullo.js'
 import {loadCockpit} from './cockpit.js'
+import {Strapuntino,HOOD,SEAT} from './strapuntino.js'
 import {Prua} from './prua.js'
 import {habitatData,Nature} from './nature.js'
 import {loadCrinale} from './crinale.js'
@@ -40,7 +41,7 @@ import {reflectionBand} from './reflection-band.js'
 import {signage} from './signage.js'
 import {surfaceMaterials} from './surface.js'
 import {terraLieve} from './lieve.js'
-import {lite as leggera,rich,ricche,machine,apparecchio,filtro,contorni} from './leggero.js'
+import {lite as leggera,rich,lavish,ricche,machine,apparecchio,filtro,contorni} from './leggero.js'
 import {Contorni} from './contorni.js'
 import {dettaglio} from './dettaglio.js'
 import {largo} from './largo.js'
@@ -97,9 +98,10 @@ import {loadBridges} from './bridges.js'
 import {loadBasin} from './basin.js'
 import {parkedCars} from './parked.js'
 import {realParked} from './real-parked.js'
-import {misura,trapasso} from './cambio.js'
+import {misura,trapasso,lasciate} from './cambio.js'
 import {Convoglio,cerchi,fondi} from './sosta.js'
 import {respiro,fette} from './primo.js'
+import {apriScarico} from './scarico.js'
 import {CHUNK,farHeight,roadPoint,heading,curve,grade,bank,clamp,smooth,blendAll,forests,mix,real} from './route.js'
 // Real routes have none of the fictional road's landmarks: the lake basin,
 // village blocks, named bridges, tunnels, gondola, lighthouse, fort, harbour,
@@ -144,9 +146,9 @@ export class Renderer {
     capofila(this.r.getContext()) // (flat values come from the first corner: before anything is drawn)
     largo(this.r.getContext()) // (Display P3 where the screen has it)
     // Until the warm-up is through: pictures reach their textures by a copy on the card.
-    // (it is Windows' Direct3D that keeps a second copy without this; a phone has pictures of its own way, arrivi.js)
-    if(!arrivi.on||/direct3d/i.test(machine.name))scalo(this.r.getContext())
-    arrivi.apri(this.r)
+    // (it is Windows' Direct3D that keeps a second copy without this; a phone makes blocks of them, torchio.js)
+    if(!apparecchio.blocks||/direct3d/i.test(machine.name))scalo(this.r.getContext())
+    arrivi.apri(this.r);apriScarico(this.r)
     parco(this.r) // (fewer questions and calls per draw)
     liste(this.r.getContext()) // (a Mac: a list of corners that changes stops nobody, risparmio.js)
     if(rich)this.finezza=dettaglio(this.r.getContext()) // (textures as fine as the finished picture, not as the scene below it)
@@ -254,7 +256,7 @@ export class Renderer {
     this.u.crashLight={value:this.crashes.heat}
     await respiro('air')
     const [villages,bridges,basin,cockpit,tunnels,funivia,stella,forte,wings,porto,ivy,sprigs,cascade,observatory,timing,understory,relief,strata,bankBeds,crinale,lampGlass,coast]=await Promise.all([
-      fictional(loadVillages,this.u,this.r,images),fictional(loadBridges,this.u,images),real?.water!=null?loadBasin(this.u,true):fictional(loadBasin,this.u),loadCockpit(this.u),
+      fictional(loadVillages,this.u,this.r,images),fictional(loadBridges,this.u,images),real?.water!=null?loadBasin(this.u,true):fictional(loadBasin,this.u),apparecchio.cabin?loadCockpit(this.u):new Strapuntino(this.u,loadCockpit),
       fictional(loadTunnels,this.u,images),fictional(loadFunivia,this.u),fictional(loadStella,this.u,images),fictional(loadForte,this.u,images),real?loadOche(this.u):loadWings(this.u),fictional(loadPorto,this.u),loadIvy(this.u),fictional(loadSprigs,this.u,habitat),fictional(loadCascata,this.u),fictional(loadObservatory,this.u),loadTiming(this.u),loadSottobosco(this.u),falesiaData(),pietraData(),argineData(),loadCrinale(this.u),loadLampGlass(this.u),real?[0,1,2].map(()=>new Float32Array(0)):readRiva()
     ].map(pending=>Promise.resolve(pending).then(result=>{notify();return result})))
     this.crinale=crinale
@@ -397,7 +399,7 @@ export class Renderer {
     this.data[0]=data
     await respiro('cameras')
     await Promise.all([cielo,monti?.ready])
-    await respiro('sky');pronti();await(facce??balze?.prepare(this.r,plan));await respiro('faces')
+    await respiro('sky');pronti();await(facce??balze?.prepare(this.r,plan));if(balze?.bosco&&this.nature.lontano)this.nature.lontano.rupi=balze.bosco;await respiro('faces')
     await this.changeCar(this.first||0) // (main.js: the car of the player at once, not the Verona first and that one after it)
     await respiro('car')
     this.setupPost()
@@ -405,7 +407,7 @@ export class Renderer {
     this.watchGrid();await respiro('passes')
     await Promise.race([this.landscape.settled(),new Promise(done=>setTimeout(done,8000))])
     this.landscape.single();await respiro('ground')
-    this.stream(from,true)
+    this.stream(from,true,plan)
     notify()
   }
   model(id){
@@ -482,10 +484,10 @@ export class Renderer {
     }
     if(!adaptive&&this.adaptive&&this.sunCache.resolution!==view.shadow)this.force=true
     this.adaptive=adaptive
-    const {paint,atlas}=effectPlan(view,scale,adaptive),size=rich?Math.max(384,paint):paint // (a door is 700 points long at 4K, and shows a quarter of a face)
+    const {paint,atlas}=effectPlan(view,scale,adaptive),size=lavish?Math.max(384,paint):paint // (a door is 700 points long at 4K, and shows a quarter of a face)
     this.sunCache.resolution=atlas
     this.sunCache.parts=view.locked?4:2
-    this.specchio?.enable(lacquer&&(view.probe>=320||rich&&!!this.specchietto)) // (rich: the light game on a strong Mac)
+    this.specchio?.enable(lacquer&&(view.probe>=320||lavish&&!!this.specchietto)) // (rich: the light game on a strong Mac)
     if(this.cubeTarget.width!==size){
       this.cubeTarget.setSize(size,size)
       this.probeMark=-Infinity
@@ -565,20 +567,21 @@ export class Renderer {
       }).observe(this.canvas,{box:'device-pixel-content-box'})
     }catch{}
   }
-  // True when this frame had to build road chunks.
-  stream(d,jump=false){
+  // True when this frame had to build road chunks. (view: before the first picture that of the preset it will be drawn with. With the one from the constructor
+  // a phone laid out two pieces of road too many, threw them away and had to work them out again on this thread as soon as the car moved)
+  stream(d,jump=false,view=this.view){
     const c=Math.floor(d/CHUNK)
     if(this.index===c&&!jump)return false
     let built=false
     this.index=c
     this.landscape.warm(c)
-    const {road,rear}=this.view
+    const {road,rear}=view
     for(const [k,g] of this.chunks)if(k<c-rear||k>c+road){
       this.chunks.delete(k);release(g)
     }
     // (inland: no road through the air past a summit, vicinanza.js)
     for(let i=Math.max(c-rear,inland[0]);i<=Math.min(c+road,inland[1]);i++)if(!this.chunks.has(i)){
-      const g=corridor(i*CHUNK,this.materials,this.landscape.get('road',i))
+      const g=corridor(i*CHUNK,this.materials,this.landscape.take(i))
       this.chunks.set(i,g);built=true
       this.stage.add(g)
       g.updateMatrixWorld(true)
@@ -593,7 +596,7 @@ export class Renderer {
       g.visible=offset<ahead&&offset+CHUNK> -back
       const {panel,farCount,works,worksCount,bankDepth}=g.userData
       if(bankDepth)bankDepth.visible=g.visible&&offset>=-223&&offset<203
-      const far=offset>(rich?165:71)*this.view.verge||offset< -153*this.view.verge
+      const far=offset>(lavish?165:71)*this.view.verge||offset< -153*this.view.verge
       if(g.visible&&panel)panel.drawRange.count=far?farCount:Infinity
       if(g.visible&&works){
         const {contour,worksFull}=g.userData
@@ -989,8 +992,14 @@ export class Renderer {
     return true
   }
   draw(s,time,orbit,still=false,hold=false){
+    // (a phone: the cockpit comes when somebody wants to sit in it, until then the road over the bonnet)
+    if(this.cockpit.folded&&(this.camIndex===SEAT||orbit?.seat)){
+      const was=this.camIndex;this.cockpit.open(this,s);if(was===SEAT)this.camIndex=HOOD
+      try{return this.draw(s,time,orbit?.seat?null:orbit,still,hold)}finally{this.camIndex=was}
+    }
     this.waiting=false
-    if(arrivi.on&&(arrivi.raw||arrivi.waiting))arrivi.giro() // (a phone: one picture that came on the way goes up, or into blocks)
+    if(arrivi.on&&(arrivi.raw||arrivi.waiting))arrivi.giro() // (one picture that came on the way goes up, on a phone into blocks)
+    lasciate(6,s.vel>.5) // (a phone: houses the car has left behind, and those it comes to)
     this.finezza?.(this.sceneHeight/this.canvas.height,still?-1:0) // (at rest many samples come together in each point)
     this.r.info.reset()
     const d=s.d
@@ -1101,7 +1110,7 @@ export class Renderer {
     const skip=this.scale<.932&&!reframe&&!orbit&&time>0
     const moving=this.adaptive&&skip&&this.scale<.842&&this.interleave!==false
     // (the light game on a strong machine: all of them in every picture; the full one from High up as long as it draws every point of the screen)
-    const glides=this.glides=!!(this.specchio.on&&(rich?this.specchietto:this.giro&&!skip))
+    const glides=this.glides=!!(this.specchio.on&&(lavish?this.specchietto:this.giro&&!skip))
     const schedule=reflectionSchedule(this.frame,skip&&!glides,moving&&!glides,!!request,
       Math.abs(this.mirrorMark-d),Math.abs(s.yaw-this.mirrorYaw),Math.abs(this.probeMark-d),
       this.frame-this.roadFrame,this.frame-this.paintFrame)
@@ -1124,7 +1133,7 @@ export class Renderer {
       const few=this.specchietto??this.giro
       this.visible(d,few?this.view.back:165,102) // (the short list takes what it wants of them)
       this.nature.selectPass(1)
-      this.cockpit.reflect(this.r,few?cam=>few.rear(this,cam):this.scene,s,this.car,reframe,rich||!!this.giro);few?.back()
+      this.cockpit.reflect(this.r,few?cam=>few.rear(this,cam):this.scene,s,this.car,reframe,lavish||!!this.giro);few?.back()
       // Auto's zero is a request for the adaptive atlas, not unlit trim.
       const sunWidth=this.view.shadow||this.shadowTex?.width||0
       this.cockpit.sunMap.update(this.r,moving&&!this.view.locked?Math.min(2048,sunWidth):sunWidth,!!orbit,reframe,moving)
@@ -1133,7 +1142,7 @@ export class Renderer {
     this.acqua?.update(this)
     // A cut leaves the picture without a past, and two thirds of the points alone are soft. So a strong Mac draws the first one after it (another seat, a look back) with
     // every point of the screen, and two after a jump of the car (put back on the road, a start: they are made behind closed blades). One longer picture where everything changes at once.
-    const interi=rich&&this.adaptive&&!still&&!orbit&&this.scale<.93?reframe?this.force?2:1:Math.max(0,(this.interi||0)-1):0,other=!interi===!!this.interi
+    const interi=lavish&&this.adaptive&&!still&&!orbit&&this.scale<.93?reframe?this.force?2:1:Math.max(0,(this.interi||0)-1):0,other=!interi===!!this.interi
     this.interi=interi
     if(other){this.resize();this.finezza?.(this.sceneHeight/this.canvas.height,still?-1:0)}
     this.optics.posto=this.cockpit

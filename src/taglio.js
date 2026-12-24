@@ -26,6 +26,7 @@ import {seconds} from './cronaca.js'
 import {manner} from './pilota.js'
 import {lineup,colours} from './motor.js'
 import {drawRelief,prepareRelief,hasRelief} from './mappa.js'
+import {stacco} from './stacco.js'
 
 const {max,min,round,tan,PI}=Math
 const LEAN=tan(9*PI/180)
@@ -407,8 +408,8 @@ export class Taglio{
   // What the menu says while the blades are closed.
   startTitle(course,mode){
     const c=sprints[course]
-    if(!c)return '<b>'+roadTitle.replace(/^NY-\S+ /,'')+'</b><small>'+(mode==='race'?'Race':'Time trial')+' · '+bothUnits(LENGTH,this.app.prefs.imperial)+'</small>'
+    if(!c)return '<b>'+roadTitle.replace(/^NY-\S+ /,'')+'</b><small>'+(mode==='race'?'Race':'Time trial')+stacco+bothUnits(LENGTH,this.app.prefs.imperial)+'</small>'
     const info=sprintInfo(course)
-    return '<b>'+(info.to||sprintTitle(course))+'</b><small>'+(mode==='race'?'Race · '+difficultyNames[this.app.prefs.difficulty]:'Time trial')+(info.length?' · '+bothUnits(info.length,this.app.prefs.imperial):'')+'</small>'
+    return '<b>'+(info.to||sprintTitle(course))+'</b><small>'+(mode==='race'?'Race'+stacco+difficultyNames[this.app.prefs.difficulty]:'Time trial')+(info.length?stacco+bothUnits(info.length,this.app.prefs.imperial):'')+'</small>'
   }
 }

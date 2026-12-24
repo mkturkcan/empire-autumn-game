@@ -8,7 +8,7 @@
 // their own axis to the eye, as wide as a body of that cross-section looks from
 // there (spiga): no card is ever seen edge-on and nothing flips.
 import {clamp,mix,add,dot,cross,len,norm,rot,UP,random} from './chioma-base.js'
-import {META} from './cambio.js'
+import {META,FINE} from './cambio.js'
 const {sin,cos,abs,min,max,pow,floor,hypot,round}=Math
 // How much more than on a valley road the snow holds to the boughs: a little everywhere, a lot where rime grows on Whiteface.
 const CARICO=(globalThis.__route??new URLSearchParams(globalThis.location?.search??'').get('route'))==='whiteface'?.3:.14
@@ -349,7 +349,7 @@ bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool car
 #ifdef DEPTH
       if(vento.w<.4)return false;
 #else
-      float via=passId<.5?smoothstep(0.,1.,(length(playerPos.xz-instanceMatrix[3].xz)/max(.2,mis)-(v<8?fronde.x:fronde.y)+20.-6.*fract(id*.618+pick*7.))/27.):1.;
+      float via=passId<.5?smoothstep(0.,1.,(length(playerPos.xz-instanceMatrix[3].xz)/max(.2,mis)-(v<8?fronde.x:fronde.y)+${(20*FINE).toFixed(2)}-${(6*FINE).toFixed(2)}*fract(id*.618+pick*7.))/${(27*FINE).toFixed(2)}):1.;
       w*=vento.w<.4?1.-via:via;if(w<1e-4)return false;
 #endif
     }
@@ -372,7 +372,7 @@ bool ago(inout vec3 p,out vec3 hub,inout vec3 nrm,float slot,float pick,bool car
       L*=g*(1.+.2*rado);w*=g*(1.+rado);
 #if defined(RICCO)&&!defined(DEPTH)
       // (cambio.js META: every second shoot gets thinner and thinner and is gone, its neighbour takes over its width)
-      if(passId<.5){float via=mis<.6?1.:smoothstep(${META[0].toFixed(1)},${META[1].toFixed(1)},length(playerPos.xz-instanceMatrix[3].xz));w*=fract(vento.w)>.5?1.-via:1.+.5*via;if(w<1e-4)return false;}
+      if(passId<.5){float via=mis<.6?1.:smoothstep(${META[0].toFixed(1)},${META[1].toFixed(1)},length(playerPos.xz-instanceMatrix[3].xz)/(v<8?fronde.z:fronde.w));w*=fract(vento.w)>.5?1.-via:1.+.5*via;if(w<1e-4)return false;}
 #endif
       if(v==12&&tipo==0&&id>.5){
         // (pende)

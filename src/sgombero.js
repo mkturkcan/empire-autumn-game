@@ -5,6 +5,7 @@
 // reloads the page then. A texture that is redrawn later must not come here.
 import {pressa} from './pressa.js'
 import {arriva} from './arrivi.js'
+import {freiNur} from './frei.js'
 let count=0,bytes=0,press=null
 export const sgombrato=()=>({count,bytes})
 // Try-out switch until the pictures are compared: ?bc=1.
@@ -14,7 +15,7 @@ export function sgombera(t,settled=()=>true){
   t.onUpdate=()=>{
     const i=t.image,w=i?.width||0,h=i?.height||0
     if(w*h<=4||!settled())return
-    if(i.data){bytes+=i.data.byteLength;i.data=null}
+    if(i.data){bytes+=i.data.byteLength;for(const d of i.data.layers??[i.data])freiNur(d);i.data=null}
     else if(i.close){bytes+=w*h*4;t.image={width:w,height:h};i.close()}
     else return
     count++
@@ -22,7 +23,7 @@ export function sgombera(t,settled=()=>true){
     // sending nothing over it.
     t.source.dataReady=false
   }
-  arriva(t) // (a phone: up it goes, now)
+  arriva(t) // (up it goes, now)
   return t
 }
 // Sends a picture through the press (pressa.js) on its way to the card: a quarter of the

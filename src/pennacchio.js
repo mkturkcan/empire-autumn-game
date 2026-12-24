@@ -34,7 +34,7 @@ const bodyVertex=dropLight+shared+moment+/*glsl*/`
     vec4 w=wake[i],k=wakeWay[i];
     if(w.y<.015||i==0&&inside>.5)return;
     vec3 at=carAt(i),way=carWay(i),side=vec3(-way.z,0.,way.x);
-    float S=i==0?min(7.,1.5+w.x*.3):min(34.,3.+w.x*1.15);
+    float S=i==0?min(9.,2.+w.x*.34):min(34.,3.+w.x*1.15);
     room=vec3(w.w+.4+.055*S+.5*abs(k.x)*S*S,.5+.085*S,S);
     vec3 q=vec3(position.x*2.*room.x,(position.y+.5)*room.y,(position.z+.5)*(S+.5)-.5);
     float along=-w.z-q.z;
@@ -71,23 +71,25 @@ const bodyFragment=dropLight+shared+over(true)+/*glsl*/`
       vec3 q=from+r*t;
       float s=max(q.z,0.),x=abs(q.x-.5*k.x*q.z*q.z),grow=pow(s,.72);
       // From the foot of the tyre, flat on the road under the bumper, then up and out behind the car.
-      float wide=.075+.125*grow,tall=.035+.2*pow(s,.86),c=w.w*(1.+.012*s);
+      float wide=.085+.15*grow,tall=.05+.23*pow(s,.82),c=w.w*(1.+.012*s);
       // two tails, and what the draught under the car draws into the middle
-      float near=(x-c)/wide,mid=x/(c+wide),tail=exp(-near*near)+.32*smoothstep(.2,2.6,s)*exp(-mid*mid*mid*mid);
-      float h=max(0.,q.y)/tall,air=tail*exp(-h*sqrt(h))/(wide*tall)*smoothstep(-.1,.25,q.z)*(.28+.72*smoothstep(.2,1.9,s));
-      if(air*span<.015)continue; // (most of the box is clear air: its strands need not be read, the whole ray would give less than 1/250)
+      float near=(x-c)/wide,mid=x/(c+wide),tail=exp(-near*near),mean_=.5*smoothstep(.1,2.2,s)*exp(-mid*mid*mid*mid);
+      float h=max(0.,q.y)/tall,air=exp(-h*sqrt(h))/(wide*tall)*smoothstep(-.1,.25,q.z)*(.28+.72*smoothstep(.2,1.9,s));
+      if(air*(tail+mean_)*span<.015)continue; // (most of the box is clear air: its strands need not be read, the whole ray would give less than 1/250)
       // Torn strands that spread like a fan from the tyre. Each stands where it was thrown up, so
       // they run past the camera; how far out and how high in the tail tells them apart.
       float past=k.z-q.z,fan=(x-c)/wide,own=q.x<.5*k.x*q.z*q.z?.37:0.;
       float big=textureLod(fields,vec2(past*.09375+k.w+own,fan*.13+h*.09+own),lod*.5).g;
-      float fine=textureLod(fields,vec2(past*.21875+k.w*3.-own,fan*.41+h*.23),lod*.5).r;
-      float puff=textureLod(fields,vec2(past*.4375+own,q.y*.8+q.x*.6),lod).b;
-      float strand=smoothstep(.32,.68,big*.42+fine*.4+puff*.18);
-      air*=(.2+1.9*strand*strand)*exp(-s/max(2.,w.x*.5))*2.*left*span;
+      float fine=textureLod(fields,vec2(past*.15625+k.w*3.-own,fan*.83+h*.47),lod*.5).r;
+      float puff=textureLod(fields,vec2(past*.4375,q.y*.8+q.x*.6),lod).b;
+      // (between the two tails a cloud of its own: with their strands it had a seam down the middle)
+      float cloud=textureLod(fields,vec2(past*.109375+k.w,q.x*.34+q.y*.3),lod*.5).g;
+      float strand=smoothstep(.32,.68,big*.42+fine*.4+puff*.18),mist=smoothstep(.3,.7,cloud*.65+puff*.35);
+      air*=(tail*(.12+2.2*strand*strand)+mean_*(.25+1.5*mist*mist))*exp(-s/max(2.,w.x*.5))*2.*left*span;
       sum+=air;mean+=air*t;
     }
     // (one looks along the tail of the car ahead, and drives in it: that one is a cloud. One's own is seen from above.)
-    float veil=(who==0?.64:.76)*(1.-.3*canopy)*(1.-exp(-sum*leg*stretch*(who==0?.066:.15)*w.y));
+    float veil=(who==0?.72:.8)*(1.-.3*canopy)*(1.-exp(-sum*leg*stretch*(who==0?.15:.2)*w.y));
     if(veil<.004)discard;
     float t=mean/max(sum,1e-5);
     vec3 q=from+r*t,way=carWay(who),at=carAt(who);
@@ -95,7 +97,7 @@ const bodyFragment=dropLight+shared+over(true)+/*glsl*/`
     vec3 P=at+way*along+vec3(-way.z,0.,way.x)*q.x+vec3(0.,q.y+k.y*along,0.),toEye=normalize(cameraPosition-P);
     // Fine water gives back light from all sides; a single drop hardly does.
     vec3 lit=dropLight(P,toEye)*.7+keyLight*rainSun.w*.15;
-    gl_FragColor=before(there.rgb,veil,rainTone.rgb,lit*veil,given);
+    gl_FragColor=before(there.rgb,veil,rainTone.rgb*1.22,lit*veil*.75,given);
   }
 `
 const dropsVertex=dropLight+shared+moment+/*glsl*/`
@@ -211,7 +213,7 @@ export class Pennacchio{
     const U=this.uniforms,k=Math.min(2,Math.max(.6,density))
     U.inside.value=inside?1:0
     U.steps.value=k>1.5?16:k>.9?11:8;U.flutter.value=(U.flutter.value+.61803)%1
-    U.own.value=Math.round(1100*k);U.gain.value=(U.rainShow.value||34)*.5*Math.min(1.5,(2/k)**.4)
-    this.drops.geometry.instanceCount=Math.round(1900*k)
+    U.own.value=Math.round(2400*k);U.gain.value=(U.rainShow.value||34)*.5*Math.min(1.5,(2/k)**.4)
+    this.drops.geometry.instanceCount=Math.round(3400*k)
   }
 }

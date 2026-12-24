@@ -7,13 +7,15 @@ import {common} from './light.js'
 import {Quadro} from './stima.js'
 import {PAVE} from './route.js'
 import {ventoGLSL} from './vento.js'
-import {strewn} from './leggero.js'
+import {strewn,apparecchio} from './leggero.js'
 
 // side of a patch (m); blades per square metre out to D0 (m), from there on fewer with the square of the distance; where they end; blades of a slice; from where four
 // corners do and three; slices of either kind; tufts per square metre; corners a picture may have: on a wide lawn (ny218 6500: 1.23 million) the
 // farther patches get fewer blades, a little broader ones, and what lies at one's feet stays
-const SIZE=1,RHO=4400,D0=7.2,OUT=[13,20],SLICE=64,CLOSE=[5,7.5],CAP=[2600,5000,6000],TUFTS=64,MOST=780e3
+const [RHO,FROM,UNTIL,MOST]=apparecchio.blades,SIZE=1,D0=7.2,OUT=[FROM,UNTIL],SLICE=64,CLOSE=[5,7.5].map(v=>v*Math.sqrt(apparecchio.fine)),CAP=[2600,5000,6000],TUFTS=64
 const f=(x,n=2)=>x.toFixed(n)
+// How broad a blade is at least, against a point of the picture: where the picture has fewer rows a point is a finger broad, and there blades may be a little slimmer than one.
+const SNELLE=apparecchio.fine<1?.86:.94
 // more: fieldGLSL and wakeGLSL of prato.js (it imports this module, so it hands them over).
 const vertex=more=>common+'#define VENTO_PRATO 1\n'+ventoGLSL+more+/*glsl*/`
 attribute vec4 tile; // corner x z, corners a blade (7, 4, 3), slice and as its fraction the densest spot of the patch
@@ -29,7 +31,7 @@ void main(){
   float size=${f(SIZE)},area=size*size,most=fract(tile.w)*1.0101;
   bool due=tile.z<5.,una=tile.z<3.5;
   int m=int(tile.z+.5),b=gl_VertexID/m,k=gl_VertexID-b*m,idx=b+int(tile.w)*${SLICE};
-  float side=una?k==0?-1.:k==1?1.:0.:due?k==1?-1.:k==2?1.:0.:k==6?0.:float(k&1)*2.-1.,t=una?k==0?0.:k==2?1.:.42:due?k==0?0.:k==3?1.:.42:float(k>>1)*.33334;
+  float side=una?k==0?-1.:k==1?1.:0.:due?k==1?-1.:k==2?1.:0.:k==6?0.:float(k&1)*2.-1.,t=una?k==0?0.:k==2?1.:.42:due?k==0?0.:k==3?1.:.26:float(k>>1)*.33334; // (.26: broadest near its root. With the broadest place in the middle a short blade was a small leaf)
   // Grass grows in tufts: blade n of a patch is leaf n/T of tuft n%T. So with the distance every tuft loses leaves and none goes as a whole.
   int nt=max(1,int(area*${TUFTS}.*min(1.,1.25*sqrt(most))+.5)),tu=idx%nt;
   uvec2 cell=uvec2(ivec2(floor(tile.xy/size+.5))+32768);
@@ -99,7 +101,9 @@ void main(){
   // Parallel-sided, then tapering to a point; the stem thin with a spindle on top (not where one corner has to do for both: there it was a lance); the leaf oval. Never under a pixel.
   float prof=t>.99?0.:foglia?t<.01?.25:t<.4?1.:.8:culm?t<.6?.4:due?.8:1.7:t<.01?una?1.:.75:t<.6?1.:.7;
   xy.y-=deep;
-  float w=max(W*prof*(una?1.6:due?1.3:1.),(una?.98:due?.8:.56)*inversesqrt(min(1.,folto*fall)/min(1.,fall))*erbaView.x*dist*(t>.99?0.:mix(1.,.8,t)));
+  // A blade that is drawn broader than it grows stands for several (molte: their share). They face all ways, so it has their mean colour and their mean light (below);
+  // with those of one single blade a meadow was a bed of small bright and dark leaves, like clover.
+  float least=(una?${f(.98*SNELLE)}:due?${f(.8*SNELLE)}:${f(.56*SNELLE)})*inversesqrt(min(1.,folto*fall)/min(1.,fall))*erbaView.x*dist,w=max(W*prof*(una?1.6:due?1.3:1.),least*(t>.99?0.:mix(1.,.8,t))),molte=foglia||culm?0.:sat(1.-W/max(least,1e-5));
   vec3 P=vec3(root.x+dir.x*xy.x,G.r-.012+xy.y,root.y+dir.y*xy.x)+Q*w*side;
   // Colour: that of the tuft; blades of one tuft differ little.
   float tone=mix(.76,1.24,h1)*mix(.86,1.14,r2.z);
@@ -107,8 +111,9 @@ void main(){
   // Even in a green lawn one blade in seven has turned yellow; the sheath is pale at the root, the tip dies first.
   live=mix(live,vec3(.21,.185,.05),.75*step(fract(r1.y*7.93),.25*h0.z*h0.z+.07));
   // (of a mown lawn it stays green but for the cut itself; where a blade has four corners the colour of the last one reaches down to its middle: half of it)
-  float sere=dry>.5||culm?1.:max(smoothstep(.55,1.,t)*smoothstep(.4,.95,r1.z)*(1.-.75*cut),.55*cut*step(.99,t))*(due?.45:.8);
+  float sere=dry>.5||culm?1.:max(smoothstep(.55,1.,t)*smoothstep(.4,.95,r1.z)*(1.-.75*cut),.3*cut*step(.99,t))*(due?.45:.8);
   vec3 rho=mix(live*mix(due?vec3(1.12,1.06,1.):vec3(1.35,1.18,1.),vec3(1.),min(1.,t*3.)),straw,sere)*tone;
+  rho=mix(rho,mix(live,straw,sat(B.a))*mix(.88,1.12,h1),${f(apparecchio.fine<1?.8:.6)}*molte);
   if(culm&&t>.6)rho=mix(mix(vec3(.38,.31,.19),vec3(.27,.19,.11),h0.y),vec3(.4,.31,.22),russet)*tone;
   if(foglia){vec4 lv=textureLod(leafM,uv,0.);rho=mix(lv.a>.02?lv.rgb/lv.a:vec3(.36,.21,.07),vec3(.21,.115,.06),r2.x<.6?.9:.25*r2.y)*mix(.6,1.3,r1.y);sere=.35;}
   rho*=mix(vec3(1.),vec3(.68,.64,.65),snowCover*step(.5,sere)); // (what looks out of the snow is last summer's, grey and brown)
@@ -126,7 +131,13 @@ void main(){
   vec3 amb=ambientLight(normalize(nf*.6+vec3(0.,.75,0.)),P)*ao,kl=keyLight*vis,H=normalize(sun+V);
   float nl=dot(nf,sun),fr=.04+.96*pow(1.-max(0.,dot(V,H)),5.);
   // (a green blade with the sun behind it is the brightest thing in a meadow; measured beside the best picture of the full game, ny218 6500)
-  vec3 sole=kl*(rho*sat(nl*.88+.12)+through(rho,sere)*mix(vec3(1.24,1.38,1.15),vec3(1.1),sere)*sat(-nl)+fr*pow(sat(abs(dot(nf,H))),22.)*mix(.55,.9,damp)*(1.-.6*rainCloud));
+  float front=sat(nl*.88+.12),back=sat(-nl),gloss=pow(sat(abs(dot(nf,H))),22.);
+  if(molte>.02){ // (four that stand crosswise: as many with the sun before as behind them)
+    vec2 a=vec2(nf.x*sun.x+nf.z*sun.z,nf.x*sun.z-nf.z*sun.x),b=vec2(nf.x*H.x+nf.z*H.z,nf.x*H.z-nf.z*H.x);float u=nf.y*sun.y,o=nf.y*H.y;
+    vec4 q=vec4(u+a,u-a),g=abs(vec4(o+b,o-b));g*=g;g*=g;g*=g;g*=g;
+    front=mix(front,dot(clamp(q*.88+.12,0.,1.),vec4(.25)),.85*molte);back=mix(back,dot(clamp(-q,0.,1.),vec4(.25)),.85*molte);gloss=mix(gloss,dot(g,vec4(.25)),.85*molte);
+  }
+  vec3 sole=kl*(rho*front+through(rho,sere)*mix(vec3(1.24,1.38,1.15),vec3(1.1),sere)*back+fr*gloss*mix(.55,.9,damp)*(1.-.6*rainCloud));
   vec3 col=rho*amb+sole+amb*damp*(1.-snowCover)*.3*pow(1.-abs(dot(nf,V)),5.)*t*step(.35,r2.y);
   // A collar of snow round its foot, in the shade of the hollow there, a load on the outer half of one blade in three, rime on all.
   if(snowCover>.01)col=mix(col,vec3(.755,.857,1.)*(ambientLight(vec3(0.,1.,0.),P)*mix(.75,1.,t)+keyLight*E.g*cloudShade(P)*mix(.12,.5,t)),snowCover*max(max(.85*smoothstep(.05,-.02,xy.y),.15),.75*step(r2.y,.34)*smoothstep(.4,.9,t)));

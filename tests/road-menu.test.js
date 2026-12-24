@@ -215,7 +215,7 @@ test('After a race the run plays back behind the results, and on its own, withou
   assert(!a.audio.pause&&a.audio.level<.4);assert(a.audio.sonic.packet[0]>600&&Number.isFinite(a.audio.sonic.packet.reduce((x,y)=>x+y)))
   // On its own: C shows it, C cuts to the next camera, Esc leads back.
   a.menu.key('KeyC');assert.equal(a.menu.page,'replay');sound(a,'replay');a.frame(now+=17)
-  assert.match(page(a),/(1st|2nd|3rd|4th|5th|6th) of 6 {1,2}· {1,2}\d+ mph {1,2}· {1,2}\d+:\d\d/)
+  assert.match(page(a),/(1st|2nd|3rd|4th|5th|6th) of 6\s\d+ mph\s\d+:\d\d/)
   const shot=m.no;a.menu.key('KeyC');for(let i=0;i<40;i++)a.frame(now+=1e3/60);assert.notEqual(m.no,shot);assert(a.audio.level>.4)
   a.menu.key('Escape');assert.equal(a.menu.page,'finish');a.menu.key('Escape');assert.equal(a.menu.page,'routes')
   a.frame(now+=17);assert(!m.on&&!Number(a.menu.root.style.getPropertyValue('--curtain')))
@@ -387,7 +387,7 @@ test('The page Controls draws every key the game listens to, once and with its w
     assert.deepEqual(keys().map(k=>k.dataset.code).sort(),[...heard].sort())
     for(const k of keys())assert(k.querySelector('.w').textContent&&k.dataset.word,k.dataset.code)
     const pad=()=>text(m.root.querySelector('.pad'))
-    assert(/Boost ?LB/.test(pad())&&/RB ?Look back/.test(pad())&&/Y ?Change view/.test(pad()));a.prefs.gearbox=1;m.build();assert(/Gear down ?LB/.test(pad())&&/RB ?Gear up/.test(pad())&&/down: back/.test(pad()));a.prefs.gearbox=0;m.build()
+    assert(/Boost ?LB/.test(pad())&&/RB ?Look back/.test(pad())&&/Y ?Change view/.test(pad()));a.prefs.gearbox=1;m.build();assert(/Gear down ?LB/.test(pad())&&/RB ?Gear up/.test(pad())&&/Look round/.test(pad()));a.prefs.gearbox=0;m.build()
     // Pressed, drawn anew while it is held (from the controller to the keys), let go.
     const lit=()=>keys().filter(k=>k.classList.contains('lit')).map(k=>k.dataset.code),tell=()=>text(m.root.querySelector('.tell'))
     on.get('keydown')({code:'KeyC'});assert.deepEqual(lit(),['KeyC']);assert(/^C ?Change view: chase/.test(tell()));m.build();assert.deepEqual(lit(),['KeyC']);assert(/Change view/.test(tell()))

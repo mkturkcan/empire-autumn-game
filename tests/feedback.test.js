@@ -86,7 +86,11 @@ test('Controller feedback is opt-in. Keyboard, touch and menus can all take over
     mock.pad.buttons[7].value=.37
     mock.pad.axes[2]=-.76
     const a=input.read()
-    assert(a.throttle>0&&a.look<-.5&&!a.back)
+    // Behind the car the stick points to where the camera looks, in every other view it turns the head.
+    assert(a.throttle>0&&a.orbit<-1&&!a.look&&!a.back)
+    app.prefs.camera=4
+    assert(input.read().look<-.5&&input.values.orbit===null)
+    app.prefs.camera=0
     assert(!input.feedback.driver)
     app.prefs.vibration=true
     input.read()

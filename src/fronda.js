@@ -14,13 +14,13 @@ export const parita=/*glsl*/`#ifdef LEGGERO
 const vec4 PARI[12]=vec4[12](
 vec4(0.742,0.82,0.836,0.6),vec4(0.511,0.526,0.612,0.855),vec4(0.793,0.808,0.853,0.67),vec4(0.505,0.461,0.616,0.601),vec4(0.794,0.824,0.752,0.946),vec4(0.396,0.463,0.495,0.854),vec4(0.89,0.893,0.795,0.896),vec4(0.444,0.609,0.692,0.634),vec4(1.144,1.167,1.209,0.993),vec4(0.504,0.54,0.686,0.867),vec4(1.06,1.096,1.087,0.923),vec4(0.498,0.498,0.682,0.845));
 const vec3 FUSTO[6]=vec3[6](
-vec3(0.146,0.12,0.078),vec3(0.25,0.195,0.136),vec3(0.207,0.178,0.118),vec3(0.186,0.131,0.082),vec3(0.439,0.397,0.326),vec3(0.328,0.316,0.22));
+vec3(0.146,0.12,0.078),vec3(0.25,0.195,0.136),vec3(0.207,0.178,0.118),vec3(0.186,0.131,0.082),vec3(0.334,0.302,0.248),vec3(0.328,0.316,0.22));
 #else
 #define APERTO(a) (a)
 const vec4 PARI[12]=vec4[12](
 vec4(0.884,0.985,1.001,0.6),vec4(0.774,0.744,0.816,0.6),vec4(0.892,0.94,1.042,0.789),vec4(0.639,0.569,0.778,0.6),vec4(0.904,0.954,0.925,0.975),vec4(0.642,0.591,0.657,0.771),vec4(0.985,1.001,0.982,0.949),vec4(0.484,0.629,0.703,0.652),vec4(0.956,0.971,0.931,1.031),vec4(0.789,0.806,0.815,0.854),vec4(0.955,0.976,0.936,0.975),vec4(0.743,0.7,0.891,0.865));
 const vec3 FUSTO[6]=vec3[6](
-vec3(0.149,0.125,0.085),vec3(0.353,0.317,0.258),vec3(0.191,0.169,0.116),vec3(0.196,0.154,0.115),vec3(0.608,0.569,0.511),vec3(0.443,0.438,0.326));
+vec3(0.149,0.125,0.085),vec3(0.353,0.317,0.258),vec3(0.191,0.169,0.116),vec3(0.196,0.154,0.115),vec3(0.462,0.432,0.388),vec3(0.443,0.438,0.326));
 #endif
 `
 // The same for the strong Mac, whose painted crowns have single leaves (grano): measured against the near tree with the light of fronda-ricca.js at 2300 x 1294.
@@ -29,7 +29,7 @@ export const paritaRicca=/*glsl*/`#define APERTO(a) (a)
 const vec4 PARI[12]=vec4[12](
 vec4(0.861,0.953,0.963,0.525),vec4(0.836,0.796,0.84,0.485),vec4(0.934,0.972,1.031,0.785),vec4(0.641,0.569,0.76,0.534),vec4(0.948,0.994,0.934,0.953),vec4(0.669,0.624,0.715,0.907),vec4(1.028,1.02,0.991,0.92),vec4(0.495,0.613,0.803,0.754),vec4(0.946,0.954,0.895,1.045),vec4(0.834,0.804,0.718,0.852),vec4(0.96,0.971,0.893,0.97),vec4(0.677,0.638,0.753,0.823));
 const vec3 FUSTO[6]=vec3[6](
-vec3(0.182,0.146,0.093),vec3(0.388,0.336,0.256),vec3(0.229,0.195,0.125),vec3(0.237,0.179,0.124),vec3(0.647,0.586,0.495),vec3(0.498,0.446,0.304));
+vec3(0.182,0.146,0.093),vec3(0.388,0.336,0.256),vec3(0.229,0.195,0.125),vec3(0.237,0.179,0.124),vec3(0.492,0.445,0.376),vec3(0.498,0.446,0.304));
 const float LONTA[6]=float[6](.6,.63,.855,.73,.86,.855);
 // A tree keeps its leaves on the way (tools/livelli.mjs WAYS): in the small pictures of its texture a bough has fewer and fewer points over the cut, and an oak that was full at 30 m
 // had half of its leaves at 64 and a third at 130. RADE: what is added to the alpha of a bough there, in place of w above. PRESSO: a painted crown up to 130 m from the eye, where
@@ -78,6 +78,11 @@ vec4 ramo(vec2 uv,float lod,float grow){
 float grumo(vec2 p){
   vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);
   return mix(mix(hash21(i),hash21(i+vec2(1.,0.)),f.x),mix(hash21(i+vec2(0.,1.)),hash21(i+1.),f.x),f.y);
+}
+float spina(vec2 uv,float v,float m,float lod){
+  // Tips of twigs and needles, slanting off on both sides of the wood and two points wide: from some metres on the picture of a bough holds only their mean, and the cut had the smooth outline of paper.
+  float l=max(0.,lod-.1),o=floor(l),f=smoothstep(.15,.85,l-o);vec2 t=vec2(uv.x*4096.,abs(v)*m)*exp2(-o),c=vec2(t.x+t.y,t.x-t.y)*vec2(.16,.5)+step(0.,v)*vec2(17.,5.);
+  return sat((mix(grumo(c),grumo(c*.5+7.3),f)-.5)*1.7+.5)-.5;
 }
 `+parita+/*glsl*/`float ramoTinta=.5,neveLuce=1.; // neveLuce: how high in its pad of snow a point lies, 1 on top and 0 at its foot
 `+neveAghiGLSL+/*glsl*/`// On leaves it lies in small clots: along the upper edge of a tuft and here and there on top of it. On bare twigs: along their upper side.
@@ -261,7 +266,7 @@ const corona=/*glsl*/`{
     edge-=loss*(1.-near)*(far?.2:.32)/slope;
 #ifndef EQUAL
     // (needles go shoot by shoot, the near ones in the vertex stage: aghi.js turno)
-    if(!far&&(ago?middle&&abs(keep)<.99999&&pezzo(fa.b>.55?.3:fract(textureLod(foglieN,coord,max(0.,lod-.5)).a+floor(vMode.z*200.+.5)*.377+vTree.w*91.)):pezzo(fract(seed*7.3+vMode.z*61.+vTree.w*17.))))discard;
+    if(!far&&(ago?middle&&abs(keep)<.99999&&pezzo(morto?1.-vTree.z:fa.b>.55?.3:fract(textureLod(foglieN,coord,max(0.,lod-.5)).a+floor(vMode.z*200.+.5)*.377+vTree.w*91.)):pezzo(fract(seed*7.3+vMode.z*61.+vTree.w*17.))))discard;
     if(edge<0.||!ago&&(wood<.5&&seed<loss*near||!far&&dot(F,V)<mix(.36,.2,smoothstep(9.,26.,reach))+.1*aHash))discard;
 #endif
     TAGLIA(morto&&fa.b<.56*exp2(-.45*max(0.,lod-1.))) // (as in frondaFondo)
@@ -319,7 +324,7 @@ const corona=/*glsl*/`{
       if(snowCover>.01&&far)c=mix(c,dot(c,vec3(.3,.59,.11))*vec3(1.14,1.,.88),.25*snowCover);
       if(!naked)c*=mix(vec3(1.),mix(vec3(.86,.74,.6),vec3(1.05,1.14,1.1),(far?smoothstep(.12,.7,a):.95)*mix(.6,1.,smoothstep(-.4,.6,dot(nb,sun)))),.6);
       c=min(c*(2.*fa.g)*(.9+.2*abs(vMode.z)*(far?1.:.5)),vec3(.55));
-      c=mix(c,(naked?far?mix(vec3(.148,.126,.108),vec3(.088,.074,.066),snowCover):mix(vec3(.27,.228,.195),vec3(.092,.074,.062),snowCover):far?FUSTO[specie]:sp>3.5?vec3(.21,.17,.15):vec3(.17,.145,.125))*(.5+fa.g),wood);
+      c=mix(c,(naked?far?mix(vec3(.148,.126,.108),vec3(.088,.074,.066),snowCover):mix(vec3(.27,.228,.195),vec3(.092,.074,.062),snowCover):far?FUSTO[specie]*(1.-(specie>3?.22:.27)*soak):sp>3.5?vec3(.21,.17,.15):vec3(.17,.145,.125))*(.5+fa.g),wood);
       float tissue=1.-wood;
       if(snowCover>.01){
         // white on what faces the sky, in clots (a card: neveCiuffi, leaves close by: neveFoglie)
@@ -357,9 +362,12 @@ export const scambio=/*glsl*/`  if(vTree.x>5.5&&TIPO<2.5&&fallCode*17.7778>=7.&&
     float coverage=abs(keep),noise=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+canopySample.x+(passId<.5?trapasso:0.));
     if(passId>.5&&passId<1.5)noise=.5;
     if(passId<.5){
-      if(TIPO<1.5){if(vMode.w>.0001)noise=hash21(vec2(floor(coord.y*8.),floor(vMode.z*200.)+floor(vTree.w*97.)));} // (limbs; a bole goes in even dots)
+      // (A dead needle tree is a pole before the sky, and nothing hides it: in dots or pieces it was a dashed line. Its card grows out of the ground, then the mesh sinks from its top.)
+      bool palo=vTree.x>5.5&&fallCode*17.7778>=7.;
+      if(TIPO<1.5){if(palo)noise=1.-vTree.z;else if(vMode.w>.0001)noise=hash21(vec2(floor(coord.y*8.),floor(vMode.z*200.)+floor(vTree.w*97.)));} // (limbs; a bole goes in even dots)
       else if(TIPO<2.5)noise=keep<0.?-1.:2.;
       // (the trunk on a card stands a hand beside the real one: it comes when that goes, or one sees boxes hanging on it)
+      else if(TIPO>4.5&&palo)noise=vTree.z;
       else if(TIPO>4.5&&gl_FragCoord.w>.0033){noise=smoothstep(.1,.9,grumo(coord*vec2(400.,900.)+vTree.w*61.));if(vTree.z<.001)noise=.86+.14*noise;}
     }
     if((keep<0.?noise:1.-noise)>=coverage)discard;
@@ -389,7 +397,7 @@ void main(){
     float code=vMode.x,s2=floor(code*10.+.01),a2=step(.3,fract(code*10.+.01)),sp=code>.5?code>1.02?5.:4.:s2<2.5?s2*2.+a2:s2<3.5?6.+a2:step(.5,vTree.w)+8.;
     vec3 n=normalize(N),k=texture(barkC,vec3(coord*1.25+floor(vTree.w*89.)*.31,sp<.5?0.:sp<1.5?1.:sp<2.5?2.:sp<3.5?3.:sp<5.5?4.:sp<6.5?5.:sp<7.5?7.:6.)).rgb;
     float L=dot(k,vec3(.3,.59,.11));
-    if(sp>3.5&&sp<5.5)k=mix(vec3(.07,.06,.055),sp<4.5?vec3(.68,.65,.6):vec3(.37,.39,.3),smoothstep(.5,1.,L*10.));
+    if(sp>3.5&&sp<5.5)k=mix(vec3(.07,.06,.055),sp<4.5?vec3(.52,.495,.455):vec3(.37,.39,.3),smoothstep(.5,1.,L*10.));
     else if(sp<3.5)k=mix(vec3(L)*vec3(1.02,1.,.95),k,.55);
     bool dead=fallCode*17.7778>=(s2>2.5&&code<.5?7.:7.984);
     if(dead)k=vec3(.33,.325,.31)*min(1.3,.55+3.*L);
@@ -397,7 +405,7 @@ void main(){
     k=mix(k,vec3(.06,.075,.025),foot*forest*(1.-snowCover)*.7*smoothstep(-.3,.6,-dot(n.xz,normalize(sun.xz+1e-4))));
     shadeLite=true;
     shadeAloft=sat((vFusto.z-1.5)*.286);shadeStem=1.; // (the shade of its own crown comes from the sun maps: fronda-ricca.js)
-    float sh=surfaceLight(P,n),soak=damp*mix(.7,1.,rainCloud)*(1.-snowCover)*(sp>3.5&&sp<5.5?.4:1.);
+    float sh=surfaceLight(P,n),soak=damp*mix(.7,1.,rainCloud)*(1.-snowCover)*(sp>3.5&&sp<5.5?.75:1.);
     vec3 lift=bounce*(.16+.14*sat(.5-n.y))*vec3(1.1,.94,.76)*(1.-.5*snowCover),giri=fustoTondo(P,n,normalize(cameraPosition-P)),intorno=ambientLight(n,P)*giri; // (round: corteccia.js)
     col=k*open*(1.-.25*foot-.3*smoothstep(.88,1.,foot))*(intorno+lift*giri+keyLight*vec3(1.06,1.,.9)*(sat(dot(n,sun))+.094)*sh*shade)*(1.-.5*soak);
     if(soak>.01)col+=intorno*open*(.14*soak*pow(1.-sat(dot(n,normalize(cameraPosition-P))),4.)); // (dead twigs in deep shade shone like silver)
@@ -473,7 +481,7 @@ void main(){
 #ifdef CARTE
   vec4 fa=textureLod(treeline,coord,lod-.5);
 #else
-  vec4 fa=far?textureLod(treeline,coord,lod-.5):textureLod(foglie,coord,lod-.5);
+  vec4 fa=far?textureLod(treeline,coord,lod-.5):textureLod(foglie,coord,lod-(ago?1.3:.5));
 #endif
   float aHash=passId>.5&&passId<1.5?0.:fract(52.9829189*fract(dot(gl_FragCoord.xy+canopySample*311.,vec2(.06711056,.00583715))))-.5;
 #ifndef CARTE
@@ -484,6 +492,7 @@ void main(){
     // (The bough itself, the middle line of its picture, is a point wide at least: the raster met it here and there only, and beside a bare spruce hung a lattice of dots.)
     if(middle&&fract(coord.x*2.)>.5){float q=(1.-coord.y)*(vTree.x>7.5?10.:5.);if(abs(fract(q)-.5)<.62*(abs(dx.y)+abs(dy.y))*(vTree.x>7.5?10.:5.))return;}
 #endif
+    if(far&&passId<.5&&vTree.z<.9&&abs(fract(coord.x*8.)-.5)<4.8*(abs(dx.x)+abs(dy.x)))return; // (and so is the bole of the card)
     if(fa.b<.56*exp2(-.45*max(0.,lod-1.)))discard;
   }
 #ifdef GRANA
@@ -499,6 +508,9 @@ void main(){
 #endif
 #ifndef CARTE
   if(ago&&middle)a*=1.-.4*smoothstep(2.2,4.1,lod);
+#ifdef GRANA
+  if(ago&&!far){float aw=textureLod(foglie,coord,lod+.6).a,k=smoothstep(.5,1.8,lod);a=mix(a,aw*(middle?1.-.4*smoothstep(2.2,4.1,lod):1.),.4*k)+.62*spina(coord,vFusto.y,middle?vTree.x>7.5?128.:256.:128.,lod)*k*smoothstep(.03,.16,aw);}
+#endif
   if(snowCover>.01){
     vec3 F=cross(px,py);F*=inversesqrt(max(1e-24,dot(F,F)));if(dot(F,cameraPosition-P)<0.)F=-F;
     if(ago){float u=textureLod(fields,P.xz*1.1+P.y*vec2(.6,.8),1.).g-.5;a=max(a,snowCover*neveColmo(coord,neveSu(dx,dy,px,py,F),F.y,lod,u));}
@@ -521,7 +533,7 @@ ${quarti}
     // (a leaf seen from its edge; the boughs of the middle mesh have turned to the eye beyond 17 m, there it is not asked)
     vec3 V=cameraPosition-P;float v=dot(V,V);
     if(!ago&&(!middle||v<300.)){vec3 F=cross(px,py);float q=dot(F,V),m=mix(.36,.2,smoothstep(9.,26.,sqrt(v)))+.1*aHash;if(q*q<m*m*v*dot(F,F))discard;}
-    if(abs(keep)<.99999&&(ago?middle&&pezzo(fa.b>.55?.3:fract(.50196+floor(vMode.z*200.+.5)*.377+vTree.w*91.)):pezzo(fract(fa.r*7.3+vMode.z*61.+vTree.w*17.))))discard;
+    if(abs(keep)<.99999&&(ago?middle&&pezzo(fallCode*17.7778>=7.?1.-vTree.z:fa.b>.55?.3:fract(.50196+floor(vMode.z*200.+.5)*.377+vTree.w*91.)):pezzo(fract(fa.r*7.3+vMode.z*61.+vTree.w*17.))))discard;
   }
 #endif
 }`

@@ -19,14 +19,19 @@ import {pietraGLSL} from './litica.js'
 import {rockMean} from './terreno.js'
 import {roadSuns} from './meridiana.js'
 import {poseGLSL} from './neve.js'
-import {lite,snello} from './leggero.js'
+import {lite,snello,apparecchio} from './leggero.js'
 import {farWoodMaterial} from './vegetation.js'
 import {mix as flora,mixGLSL} from './miscela.js'
 import {schiarisci,Fascio,sottile} from './fascio.js'
+import {Elenco} from './elenco.js'
+import {frei} from './frei.js'
 import {fette} from './primo.js'
+import {campo} from './semina.js'
+import {rupestri} from './rupestri.js'
 import {respiro as attesa} from './sgombero.js'
 import {distante} from './vicinanza.js'
 import {orizzonte} from './real-far.js'
+import {macchiaGLSL} from './crinale.js'
 
 const {min,max,ceil,floor,hypot,round}=Math
 // How each road's stone breaks. col, row: size of the first cells in metres
@@ -476,7 +481,7 @@ uniform float damp;
 uniform highp sampler2DArray groundMap;uniform float groundReady;
 #endif
 varying vec3 P;varying vec4 vA,vD;
-`+poseGLSL+/*glsl*/`
+`+poseGLSL+macchiaGLSL+/*glsl*/`
 void main(){
   vec3 V=cameraPosition-P;float dist=length(V);V/=dist;
   vec4 a=texture2D(balzePelle,vA.xy),c=texture2D(balzeTinta,vA.xy),o=texture2D(balzeOre,vA.xy);
@@ -503,7 +508,7 @@ void main(){
   }
   // Joints and chips finer than the sheet, at two sizes: each fades where it is
   // finer than a pixel or coarser than what the sheet itself knows.
-  float bare=1.-soil;
+  float bare=1.-soil,fratta=0.,punto=dist*length(dFdx(V));vec4 mac=vec4(0.);vec3 ge=cross(dFdx(P-cameraPosition),dFdy(P-cameraPosition));ge*=(dot(ge,V)<0.?-1.:1.)/max(length(ge),1e-9); // (how the face really stands)
   vec2 q=q0*${f(1/TILE)}+vD.w*7.1,qx=x0*${f(1/TILE)},qy=y0*${f(1/TILE)};
   vec4 f1=textureGrad(balzeTrama,q,qx,qy),f2=textureGrad(balzeTrama,T*q*.231+.37,T*qx*.231,T*qy*.231);
   float w1=bare*(1.-smoothstep(260.,900.,dist)),w2=bare*smoothstep(50.,190.,dist);
@@ -530,6 +535,9 @@ void main(){
     g=mix(g,mix(vec3(.05,.055,.026),${ROCK.soil===1?'vec3(.085,.042,.028)':ROCK.soil===2?'vec3(.05,.052,.024)':'vec3(.095,.058,.028)'},smoothstep(.4,.6,z.b)),.75*smoothstep(.5,.68,k));
     g=mix(g,vec3(.105,.1,.092),.7*smoothstep(.9,.98,v.z));
     col=mix(col,g*mix(.16,1.32,o),soil);ao*=mix(1.,.35+.65*o,.7*soil);
+    // From a distance the pictures of leaves run together into sand: there brush grows on the treads (crinale.js).
+    fratta=soil*smoothstep(60.,120.,dist)*(1.-snowCover);
+    if(fratta>.01){vec2 lm=textureLod(balzePelle,vA.xy,3.).xy*2.-1.;vec3 no=normalize(S*lm.x+U*lm.y+D*sqrt(max(.05,1.-dot(lm,lm))));if(ge.y<no.y-.25)no=ge;mac=macchia(P,no,normalize(D.xz),.2+.6*z.b,punto);col=mix(col,mac.rgb,fratta);ao=mix(ao,1.,fratta);}
   }
   col*=mix(1.,tone,bare)*mix(.42,1.,cav);ao*=mix(.5,1.,cav);
   float run=c.a;
@@ -551,7 +559,7 @@ void main(){
   float sh=vis;
   if(dist<420.)sh*=staticShadow(P+n*.3);else sh*=ridgeSun(P)*cloudShade(P);
   float nl=dot(n,sun);
-  vec3 lit=col*(ambientLight(n,P)*ao+keyLight*(max(0.,(nl+.04)/1.04)*sh+.035*ao*vis));
+  vec3 lit=col*(ambientLight(n,P)*ao+keyLight*(mix(max(0.,(nl+.04)/1.04),mac.a,fratta)*sh+.035*ao*vis));
   // light that the lit stone and ground below throws back into the shade
   lit+=col*keyLight*vec3(.075,.066,.052)*(1.-max(0.,nl))*ao*(.5-.4*n.y)*(1.-rainCloud);
   float gloss=1.-rough;
@@ -648,13 +656,15 @@ function overgrown(x,y,qx,qy,r,O,D,big){
 }
 // Seats for it. The survey's own slope decides: closed wood where it is gentle,
 // single trees on whatever ledge is a car's length deep, none on the bare face.
-function seats(sheets,mesh,at,uv){
+// loose: how much farther apart than in the full game. In pieces (primo.js).
+function* seats(sheets,mesh,at,uv,loose=1){
   const out=[],spots=[],dat=real.datum??0,tl=real.treeline;let q=9001;const R=()=>(q=q*16807%2147483647)/2147483647
-  sheets.forEach((p,i)=>{
+  for(const [i,p] of sheets.entries()){
     const tag=(i*.6180339)%1*613,big=p.d<600?1:p.d<1500?1.4:1.9
-    const S=unit([p.D[2],0,-p.D[0]]),U=cross(p.D,S),g=mesh[i],W=(p.w-1)*p.step,H=(p.h-1)*p.step,G=hypot(p.D[0],p.D[2]),A=p.d<700?2.9:4.4
+    const S=unit([p.D[2],0,-p.D[0]]),U=cross(p.D,S),g=mesh[i],W=(p.w-1)*p.step,H=(p.h-1)*p.step,G=hypot(p.D[0],p.D[2]),A=(p.d<700?2.9:4.4)*loose
     const of=(M,a,b)=>{const u=min(p.w-1.001,max(0,a/p.step)),v=min(p.h-1.001,max(0,b/p.step)),x=floor(u),y=floor(v),s=u-x,t=v-y,k=y*p.w+x;return (M[k]*(1-s)+M[k+1]*s)*(1-t)+(M[k+p.w]*(1-s)+M[k+p.w+1]*s)*t}
     for(let b=0;b<H;b+=A)for(let a=0;a<W;a+=A){
+      if(!a)yield
       const s=a+(R()-.5)*A*.95,t=b+(R()-.5)*A*.95,k1=R(),k2=R(),k3=R();if(s<0||t<0||s>W||t>H)continue
       const e=p.E[round(t/p.step)*p.w+round(s/p.step)];if(!(e&16)||(e&15)<3)continue
       const r=of(p.R,s,t),dx=(of(p.R,s+2,t)-of(p.R,s-2,t))/4,dy=(of(p.R,s,t+2)-of(p.R,s,t-2))/4,plan=max(0,-dy*G+p.D[1]),up=plan/hypot(1,dx,dy)
@@ -674,7 +684,7 @@ function seats(sheets,mesh,at,uv){
       const u=min(g.w-1,round(s/g.m)),v=min(g.h-1,round(t/g.m));let cf=conifer(x,z);if(cf<0)cf=E>950?.85:.3
       spots.push(x,y,z);out.push(p.O[0]+S[0]*s+U[0]*t,p.O[1]+U[1]*t,p.O[2]+S[2]*s+U[2]*t,at[i][0]+u+4096*(at[i][1]+v),...p.D,E,cf,tall,.82+.3*k3,min(4095,floor((uv[i][0]+s*uv[i][2])*4096))+4096*min(4095,floor((uv[i][1]+t*uv[i][2])*4096)))
     }
-  })
+  }
   return [out,spots]
 }
 // Rectangles on shelves; null if they do not fit.
@@ -696,14 +706,14 @@ async function sheetsOf(){
   const n=new DataView(raw).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,n))),b=new Uint8Array(raw,4+n)
   let all=0;for(const q of head.sheets)all+=q.w*q.h
   let k=0;for(const q of head.sheets){
-    const m=q.w*q.h,R=q.R=new Float32Array(m),I=new Int32Array(m);q.E=b.subarray(2*all+k,2*all+k+m) // (the lowest four bits: metres to the end; 16: its own land)
+    const m=q.w*q.h,R=q.R=new Float32Array(m),I=new Int32Array(m);q.E=b.slice(2*all+k,2*all+k+m) // (the lowest four bits: metres to the end; 16: its own land)
     for(let i=0;i<m;i++){const z=b[k+i]|b[all+k+i]<<8,x=i%q.w,y=i/q.w|0;I[i]=((z>>>1^-(z&1))<<16>>16)+(x&&y?I[i-1]+I[i-q.w]-I[i-q.w-1]:x?I[i-1]:y?I[i-q.w]:0);R[i]=I[i]*.1}
     // (a waterfall has its own rock: the sheet ends round it as it ends elsewhere)
     const S=unit([q.D[2],0,-q.D[0]]),U=cross(q.D,S)
     for(let i=0;i<m;i++){if(!(q.E[i]&15))continue;const a=i%q.w*q.step,e=(i/q.w|0)*q.step,c=clear(q.O[0]+S[0]*a+U[0]*e+q.D[0]*R[i],q.O[2]+S[2]*a+U[2]*e+q.D[2]*R[i]);if(c<1)q.E[i]=c?q.E[i]&16|min(q.E[i]&15,ceil(8*c)):0}
-    k+=m
+    k+=m;frei(I)
   }
-  return head.sheets
+  frei(raw);return head.sheets
 }
 const target=(w,h,type,format,mips)=>{
   const t=new T.WebGLRenderTarget(w,h,{type,format,depthBuffer:false,generateMipmaps:false,minFilter:mips?T.LinearMipmapLinearFilter:T.LinearFilter,magFilter:T.LinearFilter,colorSpace:T.NoColorSpace})
@@ -716,11 +726,12 @@ function* fitta(r,rete,M,sheets,mesh,at,uvOf){ // (in pieces: primo.js)
   const gl=r.getContext(),z=new Float32Array(4*M*M),back=r.getRenderTarget()
   r.setRenderTarget(rete);while(gl.getError()&&!gl.isContextLost());gl.readPixels(0,0,M,M,gl.RGBA,gl.FLOAT,z);const bad=gl.getError();r.setRenderTarget(back)
   if(bad)return null
-  const pos=[],st=[],uv=[],dir=[],idx=[],pieces=[];let points=0
+  const alt=new Float32Array(M*M);for(let k=0;k<alt.length;k++)alt[k]=z[4*k];frei(z)
+  const pos=new Elenco(Float32Array),st=new Elenco(Float32Array),uv=new Elenco(Uint16Array),dir=new Elenco(Int16Array),idx=new Elenco(Uint32Array),pieces=[];let points=0
   for(const [i,q] of sheets.entries()){
     yield
-    const g=mesh[i],n=g.w*g.h,H=new Float32Array(n),S=unit([q.D[2],0,-q.D[0]]),U=cross(q.D,S),[u0,v0,k]=uvOf[i],tag=(i*.6180339)%1
-    for(let b=0;b<g.h;b++)for(let a=0;a<g.w;a++){const h=z[4*((at[i][1]+b)*M+at[i][0]+a)];H[b*g.w+a]=h<9e3?h:NaN}
+    const g=mesh[i],n=g.w*g.h,H=new Float32Array(n),S=unit([q.D[2],0,-q.D[0]]),U=cross(q.D,S),[u0,v0,k]=uvOf[i],tag=(i*.6180339)%1,D16=q.D.map(x=>round(x*32767))
+    for(let b=0;b<g.h;b++)for(let a=0;a<g.w;a++){const h=alt[(at[i][1]+b)*M+at[i][0]+a];H[b*g.w+a]=h<9e3?h:NaN}
     const spot=(a,b,h)=>[0,1,2].map(e=>q.O[e]+S[e]*a*g.m+U[e]*b*g.m+q.D[e]*h),near=new Float32Array(n)
     // (a camera behind the car stands up to 12 m nearer than the road)
     for(let k=0;k<n;k++){if(!(k&4095))yield;const h=H[k];if(h===h){const a=k%g.w,b=k/g.w|0;near[k]=max(15,distante(q.O[0]+S[0]*a*g.m+U[0]*b*g.m+q.D[0]*h,q.O[2]+S[2]*a*g.m+U[2]*b*g.m+q.D[2]*h)-12)}}
@@ -733,28 +744,29 @@ function* fitta(r,rete,M,sheets,mesh,at,uvOf){ // (in pieces: primo.js)
           let v=own[id]
           if(v<0){
             v=own[id]=points++;const s=id%n,a=s%g.w,b=s/g.w|0,p=spot(a,b,H[s]-(id>=n?min(3,.4+near[s]*.002):0))
-            for(let e=0;e<3;e++)pos.push(p[e]);st.push(a*g.m,b*g.m);uv.push(u0+a*g.m*k,v0+b*g.m*k);dir.push(...q.D,tag)
+            pos.push(p[0],p[1],p[2]);st.push(a*g.m,b*g.m);uv.push(round((u0+a*g.m*k)*65535),round((v0+b*g.m*k)*65535));dir.push(D16[0],D16[1],D16[2],tag*32767)
           }
-          for(let e=0;e<3;e++){lo[e]=min(lo[e],pos[3*v+e]);hi[e]=max(hi[e],pos[3*v+e])}
+          for(let e=0;e<3;e++){const c=pos.a[3*v+e];lo[e]=min(lo[e],c);hi[e]=max(hi[e],c)}
           idx.push(v)
         }
         return {e,start,count:idx.length-start}})
       pieces.push({x:.5*(lo[0]+hi[0]),y:.5*(lo[1]+hi[1]),z:.5*(lo[2]+hi[2]),r:.5*hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])+2,levels:out,
         spots:[[.5*(lo[0]+hi[0]),.5*(lo[2]+hi[2]),.5*hypot(hi[0]-lo[0],hi[2]-lo[2])+1,hi[1]+1]]})
     }
+    frei(H,near,own)
   }
   if(!pieces.length)return null
   yield
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('posto',new T.Float32BufferAttribute(st,2));yield
-  g.setAttribute('foglio',new T.BufferAttribute(Uint16Array.from(uv,v=>round(v*65535)),2,true));yield;g.setAttribute('verso',new T.Float32BufferAttribute(dir,4));yield;g.setIndex(points>65535?new T.Uint32BufferAttribute(idx,1):new T.Uint16BufferAttribute(idx,1))
-  return {geometry:g,pieces,points,triangles:pieces.reduce((s,p)=>s+p.levels[0].count/3,0)}
+  const g=new T.BufferGeometry(),I=idx.fine();g.userData.sola=true;g.setAttribute('position',new T.BufferAttribute(pos.fine(),3));g.setAttribute('posto',new T.BufferAttribute(st.fine(),2))
+  g.setAttribute('foglio',new T.BufferAttribute(uv.fine(),2,true));g.setAttribute('verso',new T.BufferAttribute(dir.fine(),4,true));yield;g.setIndex(new T.BufferAttribute(points>65535?I:Uint16Array.from(I),1))
+  return {geometry:g,pieces,points,triangles:pieces.reduce((s,p)=>s+p.levels[0].count/3,0),foot:q=>alt[floor(q/4096)*M+q%4096],alt}
 }
 
 // light: what every shader of the game shares (a test page brings a small one).
 export function loadBalze(u,{light=common,saggio=false}={}){
   if(!live&&!saggio||!real||typeof document==='undefined')return null
   const root=new T.Group();root.name='Balze'
-  let sheets=null
+  let sheets=null,bosco=null
   // How many of the trees on the faces are drawn: seven of eight at Cinematic, six of ten at Medium (fidelity.js, plants).
   const woods=[],thin=plants=>{for(const m of woods)m.geometry.instanceCount=ceil(m.userData.n*(.4+.475*plants))}
   const ready=sheetsOf().then(s=>{sheets=s}).catch(e=>console.warn('Rock faces missing:',e.message??e))
@@ -818,17 +830,25 @@ export function loadBalze(u,{light=common,saggio=false}={}){
     }
     r.setRenderTarget(back);r.autoClear=auto
     for(const m of [...steps.map(s=>s[0]),tile,lawn])m.dispose()
-    piano.dispose();alto.dispose();grezzo.dispose();quad.geometry.dispose()
+    piano.dispose();alto.dispose();grezzo.dispose();frei(grid);quad.geometry.dispose()
     tex.rete.value=rete.texture;tex.pelle.value=pelle.texture;tex.tinta.value=tinta.texture;tex.ore.value=ore.texture;tex.trama.value=trama.texture;tex.prato.value=prato.texture
     if(lite&&sottile)await attesa(gl) // (or the page stands still until the card has painted all of that)
-    const few=lite&&sottile&&await fette(fitta(r,rete,M,sheets,mesh,at,sheets.map((q,i)=>[(place[i][0]+4)/N,(place[i][1]+4)/N,1/(want(q)*hi*N)])))
+    const uvOf=sheets.map((q,i)=>[(place[i][0]+4)/N,(place[i][1]+4)/N,1/(want(q)*hi*N)]),few=lite&&sottile&&await fette(fitta(r,rete,M,sheets,mesh,at,uvOf))
     await rest
     const uniforms={...u,balzeRete:tex.rete,balzePelle:tex.pelle,balzeTinta:tex.tinta,balzeOre:tex.ore,balzeTrama:tex.trama,balzePrato:tex.prato}
     if(few){
       const m=new Fascio(few.geometry,new T.ShaderMaterial({name:'Balze',vertexShader:vertexFitto,fragmentShader:light+fragment,uniforms}),few.pieces);m.name='Balze • face';m.layers.set(7);m.renderOrder=7.5;m.land=orizzonte();root.add(snello(m))
       rete.dispose();tex.rete.value=null
       root.userData.note=`${sheets.length} sheets, ${few.pieces.length} pieces, ${few.points} corners, ${(few.triangles/1e6).toFixed(2)} M triangles at the finest, pictures ${N}, mesh ${M}`
-      sheets=null // (3 MB of heights that nobody asks for again)
+      // The wood on them. The light of the three suns on each tree comes from the picture of the hours, the mean of four of its points.
+      const F=campo(u.fields?.value)
+      if(F){
+        const n=ore.width,px8=new Uint8Array(4*n*n);r.readRenderTargetPixels(ore,0,0,n,n,px8)
+        const shade=q=>{const x=min(n-2,floor((q%4096+.5)/4096*n)&~1),y=min(n-2,floor((floor(q/4096)+.5)/4096*n)&~1);let v=0;for(let e=2;e>=0;e--)v=v*16+round((px8[4*(y*n+x)+e]+px8[4*(y*n+x+1)+e]+px8[4*((y+1)*n+x)+e]+px8[4*((y+1)*n+x+1)+e])/68);return v}
+        const [list]=await fette(seats(sheets,mesh,at,uvOf,apparecchio.ledges));bosco=await fette(rupestri(list,few.foot,shade,F));frei(px8)
+        root.userData.note+=`, ${bosco.reduce((s,t)=>s+t.n,0)} trees in ${bosco.length} tiles`
+      }
+      frei(...sheets.flatMap(q=>[q.R,q.E]),few.alt);sheets=few.foot=few.alt=null // (heights that nobody asks for again)
       return
     }
     // --- meshes: squares of 32 cells, those without rock left out ---
@@ -858,7 +878,7 @@ export function loadBalze(u,{light=common,saggio=false}={}){
       m.matrixAutoUpdate=false;root.add(m)
     }
     if(!saggio&&!lite){
-      const [list,spots]=seats(sheets,mesh,at,sheets.map((q,i)=>[(place[i][0]+4)/N,(place[i][1]+4)/N,1/(want(q)*hi*N)])),squares=new Map(),wood=farWoodMaterial(u,woodVertex,{balzeRete:tex.rete,balzeOre:tex.ore})
+      const [list,spots]=await fette(seats(sheets,mesh,at,uvOf)),squares=new Map(),wood=farWoodMaterial(u,woodVertex,{balzeRete:tex.rete,balzeOre:tex.ore})
       const card=new T.Float32BufferAttribute([-.5,.2,0,.5,.2,0,.5,1,0,-.5,1,0],3),two=new T.Uint16BufferAttribute([0,1,2,0,2,3],1)
       // (in squares of 240 m: those behind the car are left out, and the near ones, drawn first, hide the far ones)
       const Q=px>=14e6?240:400;for(let i=0;i<list.length;i+=12){const k=floor(spots[i/4]/Q)+','+floor(spots[i/4+2]/Q);if(!squares.has(k))squares.set(k,[]);squares.get(k).push(i)}
@@ -873,6 +893,7 @@ export function loadBalze(u,{light=common,saggio=false}={}){
       root.userData.trees=list.length/12;thin(view?.plants??1)
     }
     root.userData.note=`${sheets.length} sheets, ${groups.size} groups, ${(tris/1e6).toFixed(2)} M triangles, pictures ${N}, finest texel ${(min(...sheets.map(q=>want(q)*hi))*100).toFixed(0)} cm, mesh ${M}, ${root.userData.trees??0} trees`
+    frei(...sheets.flatMap(q=>[q.R,q.E]));sheets=null
   }
-  return {root,ready,prepare,thin}
+  return {root,ready,prepare,thin,get bosco(){return bosco}} // (bosco: the light game's trees on the rock, tiles for lontano.js)
 }

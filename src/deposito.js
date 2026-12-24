@@ -6,6 +6,9 @@
 //   pacco.sheets {name of a texture or set: {c,n,a,o,d: [planes, small side, fine side, address of the fine file, its bytes]}}, and where the strong Mac shows less
 //                than the fine side: [..., that side, address of a file of just this size, its bytes, planes in it (colour: 3, brightness and two hues)]; h: the same for the height alone
 //   pacco.urls   {name: address} of files that lie on their own (pictures of the menu, music)
+import {frei} from './frei.js'
+import {gunzip} from './scompatta.js'
+import {apparecchio} from './leggero.js'
 const text=globalThis.document?.getElementById?.('pacco')?.textContent
 export const pacco=text?JSON.parse(text):null
 export const key=path=>path.replace(/^\.\//,'')
@@ -88,6 +91,7 @@ async function pull(k,job){
         skip-=value.length-part.length
         if(!part.length)continue
         room.set(part.subarray(0,size-at),at);at=Math.min(size,at+part.length);tries=0;stato.broken=0
+        frei(value)
         for(const e of job.waiting.splice(0))if(e.from+e.length<=at)e.ok(room.subarray(e.from,e.from+e.length));else job.waiting.push(e)
         job.at=at;count()
       }
@@ -105,24 +109,43 @@ function fetchPack(k,starts=false){
   let job=pulls.get(k)
   if(!job){
     job={starts,at:0,waiting:[],again:null,room:null};pulls.set(k,job)
-    job.done=pull(k,job).then(room=>{job.room=room;habe(k)})
+    job.done=pull(k,job).then(room=>{job.room=true;weg(job,room);habe(k)})
   }
   return job
 }
-// The bytes of a file as they are in the pack.
-const slice=name=>{
+// A pack that is complete leaves the page and becomes a blob, which the browser keeps elsewhere (forty megabytes while a road is being built). Whoever has just been handed a
+// piece of it copies it first.
+function weg(job,room){
+  if(!apparecchio.unload)return
+  try{job.blob=new Blob([room]);if(job.blob.size!==room.length)throw 0}catch{job.blob=null;return}
+  job.data=null;setTimeout(()=>frei(room),50)
+}
+// The bytes of a file as they are in the pack: an array, or a blob.
+const slice=async name=>{
   const e=shelf.get(name),job=fetchPack(e.k)
+  if(job.blob)return job.blob.slice(e.from,e.from+e.length)
   // What is there is handed out at once, also from a pack on its way. (whoever asked between its last piece and its end waited for ever, the bar stood
   // at 57 %: twice in 25 starts on Dec 22)
-  if(job.at>=e.from+e.length)return Promise.resolve(job.data.subarray(e.from,e.from+e.length))
+  if(job.at>=e.from+e.length)return job.data.subarray(e.from,e.from+e.length)
   return new Promise(ok=>job.waiting.push({...e,ok}))
 }
+// The same as a blob. (a pack that the browser has lost after all is fetched again)
+async function stuck(name,type){
+  for(let k=0;;k++){
+    const part=await slice(name);if(!(part instanceof Blob))return new Blob([part],{type})
+    if(k||(await part.slice(0,1).arrayBuffer().catch(()=>null))?.byteLength)return part.slice(0,part.size,type)
+    pulls.delete(shelf.get(name).k)
+  }
+}
 export async function bytes(path){
-  const name=key(path),e=shelf.get(name),part=await slice(name)
-  if(!e.raw)return part
-  const all=new Uint8Array(await new Response(new Blob([part]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  const name=key(path),e=shelf.get(name)
+  if(!e.raw){const part=await slice(name);return part instanceof Blob?new Uint8Array(await part.arrayBuffer()):part.slice()} // (a copy of its own: whoever asks may hand it back, frei.js)
+  // (a copy: the worker keeps what it is given. Once more if it has died with it in its hands)
+  const part=async()=>{const p=await slice(name);return p instanceof Blob?stuck(name):p.slice()}
+  let all;try{all=await gunzip(await part())}catch{all=await gunzip(await part())}
   if(all.length!==e.raw+(e.mixed?Math.ceil(e.raw/BLOCK):0))throw Error('Damaged file '+name)
-  return e.mixed?ordina(all,e.raw):all
+  if(!e.mixed)return all
+  const out=ordina(all,e.raw);frei(all);return out
 }
 // Back into the order of the original: tools/itch-filter.mjs has sorted meshes so that they pack better.
 const BLOCK=1<<16,KINDS=[[0,0],[2,2],[4,2],[6,2],[8,2],[12,2],[16,2],[20,2],[4,4],[8,4],[12,4],[1,1],[4,1],[12,1],[16,1]]
@@ -140,7 +163,7 @@ export function ordina(d,size){
   }
   return out
 }
-export const blob=async(path,type)=>new Blob([await bytes(path)],{type})
+export const blob=async(path,type)=>{const name=key(path);if(!shelf.get(name).raw)return stuck(name,type);const all=await bytes(path),out=new Blob([all],{type});frei(all);return out}
 const big=(s,want)=>s?Math.max(...[...want].filter(k=>s[k]).map(k=>s[k][2])):0
 // The small version of a texture set as the picture workers want it (sviluppo-bagni.js unfold); fine: the addresses of the big one.
 export async function foglio(name,want='cnaod'){

@@ -61,9 +61,9 @@ const neveFina=/*glsl*/`
 float neveFina(vec2 uv,bool small,float pick,float lod,float seed){
   vec2 h=vec2(fract(uv.x*8.)-.5,fract(uv.y*8.)),t=h*vec2(1.,2.)*(small?8.5:11.);
   vec4 n=textureLod(fields,t*vec2(.07,.06)+pick*vec2(7.5,3.125),lod+1.625),m=textureLod(fields,t*vec2(.26,.4)+pick*vec2(3.1,7.7),max(0.,lod+1.));
-  float f=(t.y+.18*abs(t.x)*(1.+n.g)+.8*(n.r-.5)+.35*(m.r-.5))*3.9+pick*5.,w=max(.02,.1*exp2(lod)),b=clamp(1.125*n.g-.5625,-.5,.125)+.9*(m.g-.5)+.6*(seed-.5)-.6*smoothstep(.55,1.,h.y)-.17-.13*smoothstep(0.,2.,lod);
+  float f=(t.y+.18*abs(t.x)*(1.+n.g)+.8*(n.r-.5)+.35*(m.r-.5))*2.7+pick*5.,w=max(.02,.07*exp2(lod)),b=clamp(1.125*n.g-.5625,-.5,.125)+.9*(m.g-.5)+.6*(seed-.5)-.6*smoothstep(.55,1.,h.y)+.03-.33*smoothstep(0.,2.4,lod);
   vec4 u=vec4(fract(f+w),fract(f-w),1.,0.)+b,k=clamp((u-.34375)*2.5,0.,1.),I=.40625*k*k*k*(1.-.5*k)+max(vec4(0.),u-.75);
-  neveCima=mix(smoothstep(.3,.9375,fract(f)+.40625*(seed-.5)),.59375,smoothstep(.6,2.4,lod));
+  neveCima=mix(smoothstep(.15,.75,fract(f)+.40625*(seed-.5)),.6875,smoothstep(.6,2.4,lod));
   return sat(((I.z-I.w)*(floor(f+w)-floor(f-w))+I.x-I.y)/(2.*w));
 }
 `
@@ -89,6 +89,7 @@ const chioma=/*glsl*/`{
     int riga=int(kind);vec4 pari=far?CARTA[riga]:middle?FOLTO[riga]:vec4(1.-.2*smoothstep(2.3,5.,lod),0.,1.,1.);
     float pad=0.,seed=fa.r,grumi=0.;
     if(ago){
+      if(!far){float ciuffo=spina(coord,vFusto.y,middle?vTree.x>7.5?128.:256.:128.,lod)*smoothstep(.5,1.8,lod);fa.g*=1.+.8*ciuffo;seed=fa.r=sat(seed+.6*ciuffo);}
       if(middle)pari.x*=1.-LONTANO[riga]*smoothstep(2.2,4.1,lod);
       if(far)fa.a*=COPREC[riga].w;
       if(snowCover>.01&&!far){
@@ -130,8 +131,8 @@ const chioma=/*glsl*/`{
     }
 #endif
     edge-=loss*(far?.2:.32)/slope;
-    if(edge<0.)discard;
-    if(morto&&fa.b<.56*exp2(-.45*max(0.,lod-1.)))discard; // (as in frondaFondo)
+    // (as in frondaFondo, the bole a point wide at least)
+    if((edge<0.||morto&&fa.b<.56*exp2(-.45*max(0.,lod-1.)))&&!(far&&morto&&passId<.5&&vTree.z<.9&&abs(fract(coord.x*8.)-.5)<4.8*(abs(du.x)+abs(dv.x))))discard;
 #endif
     // --- which way the leaf looks ---
     float a=vMode.y,inner;vec3 nb=normalize(N),nl,tondo=F;
@@ -162,7 +163,7 @@ const chioma=/*glsl*/`{
         float ax=vFusto.y,g1=dFdx(vFusto.y),g2=dFdy(vFusto.y);vec3 across=safeNorm(r1*g1+r2*g2);across*=dot(dP*g1+eP*g2,across)<0.?-1.:1.;
         tondo=safeNorm(F*sqrt(max(.05,1.-ax*ax*.9))+across*ax*.95);
         inner*=mix(.5,1.,smoothstep(-.75,.35,vFusto.x)); // a bough seen from below shows its shaded side
-        if(snowCover>.01)pad=snowCover*(morto?.45*sat(.6+grumi):neveCuscino(coord,neveSu(du,dv,dP,eP,F),tondo,grumi,fa.g,fa.a,lod)); // (a bare one: a thin line)
+        if(snowCover>.01)pad=snowCover*(morto?.45*sat(.6+grumi):neveCuscino(coord,neveSu(du,dv,dP,eP,F),tondo,grumi,fa.g,fa.a,lod)*(middle?.84:1.)); // (a bare one: a thin line)
 #endif
         nl=safeNorm(tondo*.62+nb*.5+(Tg*t2.x+Bg*t2.y)*sc*.75);
       }else{
@@ -189,7 +190,7 @@ const chioma=/*glsl*/`{
       c=mix(c,mix(vec3(.09,.08,.068)*(.5+fa.g*1.3)*(far?mix(.42,.95,smoothstep(.3,.7,a)):1.),vec3(.2,.225,.175)*(.35+fa.g*.9),smoothstep(.56,.72,fa.g)),wood);
       if(morto)c*=vec3(2.3,2.2,2.1); // (dry and bleached)
       if(snowCover>.01){
-        if(far)pad=snowCover*(morto?.4:neveFina(coord,sp>6.5&&sp<7.5,vTree.w,lod,seed)*mix(.6,1.,sat(a+3.*a*(1.-a)*nb.y)));
+        if(far)pad=snowCover*(morto?.4:neveFina(coord,sp>6.5&&sp<7.5,vTree.w,lod,seed)*mix(.85,1.,sat(a+3.*a*(1.-a)*nb.y)));
         if(far){c=mix(c,vec3(.3,.34,.4)*(.4375+1.125*fa.g),snowCover*.14*(1.-wood));c=mix(c,neveColore(inner,sh),pad*.93);inner=mix(inner,.4+.6*inner,pad);}
         else{c=mix(mix(c,vec3(.375,.390625,.421875)*(.4375+1.125*fa.g),snowCover*nevePolvere*(1.-wood)),NEVETONO(fa.g)*(1.+.25*sh),pad*.9375);inner=mix(inner,.75+.25*inner,pad);nl=safeNorm(mix(nl,safeNorm(tondo*.5625+vec3(0.,1.5*neveCima-.4375,0.)),pad));} // (the top of a cushion looks up, its foot down)
       }
@@ -235,7 +236,7 @@ const chioma=/*glsl*/`{
       // the outer, sunlit leaves are paler and yellower, those inside darker and purer in colour
       if(!naked)c*=mix(vec3(1.),mix(vec3(.86,.74,.6),vec3(1.05,1.14,1.1),(far?smoothstep(.12,.7,fb.a):smoothstep(.15,.8,fb.b))*mix(.6,1.,smoothstep(-.4,.6,dot(nb,sun)))),.6);
       c=min(c*(2.*fa.g)*(.9+.2*abs(vMode.z)*(far?1.:.5)),vec3(.55));
-      c=mix(c,(naked?far?mix(vec3(.148,.126,.108),vec3(.088,.074,.066),snowCover):mix(vec3(.27,.228,.195),vec3(.092,.074,.062),snowCover):far?FUSTO[specie]:sp>3.5?vec3(.21,.17,.15):vec3(.17,.145,.125))*(.5+fa.g),wood);
+      c=mix(c,(naked?far?mix(vec3(.148,.126,.108),vec3(.088,.074,.066),snowCover):mix(vec3(.27,.228,.195),vec3(.092,.074,.062),snowCover):far?FUSTO[specie]*(1.-(specie>3?.22:.27)*soak):sp>3.5?vec3(.21,.17,.15):vec3(.17,.145,.125))*(.5+fa.g),wood);
       float tissue=1.-wood;
       if(snowCover>.01){
         float lies=naked?mix(shut,1.,far?.2:.6):a,clot=textureLod(fields,P.xz*.93+P.y*vec2(.61,.47),1.).g;

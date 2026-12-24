@@ -1,9 +1,11 @@
 import {icon} from './icons.js'
 import {clamp,real} from './route.js'
 import {schermo} from './schermo.js'
-import {lite,apparecchio,rich} from './leggero.js'
+import {lite,rich,apparecchio,lavish} from './leggero.js'
 import * as rete from './staffetta.js'
+import {presa} from './impugnatura.js'
 
+export const padLabels={padSteer:['Soft','Standard','Direct'],padDead:['Small','Standard','Large'],vibration:['Off','Light','Strong']}
 export const touchLabels={
   steering:['Slider','Buttons','Tilt'],
   sway:['Fixed','Calm','Full'],
@@ -16,7 +18,7 @@ export const touchLabels={
 const device=Math.min(globalThis.screen?.width||0,globalThis.screen?.height||0)>=600?'tablet':'phone'
 const graphics={
   phone:'Auto finds the best picture this '+device+' can hold and corrects itself while you drive. Low draws fewer points: less heat, and the battery lasts longer.',
-  mac:'Auto and Mac are the graphics made for Apple’s chips'+(rich?', on this one with full textures, more plants and long shadows':'')+'; the size of the picture corrects itself while you drive. Those marked PC are made for PC graphics cards: a browser on a Mac usually cannot start them, and the game then comes back to Mac by itself.',
+  mac:'Auto and Mac are the graphics made for Apple’s chips'+(lavish?', on this one with full textures, more plants and long shadows':'')+'; the size of the picture corrects itself while you drive. Those marked PC are made for PC graphics cards: a browser on a Mac usually cannot start them, and the game then comes back to Mac by itself.',
   pc:'Auto finds the best this computer can hold and corrects itself while you drive. Low is a light version of the game for older computers, tablets and phones: changing to or from it loads the road again when you leave this page.'
 }
 export const groups=[
@@ -37,8 +39,7 @@ export const groups=[
     ['rival','Time trial rival','Follow your best run or the reference car.'],
     ['start','Sprint start','Standing start from the lights, or a rolling start released at 45 mph (medal times are 1.6 s quicker).'],
     ['cinematic','Crash camera','Briefly slow down the view after a major collision.'],
-    ['impact','Impact feel','How hard a collision comes across: the short freeze, the kick of the camera and the shaking. The crash itself stays the same.'],
-    ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.']
+    ['impact','Impact feel','How hard a collision comes across: the short freeze, the kick of the camera and the shaking. The crash itself stays the same.']
   ]],
   ['View',[
     ['camera','Camera','Choose where to sit. Cycle cameras while driving with C.'],
@@ -55,7 +56,14 @@ export const groups=[
     ['muted','Sound','Mute or restore the entire mix.'],
     ['sfx','Engine & road','Adjust the engine, traffic, weather and impact sounds.'],
     ['music','Music','Set the volume of the music, on the road and on the title page.'],
-    ['track','Track','Press N while driving to switch tracks.']
+    ['track','Track','N switches tracks while you drive, on a controller the D-pad.']
+  ]],
+  ['Controller',[
+    ['leve','Buttons','See which button does what and give anything another one.'],
+    ['padSteer','Stick steering','Soft gives small movements more room for fast bends. Direct answers at once, for tight ones.'],
+    ['padDead','Dead zone','How far the stick may rest beside its middle before the car answers. Larger for a worn stick that pulls to one side.'],
+    ['vibration','Vibration','Engine, road, grip and impacts in your hands, on controllers and browsers that support it.'],
+    ['accordo','Set up a wheel or older controller','For devices the browser does not recognize. Press any button on yours first, then answer a few short questions.']
   ]],
   ['Touch',[
     ['steering','Steering','Slide to steer precisely, hold the left and right buttons, or turn the phone like a wheel.'],
@@ -74,8 +82,9 @@ export function lockReason(app,key){
   if((key==='cinematic'||key==='impact')&&app.reducedMotion.matches)return 'Reduced motion'
   if(key==='reach'&&app.prefs.steering===1)return 'Not for buttons'
   if(key==='scuola'&&(s.pair||event&&s.started))return s.pair?'Private drive':'After the race'
-  if(key==='motion'&&lite&&real)return apparecchio.own||apparecchio.presets<3?'PC graphics only':'From Medium on' // (the short last pass of the light game smears nothing, corto.js)
+  if(key==='motion'&&lite&&real&&!rich)return apparecchio.own||apparecchio.presets<3?'PC graphics only':'From Medium on' // (without the rich materials the short last pass of the light game smears nothing, corto.js)
   if(key==='fullscreen'&&!schermo.can)return 'Unavailable'
+  if(key==='accordo'&&!presa.unknown)return 'Press a button on it'
   return ''
 }
 // What the graphics driver would not take runs with shorter programs (staffetta.js knows which). It is said where the graphics are chosen, only then.
@@ -91,7 +100,8 @@ export function preferenceRows(app,labels,group,less=group===0?rete.ridotti?.()?
     const blocked=lockReason(app,key)
     let control,extra=''
     if(blocked)control='<span class="disabledReason">'+blocked+'</span>'
-    else if(key==='scuola')control='<span class="end">Start</span>'
+    else if(key==='scuola'||key==='accordo')control='<span class="end">Start</span>'
+    else if(key==='leve')control='<span class="end">'+(presa.changed?'Changed':'Standard')+'</span>'
     else if(key==='sfx'||key==='music'){
       const percent=Math.round(100*p[key])
       return '<label class="row soundLevel" data-action="'+action+'"><span>'+title+'</span><input aria-label="'+title+'" type="range" min="0" max="100" step="1" value="'+percent+'" style="--volume:'+percent+'%"><output>'+percent+'%</output></label>'

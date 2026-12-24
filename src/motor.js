@@ -15,10 +15,12 @@ import {attachCabin,glazing} from './glazing.js'
 // Cars on the real roads wear the lacquer, lamps and glass of this module.
 import {lacquer,coachFragment,coachVertex,coachUniforms,dressLamps,livrea,ariaDi} from './vernice.js'
 import {viaCars,lisce} from './fughe.js'
-import {lite as lightGame} from './leggero.js'
+import {lite as lightGame,apparecchio} from './leggero.js'
 import {laccaDi} from './materia.js'
 import {vele,vela} from './veli.js'
 import {vesti} from './accessori.js'
+import {frei} from './frei.js'
+import {tieni} from './scarico.js'
 
 // pace: clean-run time against the Corsa 6S (tools/autodrive.mjs, CAR=<id>,
 // Mirror Lake trial, dry), so medal targets fit each car class.
@@ -79,7 +81,7 @@ export function parseVehicle(buf,index,lite=false){
   function group(){
     const [n,i]=new Uint32Array(buf,p,2);p+=8
     const v=new Int16Array(buf,p,n*8);p+=n*16
-    const idx=new Uint32Array(buf,p,i).slice();p+=i*4 // (a view would keep the whole file)
+    const wide=new Uint32Array(buf,p,i),idx=n<65536?Uint16Array.from(wide):wide.slice();p+=i*4 // (a view would keep the whole file)
     const g=new T.BufferGeometry()
     const pos=new Float32Array(n*3), normal=new Int16Array(n*3), surface=new Uint8Array(n*2)
     let usura=null // (the two spare bytes of a corner, if anything is in them: age and dirt, 0 to 127, or the way a lamp's cover looks: vernice.js, dressLamps)
@@ -141,6 +143,12 @@ function stringi(data){
   data.offset=to[1];data.offsetFront=to[0]
   return data
 }
+// What the lamps, the glass and a crash ask of a body stays in the page as well (lamp-field.js, veli.js, crash-fx.js): fetched back from the card in the middle of a
+// drive it would hold up the picture. A phone needs the room.
+function bereit(data){
+  if(apparecchio.dents){const {position,finish,faro}=data.body.attributes;tieni({attributes:{position,finish,faro},index:data.body.index})}
+  return data
+}
 export async function vehicleData(id,lite=false){
   const entry=models[id]
   if(!entry) throw Error('Vehicle '+id+' unavailable')
@@ -148,7 +156,7 @@ export async function vehicleData(id,lite=false){
   // the paint shader draws (src/fughe.js).
   if(lite&&lacquer&&viaCars.has(entry.file))try{
     const res=await binary('./models/'+entry.file+'-via.car')
-    if(res.ok){const data=parseVehicle(await res.arrayBuffer(),id,lite);data.via=true;return dressLamps(data)}
+    if(res.ok){const file=await res.arrayBuffer(),data=parseVehicle(file,id,lite);frei(file);data.via=true;return bereit(dressLamps(data))}
   }catch{}
   // A rival stands two metres from the camera in the introduction and on the grid,
   // and the light bodies of the three sports cars have six thousand points: arches
@@ -156,9 +164,9 @@ export async function vehicleData(id,lite=false){
   const pieno=lite&&lacquer&&!lightGame&&/^[012]$/.test(entry.file)
   const res=await binary('./models/'+entry.file+(lite&&!pieno?'-lite':'')+'.car')
   if(!res.ok) throw Error('Vehicle '+id+' unavailable')
-  const data=stringi(parseVehicle(await res.arrayBuffer(),id,lite))
+  const file=await res.arrayBuffer(),data=stringi(parseVehicle(file,id,lite));frei(file)
   if(lite&&lisce.has(entry.file))data.via=true
-  return lacquer?dressLamps(data):data
+  return bereit(lacquer?dressLamps(data):data)
 }
 
 // A 5×7 condensed type for New York registrations and door lettering.

@@ -4,10 +4,12 @@
 import * as T from 'three'
 import {posati,HEIGHT} from './conci.js'
 import {PIETRA} from './litica.js'
-import {rich} from './leggero.js'
+import {rich,apparecchio} from './leggero.js'
+import {frei,nur} from './frei.js'
+import {sgombera} from './sgombero.js'
 
 const {min,max,floor,ceil,abs}=Math
-export const COLONNE=12,FILE=24,BASSO=.08,ALTO=HEIGHT+.28,LARGO=4096 // (rows: ALTO metres of them, from BASSO below the road on)
+export const COLONNE=apparecchio.fine<1?8:12,FILE=apparecchio.fine<1?16:24,BASSO=.08,ALTO=HEIGHT+.28,LARGO=4096 // (rows: ALTO metres of them, from BASSO below the road on)
 const sm=(a,b,x)=>{x=min(1,max(0,(x-a)/(b-a)));return x*x*(3-2*x)},fr=x=>x-floor(x),mix=(a,b,k)=>a+(b-a)*k
 // where each run of a wall begins in the picture, in metres
 let inizi=null
@@ -46,9 +48,10 @@ function dipingi(){
     for(let k=0;k<3;k++)px[o+k]=min(255,510*(q[o+k]+j*.1*PIETRA.worn[k])+.5)
     px[o+3]=min(255,max(0,127.5+80*z[o/4]+.5))
   }
+  frei(q,z);nur(px)
   const t=new T.DataTexture(px,LARGO,H,T.RGBAFormat)
   t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.anisotropy=8;t.needsUpdate=true
-  return t
+  return sgombera(t)
 }
 // for real-casa.js. bFilaV: columns and rows to a metre as shares of the picture, the rows of one strip, how high the stones stand
 export function stampaUniforms(u){

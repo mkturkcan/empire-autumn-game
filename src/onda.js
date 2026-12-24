@@ -2,6 +2,8 @@
 // A mip hierarchy filters displacements that are smaller than a pixel.
 import * as T from 'three'
 import {binary} from './asset.js'
+import {sgombera} from './sgombero.js'
+import {frei,nur} from './frei.js'
 
 export function parseOnda(data){
   if(data.byteLength<8)throw Error('Missing wind spectrum')
@@ -17,10 +19,12 @@ export function parseOnda(data){
   t.anisotropy=4
   t.generateMipmaps=true
   t.needsUpdate=true
-  return t
+  return sgombera(t)
 }
 export async function ondaData(){
   const resource=await binary('./surface/onda.bin')
   if(!resource.ok)throw Error('Missing wind spectrum')
-  return parseOnda(await resource.arrayBuffer())
+  const file=await resource.arrayBuffer(),map=parseOnda(file),d=map.image.data
+  if(d){map.image.data=d.slice();frei(file);nur(map.image.data)}
+  return map
 }

@@ -3,9 +3,10 @@
 // (leggero.js: its name, or a short test) and by what each preset costs (fidelity.js). Driving corrects the estimate: the size of
 // the picture at once (driving-resolution.js), the preset only behind a menu or at the next start. Nothing jumps on the road.
 import {profiles,automatic,frameCost,canvasCost,skyCost} from './fidelity.js'
-import {machine,apparecchio,lite,rich,forced,LIGHT} from './leggero.js'
+import {machine,apparecchio,lite,lavish,forced,LIGHT} from './leggero.js'
 import {costo} from './borsa.js'
 import {real} from './route.js'
+import {stacco} from './stacco.js'
 
 const known=real&&machine.webgl,first=machine.light // what Auto meant when this page began
 export class Scelta{
@@ -32,8 +33,8 @@ export class Scelta{
   pace(rate){if(rate!==this.rate){this.rate=rate;if(known)this.auto=this.best()}}
   // On a Mac the light game is not the low end of anything, it is what was made for its chip, and the others say whom they are made for.
   name(q){
-    const label=i=>!i||!apparecchio.own?profiles[i].label:i===1?apparecchio.own:profiles[i].label+' · PC'
-    return q||!known?label(q):'Auto · '+label(this.auto)
+    const label=i=>!i||!apparecchio.own?profiles[i].label:i===1?apparecchio.own:profiles[i].label+stacco+'PC'
+    return q||!known?label(q):'Auto'+stacco+label(this.auto)
   }
   // What a point costs under this weather, in rain 1.
   get load(){return skyCost[this.sky]??1}
@@ -70,7 +71,7 @@ export class Scelta{
       // A strong Mac keeps its rich world (from a power of 2 on, leggero.js) as long as fewer points are the answer: only one that is late with nearly the
       // fewest, half of the screen's side, begins with the plain light game the next time.
       // (bare: and with the fewest trees, borsa.js)
-      if(rich&&(!bare||pixels>.3*this.canvas))power=Math.max(power,2.06)
+      if(lavish&&(!bare||pixels>.3*this.canvas))power=Math.max(power,2.06)
       if(Math.abs(power/machine.power-1)>.07)machine.learn(power,lite?machine.light&&power<LIGHT*1.7:power<LIGHT*.8)
     }
   }

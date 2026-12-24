@@ -17,6 +17,8 @@ import {develop,canDevelop,address,ancora} from './sviluppo.js'
 import {lite,small,filtro} from './leggero.js'
 import {pacco,foglio,bytes,holds,lato} from './deposito.js'
 import {finer} from './affina.js'
+import {pila} from './arrivi.js'
+import {frei} from './frei.js'
 
 const BASE='./scan/'
 const textures=new Map(),models=new Map()
@@ -209,13 +211,13 @@ function arrayTexture(data,size,n,srgb){
 // how: 'plain' keeps every byte (normal maps), 'slope' where only x and y are read.
 export function strati(t,layers,how){
   const {width,height}=t.image,one=width*height*4
-  t.image.data={BYTES_PER_ELEMENT:1,byteLength:one*layers.length,subarray:from=>layers[from/one]}
+  t.image.data={BYTES_PER_ELEMENT:1,byteLength:one*layers.length,subarray:from=>layers[from/one],layers}
   layers.forEach((_,i)=>t.addLayerUpdate(i))
   if(how==='slope')t.userData.due=true // (torchio.js)
   return sgombera(how==='plain'?t:stampa(t,how==='slope'))
 }
-// height: whether a program reads the height in the alpha of the colour (that of the houses does not).
-export function scanLayers(ids,size=2048,slopes=false,height=true){
+// height: whether a program reads the height in the alpha of the colour (that of the houses does not). before(id,layer,size): what is to be put right in a layer.
+export function scanLayers(ids,size=2048,slopes=false,height=true,before=null){
   // (itch.io edition: first in the size that the small pictures have, the full size later, affina.js)
   const names=ids.map(id=>'scan/tex/'+id),full=small(size),what=size>1024?'ground':'buildings' // (by what is asked for: the light game shows both with 1024)
   size=pacco?Math.min(full,...names.map(lato)):full
@@ -229,15 +231,19 @@ export function scanLayers(ids,size=2048,slopes=false,height=true){
   if(!canDevelop){set.ready=Promise.resolve(set);return set}
   set.ready=(async()=>{
     // (one that never came is a layer of plain earth: the others are as good as before)
-    let lost=0,why
+    let lost=0,why,su=await pila(size,size,n,[{srgb:true},{slopes:slopes?2:1},{}]) // (every layer goes up as it comes)
     const all=await Promise.all(ids.map(async(id,i)=>{
-      try{return await develop('layer',pacco?{size,sheet:await foglio(names[i],'cna')}:{base:address(`${BASE}tex/${id}/`),size})}catch(e){console.warn(String(why=e));lost++;return null}
+      try{const l=await develop('layer',pacco?{size,sheet:await foglio(names[i],'cna')}:{base:address(`${BASE}tex/${id}/`),size});before?.(id,l,size);if(su&&!su.strato(i,[l.diff,l.nor,l.arm]))su=null;if(su)frei(l.diff,l.nor,l.arm);return su?1:l}catch(e){console.warn(String(why=e));lost++;return null}
     }))
     if(lost===n)throw why
-    if(lost){const plain=rgba=>new Uint8Array(new Uint32Array(size*size).fill(new Uint32Array(Uint8Array.from(rgba).buffer)[0]).buffer),earth={diff:plain([118,104,88,128]),nor:plain(neutral.nor),arm:plain([255,210,128,255])};all.forEach((l,i)=>{if(!l)all[i]=earth})}
-    set.map=strati(arrayTexture(null,size,n,true),all.map(l=>l.diff))
-    set.normalMap=strati(arrayTexture(null,size,n,false),all.map(l=>l.nor),slopes?'slope':'plain')
-    set.armMap=strati(arrayTexture(null,size,n,false),all.map(l=>l.arm))
+    if(lost){const plain=rgba=>new Uint8Array(new Uint32Array(size*size).fill(new Uint32Array(Uint8Array.from(rgba).buffer)[0]).buffer),earth={diff:plain([118,104,88,128]),nor:plain(neutral.nor),arm:plain([255,210,128,255])};all.forEach((l,i)=>{if(!l){all[i]=earth;if(su&&!su.strato(i,[earth.diff,earth.nor,earth.arm]))su=null}})}
+    if(su){const [map,normalMap,armMap]=[true,false,false].map(c=>arrayTexture(null,size,n,c));if(slopes)normalMap.userData.due=true;su.fine([map,normalMap,armMap]);Object.assign(set,{map,normalMap,armMap})}
+    else{
+      if(all.includes(1))throw Error('the layers did not go up') // (some lie on the card, and the card has stopped taking them)
+      set.map=strati(arrayTexture(null,size,n,true),all.map(l=>l.diff))
+      set.normalMap=strati(arrayTexture(null,size,n,false),all.map(l=>l.nor),slopes?'slope':'plain')
+      set.armMap=strati(arrayTexture(null,size,n,false),all.map(l=>l.arm))
+    }
     if(size<full)finer(names,'cna','layer',{size:full},[set.map,set.normalMap,set.armMap],what,height?undefined:['c','n','a'])
     return set
   })().catch(e=>{console.warn(String(e));return set})

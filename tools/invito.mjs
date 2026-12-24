@@ -40,7 +40,7 @@ if(jobs.length){
         return {'':await fit(1920,.9,LIMIT),'-w':i.naturalWidth>=2560?await fit(2560,.86,LIMIT*2.2):null,'-s':text(await make(720,.74)),first:text(await make(40,.5))}
       },{src,LIMIT,lift:+lift})
       for(const end of ['','-w','-s'])if(r[end]){const b=Buffer.from(r[end],'base64');fs.writeFileSync(`public/invito/${name}${end}.webp`,b);console.log(name+end,Math.round(b.length/1024)+' KB')}
-      const rule=new RegExp(`(\\.iv-card\\[data-drive=${name}\\] \\.iv-pic\\{background-image:url\\(data:image/webp;base64,)[^)]*`)
+      const rule=new RegExp(`(\\.iv-card\\[data-drive=${name}\\] \\.iv-move\\{background-image:url\\(data:image/webp;base64,)[^)]*`)
       if(!rule.test(html))throw Error('index.html has no first picture for '+name)
       html=html.replace(rule,(_,a)=>a+r.first)
     }

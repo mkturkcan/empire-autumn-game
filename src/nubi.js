@@ -23,12 +23,12 @@
 // shine where little cloud is left between them and the sun: none is drawn.
 import * as T from 'three'
 import {real,heading,LENGTH} from './route.js'
-import {lite,rich,apparecchio} from './leggero.js'
+import {lite,lavish as rich,apparecchio} from './leggero.js' // (a phone has the plain clouds of the light game in its rich form as well: they are marched)
 
 // Periods in metres; each divides TILE, so the drift wraps without a seam.
 // N3: side of a noise volume. The light game has halves of everything: the same heads,
 // repeated sooner, longer steps, fewer looks toward the sun.
-const TILE=49152,FORM=4096,FINE=lite?384:768,N3=lite?64:128,ICE=lite?apparecchio.ice:2048
+const TILE=49152,FORM=4096,FINE=lite?384:768,N3=lite?64:128,ICE=lite?apparecchio.ice:2048,HEAPS=lite?apparecchio.maps[0]:1024
 // Panorama mapping: azimuth foveation, elevation foveation, dip below the
 // horizon (radians; the eye may stand 1000 m above the valley).
 export const FOV=.72,KEL=1.5,DIP=.035
@@ -100,7 +100,7 @@ uniform float least;     // smallest heap, radius in m: below it a heap has no r
 out vec4 o;
 float smax(float a,float b,float k){float h=max(0.,k-abs(a-b))/k;return max(a,b)+h*h*k*.25;}
 void main(){
-  vec2 t=gl_FragCoord.xy/1024.;
+  vec2 t=gl_FragCoord.xy/${f(HEAPS)};
   vec3 tp=vec3(t,.5);
   int sd=int(field.y);
   // Bend the plane a little, so no outline is a clean circle.
@@ -978,7 +978,7 @@ export class Nubi{
       minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping})
       t.texture.wrapR=T.RepeatWrapping;t.texture.name='Nubi / '+name;return t}
     this.forma=cube('billows');this.fine=cube('fine billows')
-    this.map=flat(1024,1024,T.HalfFloatType,{wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping})
+    this.map=flat(HEAPS,HEAPS,T.HalfFloatType,{wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping})
     this.ombra=flat(512,512,T.HalfFloatType,{format:T.RedFormat,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping})
     this.veli=flat(ICE,2*ICE,T.UnsignedByteType,{wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping,minFilter:T.LinearMipmapLinearFilter,anisotropy:8})
     // Cells of 96 m across; layers of some 80 m (twice that in the light game).

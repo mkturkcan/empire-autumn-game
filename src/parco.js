@@ -11,6 +11,7 @@
 // The short way: a draw with the same material, program and camera as the one before it needs its matrices, its vertex array and the draw call. Everything
 // else three.js would find unchanged. A new material, a uniform marked as changed, another target, a geometry never drawn with this program: the long way.
 import * as T from 'three'
+import {larghezza} from './cantina.js'
 
 const ask=typeof location==='undefined'?null:new URLSearchParams(location.search),off=ask?.get('parco')==='0'
 const {TRIANGLES,UNSIGNED_BYTE,UNSIGNED_SHORT,UNSIGNED_INT}={TRIANGLES:4,UNSIGNED_BYTE:5121,UNSIGNED_SHORT:5123,UNSIGNED_INT:5125}
@@ -89,9 +90,9 @@ export function parco(r){
     const morph=g.morphAttributes,index=g.index
     if(morph&&(morph.position||morph.normal||morph.color))return
     if(!(index?index.isBufferAttribute:g.attributes.position)||index?.isGLBufferAttribute)return
-    const a=index?.array,all=g.parcoArrays??=new Map()
+    const wide=index?larghezza(index):0,all=g.parcoArrays??=new Map()
     all.set(id,{vao:now,era,index,version:index?index.version:0,list:g.attributes,turn:g.attributes[TURN]|0,matrix:inst?o.instanceMatrix:null,tint:tint?o.instanceColor:null,own:g,
-      type:a?a.BYTES_PER_ELEMENT===2?UNSIGNED_SHORT:a.BYTES_PER_ELEMENT===4?UNSIGNED_INT:UNSIGNED_BYTE:0,bytes:a?a.BYTES_PER_ELEMENT:0})
+      type:wide===2?UNSIGNED_SHORT:wide===4?UNSIGNED_INT:wide?UNSIGNED_BYTE:0,bytes:wide})
   }
   const draw=(camera,scene,geometry,material,object,group)=>{
     if(live&&material===mat&&(camera===cam||sides!==null)&&material.version===version&&material.uniformsNeedUpdate!==true&&!wired&&object.isMesh===true&&object.isSkinnedMesh!==true&&object.isBatchedMesh!==true&&(object.isInstancedMesh===true)===inst&&object.receiveShadow===shaded){

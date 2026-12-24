@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {sgombera} from './sgombero.js'
+import {frei,nur} from './frei.js'
 
 // Lettering for the cars of the real roads: number plates, the marque on the
 // tail band, the State Police legend. Every character is a pen stroke of even
@@ -98,7 +99,7 @@ function blur(a,r){
     for(let y=0;y<size;y++){let s=0;for(let x=-r;x<size;x++){const i=y*size;if(x+r<size)s+=a[i+x+r];if(x-r-1>=0)s-=a[i+x-r-1];if(x>=0)b[i+x]=s/n}}
     for(let x=0;x<size;x++){let s=0;for(let y=-r;y<size;y++){if(y+r<size)s+=b[(y+r)*size+x];if(y-r-1>=0)s-=b[(y-r-1)*size+x];if(y>=0)a[y*size+x]=s/n}}
   }
-  return a
+  frei(b);return a
 }
 let atlas
 export function letters(){
@@ -117,6 +118,7 @@ export function letters(){
   for(let i=0;i<soft.length;i++)soft[i]=ink[4*i]
   blur(soft,3)
   for(let i=0;i<soft.length;i++){px[4*i]=ink[4*i];px[4*i+1]=soft[i];px[4*i+2]=art[4*i];px[4*i+3]=255}
+  frei(ink,art,soft);nur(px);c.width=c.height=0
   atlas=new T.DataTexture(px,size,size,T.RGBAFormat)
   atlas.name='Plate and badge lettering'
   atlas.magFilter=T.LinearFilter;atlas.minFilter=T.LinearMipmapLinearFilter

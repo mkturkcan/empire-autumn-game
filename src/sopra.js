@@ -15,12 +15,17 @@ export const frame=['meter','gustMap','exposure','autoKey','keyShift','autoStren
 export const blend={transparent:true,depthTest:false,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,...lite?
   {blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}:
   {blendDst:T.OneFactor,blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor}}
+// How far the stop opens (m: what the meter has seen, optics.js). As the eye does, it makes good three quarters of what the light is short of. In deep shade, below a closed wood or in
+// a gorge, a little more than that: with three quarters alone trunks, shrubs and grass were one dark mass there, and no photographer would have left it so.
+export const gainGLSL=/*glsl*/`
+  float gainOf(vec2 m){float d=autoKey+keyShift-m.r;return clamp(exp(d*autoStrength+.28*max(0.,d-1.35)),autoLow,autoHigh*(1.+.7*m.g));}
+`
 // For the corners, after dropLight (scroscio.js): the gain of the exposure at this moment, and what a drop shows of the sky.
 export const moment=/*glsl*/`
   uniform float clock;
 ${lite?/*glsl*/`  uniform sampler2D meter;
   uniform float exposure,autoKey,keyShift,autoStrength,autoLow,autoHigh;
-  float exposed(){vec2 m=textureLod(meter,vec2(.5),0.).rg;return exposure*clamp(exp((autoKey+keyShift-m.r)*autoStrength),autoLow,autoHigh*(1.+.7*m.g));}
+${gainGLSL}  float exposed(){return exposure*gainOf(textureLod(meter,vec2(.5),0.).rg);}
 `:'  float exposed(){return 1.;} // (the film pass has it)\n'}  // A drop is a lens with the whole bright sky in it: before dark things a bright thread, before the sky it hardly shows.
   vec3 sky(){return mix(vec3(dot(bounce,vec3(.3,.59,.11))),bounce,.4)*(1.-.3*canopy);}
 `
@@ -46,6 +51,8 @@ ${lookUp}
   vec4 behind(){return texelFetch(accumulated,ivec2(gl_FragCoord.xy),0);}
   float depthOf(float a){float z=1.-a*a*.3156167;return lensClip.x/max(1e-6,1.-z+z*lensClip.x/lensClip.y);}
   float bright(vec3 c){return smoothstep(.6,2.1,dot(c,LUM)/(dot(rainTone.rgb,LUM)+1e-4));}
+  // How much of a falling drop is left to see before it: little before the sky, mist or shining water.
+  float pale(vec3 c){return 1.-.93*smoothstep(.4,1.35,dot(c,LUM)/(dot(rainTone.rgb,LUM)+1e-4));}
   // c: what is there; a: how much of it the water covers, tone: with what; water: the light it throws; gain: of the exposure.
   vec4 before(vec3 c,float a,vec3 tone,vec3 water,float gain){
     c=clamp(c,vec3(0.),vec3(60.));
@@ -58,6 +65,7 @@ ${lookUp}
   vec4 behind(){return texelFetch(seen,ivec2(gl_FragCoord.xy),0);}
   float depthOf(float a){float z=1.-a*a*.3156167;return lens.x/max(1e-6,1.-z+z*lens.x/lens.y);}
   float bright(vec3 c){return 0.;} // (the film pass asks that)
+  float pale(vec3 c){return 1.;}
   // Light as the root of a quarter, cover in alpha. (A noise of half a step, or all that is fainter than 1/255 would be lost.)
   vec4 before(vec3 c,float a,vec3 tone,vec3 water,float gain){
     float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))+a*7.))-.5;

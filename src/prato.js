@@ -36,7 +36,8 @@ import {Quadro} from './stima.js'
 import {railKind} from './rails.js'
 import {muro} from './luoghi-dati.js'
 import {real,forests,towns,bridges,blend,blendAll,roadPoint,CHUNK,LENGTH,PAVE,RAIL,SPAN} from './route.js'
-import {lite,prati,floatFilter} from './leggero.js'
+import {vicina} from './cambio.js'
+import {lite,prati,floatFilter,apparecchio} from './leggero.js'
 
 // Quality tiers (fidelity.js labels): density, reach (1 is 260 m), and how far out (m) all blades of
 // that density stand; from there on they get fewer with the square of the distance, and broader:
@@ -1149,7 +1150,7 @@ export class Prato{
     for(const m of this.decks)masks.push(proxy(m,this.paveMat))
     // The road after the verge, so it wins where the two coincide.
     ground.sort((a,b)=>(a.material===this.roadMat)-(b.material===this.roadMat))
-    for(const m of this.buildings?.userData?.meshes||[])if(m.name==='detail'||m.name.startsWith('Drives'))masks.push(proxy(m,this.houseMat))
+    for(const m of this.buildings?.userData?.meshes||[])if(m.name==='detail'&&vicina(m)||m.name.startsWith('Drives'))masks.push(proxy(m,this.houseMat))
     this.water?.traverse(o=>{if(o.isMesh&&!o.name.startsWith('Falls'))masks.push(proxy(o,o.name.startsWith('Brook')?this.brookMat:this.waterMat))})
     this.ground.value=s.cap.texture;this.cell.value=s.span/s.size
     r.setClearColor(0x000000,0)
@@ -1159,7 +1160,7 @@ export class Prato{
     r.setRenderTarget(s.mask);r.clear();r.render(this.scene,cam)
     if(s.fine){
       const m=this.caduta.edgeMat;m.uniforms.capM.value=s.cap.texture
-      this.scene.children=(this.buildings?.userData?.meshes||[]).filter(o=>o.name==='near'||o.name==='Shrubs and hedges').map(o=>proxy(o,m))
+      this.scene.children=(this.buildings?.userData?.meshes||[]).filter(o=>(o.name==='near'||o.name==='Shrubs and hedges')&&vicina(o)).map(o=>proxy(o,m))
       r.setRenderTarget(s.edge);r.clear();r.render(this.scene,cam)
     }
     this.scene.children=[]
@@ -1182,7 +1183,7 @@ export class Prato{
     this.renew(r,game,eye)
     if(this.ciuffi){this.lame?.update(cam,eye,r,this.near);this.ciuffi.update(cam,eye,this.lame?.conta)}
     else{this.sheetsFor(game);this.scatter(cam,eye,dens,range,D0)}
-    this.steli.update(cam,prati?.85:range,this.near,this.lame?.conta) // (35 m of goldenrod, asters and straws with heads on a strong Mac, none in the plain light game)
+    this.steli.update(cam,prati?apparecchio.fine<1?.64:.85:range,this.near,this.lame?.conta) // (35 m of goldenrod, asters and straws with heads on a strong Mac, 26 on a phone, none in the plain light game)
     this.tappeto.update(game,s)
   }
   // Shrubs in the near sun map (renderer.js, shadow()).
@@ -1198,7 +1199,8 @@ export class Prato{
     const e=u.shadeVP.value.elements,sun=u.sun.value
     const lit=e[12]*1e3+e[13]*7e3+e[0]*11+sun.x*31+sun.y*77+sun.z*13+(u.shadeFarPixel.value>0?game.lunga?game.lunga.epoch*3e3:u.shadeFarVP.value.elements[12]*3e3:0)
     // (maps that roll, rullo.js, never change what lies in them: once they are complete under the grass its light is final)
-    const relit=game.rullo?game.rullo.epoch!==this.sole||Math.abs(sun.x-this.sunX)>.01:lit!==this.lit&&(!lite||Math.abs(sun.x-this.sunX)>.01)
+    // (Every third picture is often enough for that: new shade only comes in at the rim of a map, and each time takes two passes of a quarter of a million points.)
+    const relit=(this.frameNo%3>0&&!game.force)?false:game.rullo?game.rullo.epoch!==this.sole||Math.abs(sun.x-this.sunX)>.01:lit!==this.lit&&(!lite||Math.abs(sun.x-this.sunX)>.01)
     if(!close&&(!relit||full&&!game.force))return
     game.busy=game.calm
     const back=r.getRenderTarget(),color=r.getClearColor(new T.Color()),alpha=r.getClearAlpha(),auto=r.autoClear

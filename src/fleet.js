@@ -18,6 +18,7 @@
 //   pace    speed factor of a traffic driver
 //   player  a car of the garage from the seventh on: its full packet is made too (the first six have theirs)
 //   livery  0 plain, 1 state trooper (dark blue, gold side stripe)
+import {apparecchio} from './leggero.js'
 // Donor-space knots of the generated bodies (see warpOf below). Wheel arches
 // keep a constant slope equal to the wheel scale, so tyres stay centred.
 // Traffic paint: the colour mix of North American roads (white, black,
@@ -145,6 +146,7 @@ export const isLocal=v=>v>=3
 const pool=[]
 for(const [i,m] of models.entries())if(m.traffic)pool.push([i,m.traffic])
 const posto=v=>v===4?4:segnoOf(v) // (the Granite got its number with its second body, much later)
+const voll=[...pool].sort((a,b)=>b[1]-a[1]).slice(0,apparecchio.bodies).map(q=>q[0]);if(voll.length<pool.length)pool.splice(0,pool.length,...pool.filter(q=>voll.includes(q[0]))) // (a small machine: those that are met most often)
 pool.sort((a,b)=>posto(a[0])-posto(b[0])) // (the order they once had in the list: whoever knows a road meets the same cars there)
 const poolTotal=pool.reduce((a,[,w])=>a+w,0)
 export function trafficVariant(roll,d,direction){
@@ -187,7 +189,7 @@ export function plateSeed(d,direction){
 }
 export const fleetKey=t=>t.variant??t.id
 export function fetchFleet(load){
-  return Promise.all(models.map((m,i)=>m.tardi?undefined:load(i,true))) // (the late ones: lieve() in renderer.js)
+  return Promise.all(models.map((m,i)=>m.tardi||apparecchio.bodies<Infinity&&!voll.includes(i)?undefined:load(i,true))) // (the late ones: lieve() in renderer.js)
 }
 
 // --- Shape warps shared by tools/garage.mjs and the per-variant tables ---
@@ -272,7 +274,11 @@ export function fitView(index,cam,v){
   const tall=Math.max(0,height-1.2)
   if(viste[m.file]?.[cam])out={...v,...viste[m.file][cam]}
   else if(cam<2)out={...v,z:v.z+Math.max(0,length-4.5)*.62+tall*.9,y:v.y+tall*(cam?.9:.62)}
-  else if(cam===2)out={...v,z:(sh.cabin?.start??-.15)-.53,y:(sh.cabin?.cowl??Math.max(.95,height-.55))+.19}
+  else if(cam===2){
+    // (behind the foot of a flat windshield its black rim filled the lower third of the picture: there the camera stands a hand before the glass, on the bonnet)
+    const z=(sh.cabin?.start??-.15)-.53,foot=sh.cabin?.glass
+    out={...v,z:foot!==undefined&&z-foot>.18?foot-.12:z,y:(sh.cabin?.cowl??Math.max(.95,height-.55))+.19}
+  }
   else if(cam===3)out={...v,z:-nose-.06,y:v.y+tall*.3}
   else out=v
   viewCache.set(key,out)

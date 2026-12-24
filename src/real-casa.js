@@ -11,7 +11,7 @@ import * as T from 'three'
 import {scanLayers} from './scan.js'
 import {common} from './light.js'
 import {riflesso} from './vernice.js'
-import {lite,rich} from './leggero.js'
+import {lite,rich,lavish,apparecchio} from './leggero.js'
 import {stampaGLSL,stampaUniforms} from './stampa.js'
 import {real} from './route.js'
 // how much of its light the ground of a joint keeps (muretti.js): laid dry, or in mortar
@@ -498,8 +498,8 @@ void main(){
   }else if(code<45.5){ // a US flag (U in metres over a 1.52 x 0.8 m fly), a slow ripple
     vec2 q=U/vec2(1.52,.8);
     float st=step(.5,fract(q.y*6.5)),can=step(q.x,.4)*step(.4615,q.y);
-    vec2 sg=fract(vec2(q.x/.4*6.,(q.y-.4615)/.5385*5.))-.5;
-    float star=can*(1.-step(.16,length(sg)));
+    vec2 sk=vec2(q.x*30.,(q.y-.4615)*18.57),sc=floor(vec2(sk.x+sk.y,sk.x-sk.y)*.5+.5),sp=vec2(sc.x+sc.y,sc.x-sc.y),sg=(sk-sp)*vec2(1.176,1.);
+    float sw=abs(mod(atan(sg.x,sg.y)+.6283,1.2566)-.6283),star=can*step(length(sg)*(.309*cos(sw)+.951*sin(sw)),.177)*step(abs(sp.x-6.),5.5)*step(abs(sp.y-5.),4.5);
     alb=mix(mix(vec3(.5,.04,.05),vec3(.72,.71,.68),st),mix(vec3(.04,.06,.2),vec3(.72,.71,.68),star),can);
     float wv=sin(U.x*7.-clock*2.3+seed)*.5+.5;alb*=.75+.35*wv;rough=.8;
   }else if(code<46.5){ // pumpkins (ottobre.js): U.x counts ten ribs, U.y runs from the ground 0 to the crown 1
@@ -994,7 +994,7 @@ void main(){
   float code=floor(I.x+.5),passo=.1-.08*step(abs(code-34.),1.4),above=I.y*passo,below=I.z*passo,seed=floor(I.w+.5),orlo=99.;int li=int(min(code,19.));
   if(abs(seed-250.)+step(42.,code)<.5){orlo=I.z;below=25.5;seed=0.;}
   bool vecchia=abs(code-37.)+step(seed,199.5)<.5;if(vecchia)li=10; // (letters painted on the bricks a lifetime ago: a wall with a picture on it)
-  bool pietre=${rich?'abs(seed-249.)<.5':'false'},nucleo=float(pietre)*step(range,mix(138.,161.,hash21(floor(U*vec2(3.,5.5)))))>.5;if(nucleo)li=13; // the core of a stone wall (muretti.js): raked mortar as long as real stones stand before it, the picture of the same stones after that (stampa.js)
+  bool pietre=${rich?'abs(seed-249.)<.5':'false'},nucleo=float(pietre)*step(range,${(rich?apparecchio.fine:1).toFixed(3)}*mix(138.,161.,hash21(floor(U*vec2(3.,5.5)))))>.5;if(nucleo)li=13; // the core of a stone wall (muretti.js): raked mortar as long as real stones stand before it, the picture of the same stones after that (stampa.js)
   vec4 tl=bTile[li],pa=bPaint[li],g=texture2D(fields,P.xz*.19+vec2(P.y*.13,P.y*.07));
   // Shakes on a wall: the scan half as large again, so that its courses are the five inches of a wall, and every course pushed along by a length of its own: no shake comes back. corso: courses of shakes or clapboards from below, where the scan has them.
   vec2 ub=U;if(vecchia)ub=vec2(dot(P.xz,vec2(-n.z,n.x)),P.y);ub/=tl.x;float corso=U.y/.105;bool scandole=max(abs(code-5.),2.*abs(n.y))<1.;
@@ -1109,7 +1109,10 @@ void main(){
   else if(code<44.5)alb*=.75+.4*g.r;
   else if(code<45.5){ // stripes and stars averaged over the pixel: cut hard they glimmered more than anything else in a village
     vec2 q=U/vec2(1.52,.8),f=fu/vec2(1.52,.8)+1e-4;float can=sat((.4-q.x)/f.x+.5)*sat((q.y-.4615)/f.y+.5),st=mix(sat((.25-abs(fract(q.y*6.5-.25)-.5))/(f.y*6.5)+.5),.5,smoothstep(.35,.9,f.y*6.5));
-    alb=mix(mix(vec3(.5,.04,.05),vec3(.72,.71,.68),st),vec3(.04,.06,.2)+vec3(.68,.65,.48)*mix(sat((.2-length(fract(vec2(q.x*15.,(q.y-.4615)*9.3))-.5))/(f.x*15.)+.5),.126,smoothstep(.12,.4,f.x*15.)),can)*(.75+.35*(sin(U.x*7.-clock*2.3+seed)*.5+.5));}
+    // (fifty stars with five points, in rows of six and five)
+    vec2 sk=vec2(q.x*30.,(q.y-.4615)*18.57),sc=floor(vec2(sk.x+sk.y,sk.x-sk.y)*.5+.5),sp=vec2(sc.x+sc.y,sc.x-sc.y),sg=(sk-sp)*vec2(1.176,1.);
+    float px=max(f.x*35.3,f.y*18.57),sw=abs(mod(atan(sg.x,sg.y)+.6283,1.2566)-.6283),stella=mix(sat((.177-length(sg)*(.309*cos(sw)+.951*sin(sw)))/px+.5)*step(abs(sp.x-6.),5.5)*step(abs(sp.y-5.),4.5),.126,smoothstep(.45,1.3,px));
+    alb=mix(mix(vec3(.5,.04,.05),vec3(.72,.71,.68),st),vec3(.04,.06,.2)+vec3(.68,.65,.48)*stella,can)*(.75+.35*(sin(U.x*7.-clock*2.3+seed)*.5+.5));}
   else if(code<46.5)alb*=(1.-.3*sq(abs(fract(U.x)-.5)*2.))*mix(.7,1.,smoothstep(0.,.3,U.y));
   else if(code<47.5)alb*=(.5+g.g)*.9;
   else if(code<48.5){float D=smoothstep(.15,.7,dusk),c=step(.5,seed);alb=mix(vec3(.015),s.rgb*.9,c);glow=s.rgb*s.a*mix(.35+3.5*D,.5*D,c);}
@@ -1332,7 +1335,7 @@ export function signAtlas(list){
   // Rows of 8:1, near the shape of the boards: the letters are as sharp up and
   // down as along. A row is stretched over a board of aspect:1, so all is drawn
   // in the board's own units, 64 high and 64*aspect wide.
-  const q=lite&&!rich?1:2,W=512*q,R=64*q,cv=document.createElement('canvas');cv.width=W;cv.height=R*32
+  const q=lite&&!lavish?1:2,W=512*q,R=64*q,cv=document.createElement('canvas');cv.width=W;cv.height=R*32
   const g=cv.getContext('2d')
   g.clearRect(0,0,W,R*32)
   list.slice(0,32).forEach(([text,ink,aspect,font],i)=>{
@@ -1346,20 +1349,18 @@ export function signAtlas(list){
     g.restore()
   })
   const t=new T.CanvasTexture(cv)
-  t.colorSpace=T.SRGBColorSpace;t.anisotropy=lite?rich?8:2:16;t.flipY=true
+  t.colorSpace=T.SRGBColorSpace;t.anisotropy=lite?lavish?8:2:16;t.flipY=true
   t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter
   return t
 }
 
 // One course at the top of the slate scan is half as bright again as the
 // others: every slate roof showed it as a pale stripe each two metres. Its
-// rows are levelled in the loaded pixels, before the mipmaps are made. Every
-// layer is a buffer of its own (scan.js strati).
-function pareggia(s){
-  const n=s.map.image.width,at=LAYERS.findIndex(l=>l[0]==='roof_slates_03')*n*n*4
-  if(n<2||at<0)return
-  for(const [t,channels] of [[s.map,[0,1,2]],[s.armMap,[0,1]]])for(const c of channels){
-    const d=t.image.data.subarray(at,at+n*n*4),row=y=>{let v=0;for(let x=0;x<n;x++)v+=d[(y*n+x)*4+c];return v/n}
+// rows are levelled in the loaded pixels, before the mipmaps are made. (scan.js: id of a layer, its pictures, points to a side)
+function pareggia(id,layer,n){
+  if(id!=='roof_slates_03')return
+  for(const [d,channels] of [[layer.diff,[0,1,2]],[layer.arm,[0,1]]])if(d)for(const c of channels){
+    const row=y=>{let v=0;for(let x=0;x<n;x++)v+=d[(y*n+x)*4+c];return v/n}
     const usual=Array.from({length:n*.85|0},(_,y)=>row(y)).sort((a,b)=>a-b)[n*.42|0]
     for(let y=n*.9|0;y<n;y++){
       const k=usual/Math.max(1,row(y))
@@ -1371,7 +1372,7 @@ function pareggia(s){
 export function buildingMaterial(u,signs){
   u.windGust??={value:new T.Vector4(.887,.462,3.2,0)}
   u.mirrorPlane??={value:new T.Vector4(0,1,0,0)} // of the mirror image in u.mirrorMap; w 0: none yet
-  const set=scanLayers(LAYERS.map(l=>l[0]),1024,false,false)
+  const set=scanLayers(LAYERS.map(l=>l[0]),1024,false,false,pareggia)
   stampaUniforms(u)
   const uniforms={...u,trapasso,portata,probeAt:riflesso.probeAt,
     bCentro:{value:centro},bMap:{value:set.map},bNor:{value:set.normalMap},bArm:{value:set.armMap},bReady:{value:0},
@@ -1392,7 +1393,6 @@ export function buildingMaterial(u,signs){
   const muri=con('Real buildings / walls and roofs','MURI'),vetro=con('Real buildings / shop windows','VETRINA')
   if(relay&&!lite)for(const m of [material,muri,vetro])m.userData.corta=corto
   const ready=set.ready.then(s=>{
-    pareggia(s)
     uniforms.bMap.value=s.map;uniforms.bNor.value=s.normalMap;uniforms.bArm.value=s.armMap
     uniforms.bReady.value=s.map.image.width>1?1:0
     return material

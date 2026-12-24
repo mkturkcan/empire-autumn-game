@@ -1,4 +1,4 @@
-import {machine,apparecchio,rich} from './leggero.js'
+import {machine,apparecchio,rich,lavish} from './leggero.js'
 // Budgets expressed in world space. Only pixel density responds to frame
 // time: the view of a hillside must not change when the GPU gets busy.
 // plants: how much of the undergrowth, grass, leaves and loose things is there (1 at Cinematic). On an ordinary card at 1080p triangles cost more
@@ -11,15 +11,16 @@ function preset(label,scale,pixels,mirror,probe,air,shadow,density,ahead,back,fo
   const road=Math.ceil(ahead/80)
   const rear=Math.ceil(back/80)
   const sight=Math.round(ahead*.908)
-  return Object.freeze({label,scale,pixels,mirror,probe,air,shadow,density,ahead,back,forest,crown,limbs,stone,verge,plants,road,rear,sight,lite:label==='Low',rich:label==='Low'&&rich,output:label==='Low'?output:0})
+  return Object.freeze({label,scale,pixels,mirror,probe,air,shadow,density,ahead,back,forest,crown,limbs,stone,verge,plants,road,rear,sight,lite:label==='Low',rich:label==='Low'&&rich,lavish:label==='Low'&&lavish,output:label==='Low'?output:0})
 }
 export const profiles=Object.freeze([
   //             size   pixel cap  road  cube air   sun   near    road rear wood 3D  forks rock plant  plants
   preset('Auto',   0,    2100000, 0,     256,0,    0,     .87,    930,467, 734, 57,17.5,174,  1.07,  .45),
   // (the light game on a card of its own, a GeForce GTX 1060 for one, has room for nearly all pixels of the screen; on a strong Mac, `rich`, it has the
   // world of Medium and may draw every point of a 4K screen where there is time for it)
-  rich?preset('Low',1,8300000,.344,      256,.72,  2048,  .935,   935,467, 754, 64,18.3,310,  1.16,  .4):
-  preset('Low',    ...apparecchio.low(machine.power), .344,  192,.72,  1280,  .68,    774,467, 568, 43,13.2,127,   .81,  .12),
+  lavish?preset('Low',1,8300000,.5,    256,.72,  2048,  .935,   935,467, 754, 64,18.3,310,  1.16,  .4):
+  rich?preset('Low',...apparecchio.low(machine.power), .56,  192,.72,  1280, apparecchio.world[0], ...[774,467, 568].map(m=>m*apparecchio.reach), ...apparecchio.world.slice(1)):
+  preset('Low',    ...apparecchio.low(machine.power), .344,  192,.72,  1280,  .68, ...[774,467, 568].map(m=>m*apparecchio.reach), 43,13.2,127,   .81,  .12),
   preset('Medium', .935, 2350000, .487,  256,.935, 1792,  .935,   935,467, 754, 64,18.3,188,  1.16,  .4),
   // High preserves the old Ultra resolution and reflection budget.
   preset('High',   1,    4020000, .64,   320,1,    2304,  1.,    1088,549, 924, 81,23.5,226,  1.37,  .55),
@@ -42,10 +43,11 @@ export const profiles=Object.freeze([
 // (What does not follow the points, once more in quiet minutes, Dec 22: 11 to 18 on the small chip, which is worse at small triangles than a Mac, and a
 // third of that was the sheet of the car's mirrors, specchio.js, which costs half to two thirds of it since 22:13. 4.5 lies between: a drive starts a little smaller and is
 // where it belongs two to five seconds later.)
+// (A phone's rich form, the small chip again, NY-218 at 4200 m in the dry: 51, 65 and 87 ms with .3, .6 and 1.2 million points on a canvas of 1.3, Dec 24.)
 export const canvasCost=.8
 // skyCost: what a point costs under each weather of climate.js (Changing, After rain, Rain, Dry, Snow, Storm) when it costs 1 in rain; only what was measured.
 export const skyCost=Object.freeze([1,1,1,.75,1,1])
-export const frameCost=Object.freeze([[23,9.6],rich?[4.5,7.7]:[2.5,6.4],[23,9.6],[26.5,9.6],[40,9.6],[49,9.5],[62,9.1]])
+export const frameCost=Object.freeze([[23,9.6],lavish?[4.5,7.7]:rich?[4.2,6.6]:[2.5,6.4],[23,9.6],[26.5,9.6],[40,9.6],[49,9.5],[62,9.1]])
 // Auto: the finest preset that leaves a fifth of the frame free while it draws at least 72 of 100 pixels of the screen
 // (the finest one: all of them). `light`: this page is the light game.
 export function automatic({power=1,memory=8}={},width=1280,height=720,dpr=1,rate=60,light=false){

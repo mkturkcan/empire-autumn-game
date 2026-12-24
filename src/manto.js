@@ -12,6 +12,7 @@ import * as WorkerModule from './crepe.js?worker&inline'
 import {SIDE,TILE,NET,LONG,ROWS} from './crepe.js'
 import {real} from './route.js'
 import {paveTexture} from './pave.js'
+import {sgombera} from './sgombero.js'
 
 let veins=null
 // The picture of all cracks (crepe.js); until the worker has drawn it there are none.
@@ -22,7 +23,7 @@ export function crepeTexture(){
   if(typeof document==='undefined')return t
   const put=a=>{
     t.dispose();t.image={data:a,width:SIDE,height:SIDE}
-    t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.anisotropy=16;t.needsUpdate=true
+    t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.anisotropy=16;t.needsUpdate=true;sgombera(t)
   }
   const alone=()=>import('./crepe.js').then(m=>put(m.crepe()))
   t.ready=new Promise(ok=>{
@@ -97,8 +98,8 @@ export const ageGLSL=/*glsl*/`float mantoAge(float d,out float seg,out float own
 `
 const pieces={
 // The scan, the age of the road, and its repairs, which have a grain of their own.
-a:/*glsl*/`  vec2 dX=dFdx(coord),dY=dFdy(coord),wrapD=vec2(coord.x,d-400.*floor(d/400.));
-  vec3 c1=cross(dFdy(P),norm),c2=cross(norm,dFdx(P));
+a:/*glsl*/`  vec2 dX=dFdx(presso),dY=dFdy(presso),wrapD=vec2(coord.x,giro(400.));
+  vec3 c1=cross(dFdy(gaze),norm),c2=cross(norm,dFdx(gaze));
   vec3 tanX=c1*dX.x+c2*dY.x,tanY=c1*dX.y+c2*dY.y;
   float tb=inversesqrt(max(1e-12,max(dot(tanX,tanX),dot(tanY,tanY))));
   tanX*=tb;tanY*=tb;
@@ -152,7 +153,7 @@ a:/*glsl*/`  vec2 dX=dFdx(coord),dY=dFdy(coord),wrapD=vec2(coord.x,d-400.*floor(
     nS.xy+=way*inversesqrt(max(1e-12,dot(way,way)))*.42*ciglio*(1.-smoothstep(.02,.055,abs(patchBox)));
   }
   // The pavement ends in a ravelled edge: rolled and nearly straight when new, later whole bites are missing.
-  vec2 sG=vec2(coord.x,d-220.*floor(d/220.))/2.2,gG=dX/2.2,hG=dY/2.2;
+  vec2 sG=vec2(coord.x,giro(220.))/2.2,gG=dX/2.2,hG=dY/2.2;
   float ragged=lane+(.3*(.45-hS)+.18*large+.1*(texture2D(fields,vec2(.37,d*.09)).g-.5))*(.3+.9*age)-.06*old*smoothstep(.55,.8,texture2D(fields,vec2(.71,d*.031)).r);
   sideGutter=smoothstep(4.05,4.12,ragged);
   // Out of the villages the edge of the slab is broken: frost and lorries have bitten pieces a forearm long out of it, between them it stands a hand farther out (under a new cover
@@ -192,7 +193,7 @@ c:/*glsl*/`  vec4 slow=texture2D(fields,vec2(coord.x*.017+.37,d*.0029)),mid_=tex
   // Sand and dust that the wheels do not reach lie in the pits along the edge and a little on the crown.
   float dusty=(smoothstep(3.3,4.05,lane+.5*(top.g-.5))*(.35+.5*age)+.12*(1.-smoothstep(.12,.42,lane))*age)*(1.-.5*inside_);
   base=mix(base,vec3(.185,.166,.138)*(.7+.6*rock.b),dusty*smoothstep(.62,.3,hS)*.75);
-  float pd=max(.0012,fwidth(d)),pl=max(.0012,fwidth(coord.x)),crack=0.,tar=0.,crumb=0.,sealed=step(.38,segHash),rimT=.011*(grit.b-.5)+.009*(rock.b-.5);
+  float pd=max(.0012,fwidth(presso.y)),pl=max(.0012,fwidth(coord.x)),crack=0.,tar=0.,crumb=0.,sealed=step(.38,segHash),rimT=.011*(grit.b-.5)+.009*(rock.b-.5);
   float deck=smoothstep(.015,.12,-paint.r); // a bridge (road.js): paved in one go, with joints instead of cracks
   vec2 tarDir=vec2(0.); // (the sealer lies flat: with rounded shoulders it read as a rope)
   if(passId<.5&&wornRoad*(1.-deck)>.01){
@@ -227,7 +228,7 @@ c:/*glsl*/`  vec4 slow=texture2D(fields,vec2(coord.x*.017+.37,d*.0029)),mid_=tex
       vec2 rel=vec2(lane-2.86,d-31.*gc-8.-15.*hash21(vec2(gc,gs+5.3)))/vec2(.5,1.6+3.6*hash21(vec2(gc,gs+6.4)));
       float rag=length(rel)+.8*(mid_.g-.5)+.6*(texture2D(fields,uv*.41).r-.5);
       if(rag<1.25){
-        float px=mix(pl,max(pl,pd),.5),e2=maglia(vec2(coord.x,d-390.*floor(d/390.)),dX,dY)+.03*smoothstep(.1,1.15,rag)+none;
+        float px=mix(pl,max(pl,pd),.5),e2=maglia(vec2(coord.x,giro(390.)),dX,dY)+.03*smoothstep(.1,1.15,rag)+none;
         crack=max(crack,riga(e2+.002,.0036,px));crumb=max(crumb,.8*riga(e2,.012,px));
         base*=1.-.1*(1.-smoothstep(.5,1.1,rag))*(1.-inside_);
       }

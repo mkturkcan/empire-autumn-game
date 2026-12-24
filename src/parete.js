@@ -8,6 +8,7 @@ import {sink} from './balze.js'
 import {quiet} from './rilievo.js'
 import {greto,onRiver} from './greto.js'
 import * as skins from './rupe.js'
+import {frei} from './frei.js'
 
 const {abs,min,max,floor,hypot,ceil}=Math
 // Strike and dip of the joint sets, their spacing on the painted face, and how
@@ -70,6 +71,7 @@ export function bank(start,s){
   const shores=wet?.some(q=>q)
   B=steep&&!(start>=STONE.until)?{start,s,Y,alt,foot,tall,low,top:min(top,max(...alt)+48),wet:shores?wet:null}:null
   if(B&&!sieve(B))B=null
+  if(!B)frei(Y,alt,foot,tall,low)
   if(B&&shores)for(let r=0;r<N;r++)if(wet[max(0,r-1)]!==wet[r]||wet[min(N-1,r+1)]!==wet[r])tall[r]=0
   banks.set(key,B);return B
 }
@@ -136,7 +138,7 @@ function sieve(B){
   // wall takes a good metre of steep rock above knee height, on ten metres of road.
   const high=new Float32Array(N);let any=false,top=0
   for(let r=0;r<N;r++)for(let k=2;k<M;k++)if(m[r*M+k]){if(lo+k*.5>B.alt[r]+.8)high[r]+=.5;any=true;top=max(top,k)}
-  if(!any)return false
+  if(!any){frei(m,t,core);return false}
   B.top=min(lo+top*.5+1,max(...B.alt)+48)
   for(let r=0;r<N;r++){let h=0;for(let i=-2;i<=2;i++)h+=high[clamp(r+i,0,N-1)];B.tall[r]=smooth(.8,1.6,h/5)}
   // from which height the rock of a cell stands: the ground in front of it runs
@@ -147,7 +149,7 @@ function sieve(B){
   for(let r=0;r<N;r++)for(let k=0;k<M;k++){const o=r*M+k;if(!m[o]){bot[o]=own[o];continue}let v=0,w=0;for(let i=-3;i<=3;i++){const p=o+i*M;if(r+i<0||r+i>=N||!m[p])continue;const q=4-abs(i);v+=own[p]*q;w+=q}bot[o]=v/w}
   const on=B.on=new Float32Array(N*M),up=[1,2,3,2,1]
   for(let r=0;r<N;r++)for(let k=0;k<M;k++){let v=0;for(let x=-1;x<2;x++)for(let z=-2;z<3;z++)v+=m[clamp(r+x,0,N-1)*M+clamp(k+z,0,M-1)]*(2-abs(x))*up[z+2];on[r*M+k]=v/36}
-  return true
+  frei(m,t,core,own);return true
 }
 // How much of a rock wall stands at station u, height y.
 // (it ends under the brow of the slope: at the very top blocks stood on the ridge like chimneys)

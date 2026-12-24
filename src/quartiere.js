@@ -8,6 +8,7 @@
 import * as T from 'three'
 import {lite,rich} from './leggero.js'
 import {pieno} from './pieno.js'
+import {frei} from './frei.js'
 import {portata,FASCE,solo} from './cambio.js'
 
 // The middle of the road's houses, whole metres: corners count from here, 5 km off at most, where a 32-bit number is a quarter of a millimetre true.
@@ -40,10 +41,12 @@ export function salda(list){
   let at=0,v=0;for(const [g] of list){const a=g.index.array;for(let i=0;i<a.length;i++)idx[at++]=a[i]+v;v+=g.attributes.position.count}
   out.setIndex(new T.BufferAttribute(idx,1));return out
 }
+// What has gone into another one is over.
+const via=list=>{for(const [g] of list)frei(...Object.values(g.attributes).map(a=>a.array),g.index.array)}
 // Windows and shop panes back to their walls: in the light game all three have the same program. (On a strong Mac the panes stay apart, real-casa.js.)
 export function intero(g){
   if(!lite||!g||!(g.finestre||g.vetrine))return g
-  const own=rich?g.vetrine:null,out=salda([[g],...g.finestre?[[g.finestre]]:[],...g.vetrine&&!own?[[g.vetrine]]:[]]);out.computeBoundingSphere();if(own)out.vetrine=own;return out
+  const own=rich?g.vetrine:null,parts=[[g],...g.finestre?[[g.finestre]]:[],...g.vetrine&&!own?[[g.vetrine]]:[]],out=salda(parts);via(parts);out.computeBoundingSphere();out.userData.sola=true;if(own)out.vetrine=own;return out
 }
 
 export class Quartiere extends T.Mesh{
@@ -57,7 +60,7 @@ export class Quartiere extends T.Mesh{
     pieces.sort((a,b)=>curva(a.x,a.z)-curva(b.x,b.z))
     const g=salda(pieces.map(p=>[p.g,p.x-centro.x,p.z-centro.z])),n=pieces.length
     if(g.index.array instanceof Uint16Array)g.setIndex(new T.BufferAttribute(Uint32Array.from(g.index.array),1)) // (a run may begin at any corner: Metal wants that at whole words)
-    super(g,material);this.name=name;this.car=u.playerPos;this.frustumCulled=false;this.position.copy(centro)
+    g.userData.sola=true;super(g,material);this.name=name;this.car=u.playerPos;this.frustumCulled=false;this.position.copy(centro)
     this.ball=new Float64Array(4*n);this.r=new Float64Array(n);this.k=new Uint8Array(n);this.at=new Int32Array(n+1);this.cell=new Float64Array(2*n)
     this.starts=new Int32Array(n);this.counts=new Int32Array(n);this.runs=0
     const nrm=g.attributes.nrm.array;let v=0
@@ -69,6 +72,7 @@ export class Quartiere extends T.Mesh{
       this.r[i]=Math.hypot(Math.max(-min.x,max.x),Math.max(-min.z,max.z));this.at[i+1]=this.at[i]+q.index.count
       const m=v+q.attributes.position.count;for(;v<m;v++)nrm[4*v+3]=nrm[4*v+3]&112|PARTE|k
     })
+    via(pieces.map(p=>[p.g]))
     g.boundingSphere=new T.Sphere().makeEmpty()
     for(let i=0;i<n;i++)g.boundingSphere.union(new T.Sphere(new T.Vector3(this.ball[4*i]-centro.x,this.ball[4*i+1]-centro.y,this.ball[4*i+2]-centro.z),this.ball[4*i+3]))
     // On a Mac what stands whole wears a program that cannot dissolve (pieno.js). The few cells between two levels go to a second mesh with the usual one.

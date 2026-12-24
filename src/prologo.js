@@ -5,6 +5,7 @@
 // Where no film can be shown (nobody wants motion, a slow line, a machine that falls behind) its picture with the two names stands there for a moment instead.
 // index.html asks the same question as vuole() before the first picture (class `prologo` on <html>: dark, no cards), so that no card flashes up before the film.
 import {invito,makers} from './invito.js'
+import {apparecchio} from './leggero.js'
 
 export const KEY='empire-autumn-prologo',START=2000,STALL=2000,SWAP=1200 // ms without a first picture, without a new one, and until the small film takes over, counted while the page is awake (veglia)
 // The road that is built behind the film holds the page up for seconds at a time while the film plays on. Such a pause counts as one look at the clock, or the
@@ -87,8 +88,9 @@ export function mostra({again=true,calm=false}={}){
   if(live||!page?.body)return live
   const c=nav?.connection,mbit=linea({connection:c,resources:globalThis.performance?.getEntriesByType?.('resource')?.filter(r=>/\.(webp|js|css)(\?|$)/.test(r.name))??[]})
   // (index.html has asked for the small film before all other files, for a browser asks for video last. A fast line gets the large one, and if that has no picture
-  // after a moment, because the files of the game came first, the small one that is there already takes its place.)
-  const early=globalThis.__film??null,machine={width:innerWidth,height:innerHeight,dpr:devicePixelRatio||1,cores:nav?.hardwareConcurrency||8,memory:nav?.deviceMemory||8};globalThis.__film=null
+  // after a moment, because the files of the game came first, the small one that is there already takes its place. A phone, which has the road to hold as well,
+  // keeps the small one: the pictures that wait for their turn would be 100 MB there, now it is a quarter of that)
+  const early=globalThis.__film??null,machine={width:innerWidth,height:innerHeight,dpr:devicePixelRatio||1,cores:nav?.hardwareConcurrency||8,memory:apparecchio.halves?4:nav?.deviceMemory||8};globalThis.__film=null
   const file=calm?null:sceglie({...machine,mbit})??(again?files.piccolo:null),mine=!!file&&presa(early,file)
   let spare=!mine&&file&&early&&!early.error?early:null;if(early&&!mine&&!spare)lascia(early)
   const root=page.documentElement

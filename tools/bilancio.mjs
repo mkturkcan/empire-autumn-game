@@ -4,6 +4,8 @@
 //   node tools/bilancio.mjs [phone] [mac] [pc] [road …|all]      all three on ny73 without words; about a minute and a half, side by side
 //   URL=http://127.0.0.1:<port>/html/…/index.html                the finished package instead of the dev server (tools/itch-test.mjs --serve); its pictures are smaller
 //   TOP=8 lines of the largest things     SHOT=<folder> a picture of each     D=<metres> W=<weather> where and in what
+//   TEXT=<folder> the longest programs as the driver reads them, with the length of each of their functions
+//   POWER=.9 another chip of that kind (mac: .65 an M1, .9 to 1.7 the later small ones, 2.4 an M5 Pro)
 // The iPhone is Chrome's own software renderer: it reads pictures in blocks as a phone's chip does, which no card in a PC can. It draws a picture a second, so this
 // tool says nothing about speed (tools/weak.mjs does), and what Safari itself needs comes on top. Ends with 1 if something is too much.
 import fs from 'node:fs'
@@ -17,8 +19,9 @@ const iphone='Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit
 const machines={
   phone:{query:'lite=1&metal=1&power=.3',flags:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'],page:{viewport:{width:844,height:390},screen:{width:390,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,userAgent:iphone},patience:240,drive:12},
   mac:{query:'lite=1&metal=1&power=2.4',flags:['--enable-gpu','--use-angle=d3d11'],page:{viewport:{width:1728,height:1117},deviceScaleFactor:2},patience:100,drive:8},
-  pc:{query:'lite=0&power=1',flags:['--enable-gpu','--use-angle=d3d11'],page:{viewport:{width:1920,height:1080}},patience:100,drive:8}
+  pc:{query:'lite=0&power=1',flags:['--enable-gpu','--use-angle=d3d11'],page:{viewport:{width:1920,height:1080}},patience:240,drive:8} // (tools get the long programs from the start: a visitor waits a quarter of that, staffetta.js)
 }
+if(E.POWER)for(const m of Object.values(machines))m.query=m.query.replace(/power=[\d.]+/,'power='+E.POWER)
 const names={pictures:'pictures on the card',corners:'corners on the card',arrays:'arrays in the page',loading:'page while loading',letters:'longest program',programs:'programs'}
 
 // Runs in the page before everything else: counts what goes to the card.
@@ -43,7 +46,7 @@ let reader=null
 async function translated(list){
   reader??=(async()=>{const b=await chrome({args:['--use-angle=d3d11-warp','--ignore-gpu-blocklist','--enable-unsafe-swiftshader','--enable-privileged-webgl-extension']});return [b,await b.newPage()]})()
   const [,page]=await reader;return page.evaluate(list=>{const g=window.g??=document.createElement('canvas').getContext('webgl2'),x=g.getExtension('WEBGL_debug_shaders');if(!x)return null
-    return list.map(s=>{const o=g.createShader(35632);g.shaderSource(o,s);g.compileShader(o);const n=(x.getTranslatedShaderSource(o)||'').length;g.deleteShader(o);return n})},list)
+    return list.map(s=>{const o=g.createShader(35632);g.shaderSource(o,s);g.compileShader(o);const t=x.getTranslatedShaderSource(o)||'';g.deleteShader(o);return t})},list)
 }
 const mb=n=>n/1048576
 async function weigh(kind,road,PORT){
@@ -66,14 +69,26 @@ async function weigh(kind,road,PORT){
       const A=globalThis.__arrivi,gl=game.r.getContext(),bare=t=>t.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/.*$/gm,'').replace(/\s+/g,' ').length
       const texts=[...new Map(game.r.info.programs.map(p=>[gl.getShaderSource(p.fragmentShader)||'',p.name]))].sort((a,b)=>bare(b[0])-bare(a[0])).slice(0,24)
       return {pictures:sum(tex),corners:[...M.buf.values()].reduce((s,n)=>s+n,0),loading:M.high,texts,programs:M.programs,big:tex.sort((a,b)=>b.n-a.n).slice(0,24).map(o=>[o.n,o.w+'x'+o.h+(o.d>1?'x'+o.d:''),o.name]),
-        files:[...by].sort((a,b)=>b[1]-a[1]).slice(0,24),left:A?.press?.left??[],bad:A?.press?.bad??''}})
-    const lengths=await translated(r.texts.map(t=>t[0]))??[NaN],longest=lengths.map((n,i)=>[n,r.texts[i]?.[1]||'without a name']).sort((a,b)=>b[0]-a[0])
+        files:[...by].sort((a,b)=>b[1]-a[1]).slice(0,24),left:A?.press?.left??[],bad:A?.press?.bad??'',
+        // (the light game sows the far slopes itself, semina.js: none at all means that it could not read what it needs)
+        bare:(()=>{const l=game.nature?.lontano;return !!l?.sow&&!!l.sown&&!l.root.count})(),wood:game.nature?.lontano?.root?.count??0,cliffs:game.nature?.lontano?.rupi?.reduce?.((s,t)=>s+t.n,0)??0}})
+    const driver=await translated(r.texts.map(t=>t[0])),longest=(driver??[{length:NaN}]).map((t,i)=>[t.length,r.texts[i]?.[1]||'without a name',t]).sort((a,b)=>b[0]-a[0])
+    if(E.TEXT&&driver){
+      fs.mkdirSync(E.TEXT,{recursive:true})
+      for(const [,k,t] of longest.slice(0,TOP)){
+        const parts=[]
+        for(const f of t.matchAll(/^[\w ]*\b(\w+)\([^;{}]*\)[^;{}]*\{/gm)){let i=f.index+f[0].length,deep=1;while(deep&&i<t.length){const c=t[i++];deep+=c==='{'?1:c==='}'?-1:0}parts.push([i-f.index,f[1]])}
+        parts.sort((a,b)=>b[0]-a[0])
+        fs.writeFileSync(path.join(E.TEXT,`${kind}-${road}-${k.replace(/\W+/g,'-')}.txt`),parts.map(([n,f])=>`${String(n).padStart(7)} ${f}`).join('\n')+'\n\n'+t)
+      }
+    }
     const has={pictures:mb(r.pictures),corners:mb(r.corners),arrays:mb(heap.backingStorageSize??0),loading:mb(r.loading),letters:longest[0][0],programs:r.programs},budget=APPARECCHI[kind].budget
-    const over=Object.keys(names).filter(k=>has[k]>budget[k]);let text=`\n${kind} on ${road}${over.length?'':'   fits'}\n`
+    const over=[...Object.keys(names).filter(k=>has[k]>budget[k]),...r.bare?['wood']:[]];let text=`\n${kind} on ${road}${over.length?'':'   fits'}\n`
     for(const [k,n] of Object.entries(names))text+=`  ${n.padEnd(22)}${Math.round(has[k]).toString().padStart(8)} of ${String(budget[k]).padEnd(8)}${k==='letters'?'letters':k==='programs'?'':'MB'}${over.includes(k)?'   TOO MUCH':has[k]>budget[k]*.92?'   nearly full':''}\n`
     if(over.includes('pictures')||E.TOP)text+='  largest pictures (MB): '+r.big.slice(0,TOP).map(([n,s,k])=>`${mb(n).toFixed(1)} ${k} ${s}`).join(', ')+'\n'
     if(over.includes('corners')||E.TOP)text+='  most corners (MB): '+r.files.slice(0,TOP).map(([k,n])=>`${mb(n).toFixed(1)} ${k}`).join(', ')+'\n'
     if(over.includes('letters')||E.TOP)text+='  longest programs (letters): '+longest.slice(0,TOP).map(([n,k])=>n+' '+k).join(', ')+'\n'
+    if(kind!=='pc')text+=`  trees on the far slopes ${r.wood}, ready for the rock faces ${r.cliffs}${r.bare?'   NONE AT ALL: semina.js could not read its picture':''}\n`
     if(r.left.length)text+='  not in blocks (what came out of the press was too far from the picture): '+r.left.join(', ')+'\n'
     if(r.bad){text+='  THE PRESS IS OUT OF ORDER: '+r.bad+'\n';over.push('press')}
     for(const l of lines){text+='  '+l+'\n';over.push('error')}
@@ -81,5 +96,5 @@ async function weigh(kind,road,PORT){
   }finally{await b.close().catch(()=>{})}
 }
 const free=await gpu('shared'),PORT=E.URL?0:await port(),jobs=(roads.length?roads:['ny73']).flatMap(r=>(kinds.length?kinds:Object.keys(machines)).map(k=>[k,r]));let bad=0
-const work=async()=>{for(let j;j=jobs.shift();)bad+=await weigh(...j,PORT).catch(e=>{console.log(`\n${j.join(' on ')}: FAILED ${String(e).slice(0,300)}`);return 1})?1:0}
+const work=async()=>{for(let j;j=jobs.shift();){const n=await weigh(...j,PORT).catch(e=>{console.log(`\n${j.join(' on ')}: FAILED ${String(e).slice(0,300)}`);return 1});if(n)bad++}} // (not bad+=await: three at a time forgot each other's)
 await Promise.all([work(),work(),work()]);free();await (await reader)?.[0].close().catch(()=>{});console.log(bad?`\n${bad} of them do not fit.`:'\nEverything fits.');process.exit(bad?1:0)

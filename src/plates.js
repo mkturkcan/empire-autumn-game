@@ -3,6 +3,7 @@
 import {asset} from './asset.js'
 import {real,routeName} from './route.js'
 import {allRoads,plateURL,whereabouts} from './itinerary.js'
+import {stacco} from './stacco.js'
 // Real roads: a still of each surveyed road, this one first (tools/road-cards.mjs).
 const roads=real?[...allRoads.filter(c=>c.id===routeName),...allRoads.filter(c=>c.id!==routeName)]:null
 export const plates=[
@@ -12,9 +13,9 @@ export const plates=[
   [1,'Thorne Strale 82','Wilmington Notch',.5],
   [3,'Thorne Summit GTS','Whiteface',.45],
   [6,'Thorne Falco R','Champlain Shore',.4],
-  [7,'Thorne Granite TR','Lake Placid · snow',.5],
-  [4,'Thorne Summit GTS','Whiteface · snow',.6],
-  [9,'Thorne Corsa 6S','Lake George · rain',.5]
+  [7,'Thorne Granite TR','Lake Placid, snow',.5],
+  [4,'Thorne Summit GTS','Whiteface, snow',.6],
+  [9,'Thorne Corsa 6S','Lake George, rain',.5]
 ]
 const key='empire-autumn-plates'
 function roadPlates(loader,frames,note,car,place){
@@ -25,8 +26,8 @@ function roadPlates(loader,frames,note,car,place){
   const keys=loader.querySelector('.av-keys'),caption=c=>{const own=c===roads[0];note.hidden=own;if(keys)keys.hidden=!own;if(!own){car.textContent=c.title;place.textContent=whereabouts[c.id]}}
   // (the map knows one waterfall by two names: Flume Falls and The Flume Fall)
   const kin=n=>n.replace(/^The /,'').replace(/ Falls?$/,''),falls=(roads[0].falls||[]).filter((n,i,all)=>all.findIndex(m=>kin(m)===kin(n))===i)
-  const way=loader.querySelector('.av-way'),sights=falls.length?' · past '+falls.slice(0,2).join(', '):roads[0].peaks?.length?' · under '+roads[0].peaks[0].name:''
-  if(way&&sights&&!way.textContent.includes('·'))way.textContent+=sights
+  const way=loader.querySelector('.av-way'),sights=falls.length?stacco+'past '+falls.slice(0,2).join(', '):roads[0].peaks?.length?stacco+'under '+roads[0].peaks[0].name:''
+  if(way&&sights&&!way.textContent.includes(stacco))way.textContent+=sights
   const queue=ms=>{if(!closed)timer=setTimeout(advance,ms)}
   async function advance(){
     if(closed||loader.hidden||loader.classList.contains('done'))return

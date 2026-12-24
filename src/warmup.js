@@ -174,7 +174,9 @@ export async function warmDevice(g,progress,interior=false,idle=[]){
   const began=clock(),busy=new Map(),pictures=darkroom().did
   let text='Preparing the light',next='',said=-9
   const share=machine.metal?.5:1
-  let files=0,unit=.45,known=4,reached=0,toSend=textures.size,trouble=null,ring=()=>{}
+  // (most went up as soon as they were decoded, arrivi.js)
+  const oben=t=>r.properties?.get(t)?.__version===t.version
+  let files=0,unit=.45,known=4,reached=0,toSend=[...textures].filter(t=>!oben(t)).length,trouble=null,ring=()=>{}
   const tell=end=>{
     if(!progress)return
     const t=clock()-began,{left,did}=darkroom()
@@ -285,6 +287,7 @@ export async function warmDevice(g,progress,interior=false,idle=[]){
   let load=0
   const send=async list=>{
     for(const texture of list){
+      if(oben(texture)){sent.set(texture,texture.version);continue}
       await tick()
       if(r.getContext().isContextLost())throw Error('WebGL context unavailable')
       sent.set(texture,texture.version)

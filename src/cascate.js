@@ -15,6 +15,7 @@ import {salto,masse,terra,plan,saltoMaterials,geometry} from './salto.js'
 import {cespugli,cespugliMaterial} from './cespugli.js'
 import {tronchi,posa} from './tronco.js'
 import {intera} from './primo.js'
+import {scendi,satt,prenota} from './cantina.js'
 
 const hash=(a,b=0,c=0)=>{const v=Math.sin(a*12.9898+b*78.233+c*37.719)*43758.5453;return v-Math.floor(v)}
 const clamp=(v,a,b)=>v<a?a:v>b?b:v
@@ -283,6 +284,8 @@ export function thread(f,limit){
   }
   return {name:f.name,kind:'stream',width:3.2,pts}
 }
+// On a phone a fall lies packed until the car comes near (cantina.js): 48 MB of them on NY-23A.
+const giu=g=>{g.traverse(o=>scendi(o.geometry));return satt()}
 export class Cascate{
   constructor(shared,courses,piano=false){this.passi=this.posa(shared,courses);if(!piano)intera(this.passi)} // (in pieces: primo.js)
   *posa(shared,courses){
@@ -338,7 +341,7 @@ export class Cascate{
       g.add(add(q,mist,'Falls • mist',130))
       const e=w.line.at(-1),b=w.line.at(-2),d=Math.hypot(e[0]-b[0],e[2]-b[2])||1
       this.pools.push({x:e[0],z:e[2],dx:(e[0]-b[0])/d,dz:(e[2]-b[2])/d,y:e[1],D:2,h:0,half:w.half})
-      this.groups.push({g,s:waterGeo.boundingSphere,drop:w.line[0][1]-e[1]});this.root.add(g)
+      this.groups.push({g,s:waterGeo.boundingSphere,drop:w.line[0][1]-e[1]});this.root.add(g);yield giu(g)
     }
     for(const [ri,c] of courses.entries()){
       let on=-1
@@ -376,9 +379,13 @@ export class Cascate{
           q.boundingSphere=l.water.boundingSphere.clone();q.boundingSphere.radius+=6
           g.add(add(q,mist,'Falls • mist',130))
         }
-        this.groups.push({g,s:l.water.boundingSphere,drop});this.root.add(g)
+        this.groups.push({g,s:l.water.boundingSphere,drop});this.root.add(g);yield giu(g)
       }
     }
   }
-  update(eye){for(const {g,s,drop} of this.groups)g.visible=Math.hypot(eye.x-s.center.x,eye.z-s.center.z)<240+drop*30}
+  update(eye){for(const f of this.groups){
+    const {g,s,drop}=f,far=Math.hypot(eye.x-s.center.x,eye.z-s.center.z)-240-drop*30
+    g.visible=far<0
+    if(!f.called&&far<150){f.called=true;g.traverse(o=>{prenota(o.geometry)})}
+  }}
 }

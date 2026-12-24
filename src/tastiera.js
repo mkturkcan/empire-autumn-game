@@ -1,9 +1,12 @@
 // Tastiera: the page Controls as two drawings, a keyboard and a controller, with the word for what it does on every key that does something.
-// A key that is pressed lights up, and so does everything on a connected controller: the sticks move as they are moved. The line below
+// A key that is pressed lights up, and so does everything on a connected controller: the sticks move as they are moved. The words at the controller
+// follow the layout of the player (leve.js). The line below the keys
 // says the rest, for the key under the mouse or the last one pressed. Letters and words grow with the drawing, whose width is that of
 // the page: 920 units across, 20 of them for a word, which is 11 pixels in the smallest window.
 import {views} from './comandi.js'
 import {segno,signs,mano} from './pulsanti.js'
+import {presa,words} from './impugnatura.js'
+import {held} from './pezzi.js'
 
 const KEY=83.6,ROW=65,GAP=6,mph=(p,a,b)=>p.imperial?a+' mph':b+' km/h'
 // What each key does: row, place, width, code, letter, word, the whole sentence. The gold ones drive the car.
@@ -44,18 +47,29 @@ const label=(side,y,ids,name,word)=>'<g class="n1" data-for="'+ids+'"><text x="'
   (side<0?word+'<tspan class="c" dx="9">'+segno(name)+'</tspan>':drawn(name)?'<tspan dx="27">'+word+'</tspan>':'<tspan class="c">'+segno(name)+'</tspan><tspan dx="9">'+word+'</tspan>')+'</text>'+(drawn(name)?mark(name,side*236+8,y,.8):'')+'</g>'
 const line=d=>'<path class="e" d="'+d+'"/>'
 function pad(p,s){
-  const own=p.gearbox,low=mano.kind==='sony' // (with Paddles the bumpers shift: input.js. PlayStation: both sticks below, a touch pad between them.)
+  const own=p.gearbox,low=mano.kind==='sony',left=presa.table.left // (with Paddles the bumpers shift: input.js. PlayStation: both sticks below, a touch pad between them.)
+  // What a control does, in the layout of the player (impugnatura.js).
+  const short={left:'Steer',right:'Steer',boost:s.brio?'Boost':'',down:own?'Gear down':s.brio?'Boost':'',up:own?'Gear up':'Look back',photo:'Photo',hud:'Display',sound:'Sound'}
+  const does=(...ks)=>[...new Set(ks.flatMap(k=>presa.at(k)).map(f=>short[f]??words[f]))].filter(Boolean).join(', ')
+  const stickDoes=k=>[does(k,k+1,k+2,k+3),(left>=21&&left<=22?17:21)===k?'Look round':''].filter(Boolean).join(', ')
+  const cross=low?50:136,push=low?[178,206]:[74,104]
   return '<svg class="pad" viewBox="-460 -56 920 294" aria-label="Controller"><g class="body"><path d="'+half+'"/><path transform="scale(-1,1)" d="'+half+'"/></g>'+
     [-1,1].map(k=>two(k,TRIGGER,k<0?6:7)+two(k,BUMPER,k<0?4:5)).join('')+
-    line('M-228 -14H-139')+line('M-228 18H-150')+line(low?'M-228 178H-150L-74 134':'M-228 74H-124')+line('M228 -14H139')+line('M228 18H150')+line('M228 46V136M228 86H142')+line('M228 178H150L74 134')+line(low?'M-44 0L-48 35':'M-34 0L-25 57')+line(low?'M44 0L48 35':'M34 0L25 57')+
+    line('M-228 -14H-139')+line('M-228 18H-150')+line(low?'M-228 178H-150L-74 134':'M-228 74H-124')+line(low?'M-228 42V136M-228 89H-134':'M-228 128V222M-228 175H-150L-72 132')+line('M228 -14H139')+line('M228 18H150')+line('M228 46V136M228 86H142')+line('M228 178H150L74 134')+line(low?'M-44 0L-48 35':'M-34 0L-25 57')+line(low?'M44 0L48 35':'M34 0L25 57')+
     '<path class="d"'+(low?' transform="translate(-46 -48)"':'')+' d="M-58 98h12v18h18v12h-18v18h-12v-18h-18v-12h18z"/>'+(low?stick(10,-52,122):stick(10,-98,74))+stick(11,52,122)+disc(3,98,50,13,'Y')+disc(1,122,74,13,'B')+disc(0,98,98,13,'A')+disc(2,74,74,13,'X')+(low?disc(8,-49,41,5)+disc(9,49,41,5)+'<rect class="g" x="-38" y="36" width="76" height="42" rx="8"/>':disc(8,-24,66,7)+disc(9,24,66,7)+'<circle class="g" cy="44" r="10"/>')+
-    '<g class="n1" data-for="8"><text x="-40" y="-32" text-anchor="middle"><tspan class="c">'+segno('View')+'</tspan></text><text x="-40" y="-9" text-anchor="middle">Photo</text></g><g class="n1" data-for="9"><text x="40" y="-32" text-anchor="middle"><tspan class="c">'+segno('Menu')+'</tspan></text><text x="40" y="-9" text-anchor="middle">Pause</text></g>'+
-    label(-1,-14,'6','LT','Brake, reverse')+label(-1,18,'4','LB',own?'Gear down':s.brio?'Boost':'')+label(-1,low?178:74,'s10','Left stick','Steer')+label(-1,low?206:104,'10','pressed','Cruise control')+
-    label(1,-14,'7','RT','Accelerate')+label(1,18,'5','RB',own?'Gear up':'Look back')+label(1,50,'3','Y','Change view')+label(1,76,'1','B',s.brio?'Boost':'')+label(1,102,'0','A','Handbrake')+label(1,128,'2','X','Repair')+
-    label(1,178,'s11','Right stick',own?'Look, down: back':'Look')+label(1,206,'11','pressed','Horn, siren')+'</svg>'
+    '<g class="n1" data-for="8"><text x="-40" y="-32" text-anchor="middle"><tspan class="c">'+segno('View')+'</tspan></text><text x="-40" y="-9" text-anchor="middle">'+does(8)+'</text></g><g class="n1" data-for="9"><text x="40" y="-32" text-anchor="middle"><tspan class="c">'+segno('Menu')+'</tspan></text><text x="40" y="-9" text-anchor="middle">'+does(9)+'</text></g>'+
+    label(-1,-14,'6','LT',does(6))+label(-1,18,'4','LB',does(4))+label(-1,push[0],'s10','Left stick',stickDoes(17))+label(-1,push[1],'10','pressed',does(10))+
+    ['↑','↓','←','→'].map((sign,i)=>label(-1,cross+26*i,12+i,sign,does(12+i))).join('')+
+    label(1,-14,'7','RT',does(7))+label(1,18,'5','RB',does(5))+label(1,50,'3','Y',does(3))+label(1,76,'1','B',does(1))+label(1,102,'0','A',does(0))+label(1,128,'2','X',does(2))+
+    label(1,178,'s11','Right stick',stickDoes(21))+label(1,206,'11','pressed',does(11))+'</svg>'
 }
 const START='Press a key and see what it does'
-export const tasti=app=>'<div class="tasti"><h2>Keyboard</h2>'+board(app.prefs,app.state)+'<p class="tell" aria-live="polite">'+START+'</p><h2>Controller</h2>'+pad(app.prefs,app.state)+'</div>'
+// What the hands hold comes first.
+export const tasti=app=>{
+  const both=['<h2>Keyboard</h2>'+board(app.prefs,app.state)+'<p class="tell" aria-live="polite">'+START+'</p>','<h2>Controller</h2>'+pad(app.prefs,app.state)]
+  // (a wheel or an old controller looks like neither: its buttons stand on the page behind "Change buttons")
+  return '<div class="tasti">'+(presa.fitted?both.slice(0,1):held()?both.reverse():both).join('')+'</div>'
+}
 
 // The page is open: what is pressed lights up. Ends by itself when the page goes. (It is drawn anew when the hand goes from the controller to the keys, and
 // that begins with a key that is down: it stays lit.)
@@ -77,8 +91,8 @@ export function anima(root,app){
     if(live!==me)return
     if(!box.isConnected){me.end();return}
     if(id!==mano.id&&app.menu){me.end();app.menu.build();return}
-    let p=null;if(app.input?.readPads!==false)try{p=[...navigator.getGamepads()??[]].find(q=>q?.connected&&q.mapping==='standard')}catch{return}
-    const on=new Set(p?p.buttons.flatMap((b,i)=>b.value>.12?[String(i)]:[]):[]),way=a=>p?[p.axes[a]||0,p.axes[a+1]||0]:[0,0],far=([x,y])=>Math.hypot(x,y)>.14
+    // (read by input.js in every picture, any device)
+    const p=presa.raw,on=new Set(p?[...presa.force].flatMap((v,k)=>k<17&&v>.12?[String(k)]:[]):[]),way=a=>p?[presa.axes[a],presa.axes[a+1]]:[0,0],far=([x,y])=>Math.hypot(x,y)>.14
     for(const [,i,t,a] of parts)if(t&&far(way(a)))on.add('s'+i)
     const now=[...on,...parts.filter(q=>q[2]&&on.has('s'+q[1])).flatMap(q=>way(q[3]).map(v=>v.toFixed(2)))].join(' ')
     if(now!==seen){
@@ -88,5 +102,5 @@ export function anima(root,app){
     }
     requestAnimationFrame(look)
   }
-  if(globalThis.navigator?.getGamepads)requestAnimationFrame(look)
+  if(app.input&&app.input.readPads!==false)requestAnimationFrame(look)
 }

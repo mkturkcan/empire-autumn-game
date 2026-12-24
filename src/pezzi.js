@@ -20,11 +20,13 @@ export const tile=({id,title,line='',pic,price,locked,on,badge,kind=''})=>'<butt
 export const meter=(label,at,text='',before=null)=>'<div class="meter"'+(before!=null&&before!==at?' data-turn="'+(at>before?'up':'down')+'"':'')+'><span>'+label+'</span><b>'+text+'</b><i style="--at:'+share(at).toFixed(3)+';--was:'+share(before??at).toFixed(3)+'"></i></div>'
 export const stats=list=>'<div class="dataRows">'+list.map(([label,val])=>'<div><span>'+label+'</span><b>'+val+'</b></div>').join('')+'</div>'
 // Key hints name the buttons of whatever the player holds (input.js).
-const onPad={Enter:'A',Esc:'B',W:'A',C:'Y',V:'LS',R:'X','Q / E':'LB RB',B:'View',Z:'LS'} // (B and Z: compare and undo in the workshop)
+const onPad={Enter:'A',Esc:'B',W:'A',C:'Y',V:'LS',R:'X','Q / E':'LB RB',B:'View',Z:'LS',turn:'Right stick'} // (B and Z: compare and undo in the workshop)
 let pad=false
 export const holdPad=v=>{pad=!!v}
+export const held=()=>pad
 // (keyed: only says which key does what the page itself does under a finger; not shown on a touch screen)
-export const hints=(...list)=>'<div class="hints">'+list.map(([id,label,key])=>'<button data-action="'+id+'"'+(label==='Select'||/^(de|in)crease$|^nextTab$/.test(id)?' class="keyed"':'')+'><kbd>'+(pad&&onPad[key]?segno(onPad[key]):key)+'</kbd>'+label+'</button>').join('')+'</div>'
+// (without an id: only said, nothing to click)
+export const hints=(...list)=>'<div class="hints">'+list.map(([id,label,key])=>!id?'<span class="said"><kbd>'+(pad&&onPad[key]?segno(onPad[key]):key)+'</kbd>'+label+'</span>':'<button data-action="'+id+'"'+(label==='Select'||/^(de|in)crease$|^nextTab$/.test(id)?' class="keyed"':'')+'><kbd>'+(pad&&onPad[key]?segno(onPad[key]):key)+'</kbd>'+label+'</button>').join('')+'</div>'
 export const medal=(m,big='')=>'<i class="medal m'+(m||0)+' '+big+'"'+(m?' title="'+['','Bronze','Silver','Gold'][m]+'"':'')+'></i>'
 // Level and credits of the player, on every page but the title's picture.
 export const driver=app=>{

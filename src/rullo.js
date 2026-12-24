@@ -26,6 +26,7 @@ import {CHUNK,roadPoint} from './route.js'
 import {apparecchio} from './leggero.js'
 import {shadowTarget,bareShadow} from './sun-cache.js'
 import {castDirection} from './light.js'
+import {larghezza} from './cantina.js'
 import {posa,POSED} from './sassi-posa.js'
 import {G} from './sassi-forme.js'
 import {nearBuilding,CESPO} from './scatter.js'
@@ -89,6 +90,14 @@ function reihe(n){
 const grow=(b,o,x,y)=>{const u=x+y,v=x-y;if(x<b[o])b[o]=x;if(x>b[o+1])b[o+1]=x;if(y<b[o+2])b[o+2]=y;if(y>b[o+3])b[o+3]=y;if(u<b[o+4])b[o+4]=u;if(u>b[o+5])b[o+5]=u;if(v<b[o+6])b[o+6]=v;if(v>b[o+7])b[o+7]=v}
 const empty=n=>{const b=new Float32Array(8*n);for(let i=0;i<8*n;i+=2){b[i]=1e9;b[i+1]=-1e9}return b}
 
+// The ball round the corners of a list. (three.js asks for each number by way of the attribute: up to ten milliseconds for the shrubs of one stretch, within one picture.)
+export const kugel=p=>{
+  let x0=Infinity,x1=-Infinity,y0=x0,y1=x1,z0=x0,z1=x1,r=0
+  for(let i=0;i<p.length;i+=3){const x=p[i],y=p[i+1],z=p[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}
+  const x=(x0+x1)/2,y=(y0+y1)/2,z=(z0+z1)/2
+  for(let i=0;i<p.length;i+=3){const a=p[i]-x,b=p[i+1]-y,c=p[i+2]-z,d=a*a+b*b+c*c;if(d>r)r=d}
+  return new T.Sphere(new T.Vector3(x,y,z),Math.sqrt(r))
+}
 export class Rullo{
   // sizes: width of each map in texels, a multiple of 16, or a single number for the full game; limit: triangles in one drawing
   constructor(r,u,sizes,limit=6e4){
@@ -222,15 +231,18 @@ export class Rullo{
   solido(o,bits,far=0,geometry=o.geometry,own=0,material=this.solid){
     const g=new T.BufferGeometry();g.index=geometry.index;g.attributes.position=geometry.attributes.position
     if(apparecchio.leave<Infinity&&own<2)geometry.addEventListener('dispose',()=>g.dispose()) // (what a house gives back on a phone its shadow gives back as well, cambio.js)
-    const mesh=new T.Mesh(g,material);mesh.name=o.name;o.updateWorldMatrix(true,false);mesh.matrixWorld.copy(o.matrixWorld)
+    const mesh=new T.Mesh(g,material),type=g.index?larghezza(g.index)>2?5125:5123:0;mesh.name=o.name;o.updateWorldMatrix(true,false);mesh.matrixWorld.copy(o.matrixWorld)
     if(!geometry.boundingSphere)geometry.computeBoundingSphere()
+    g.boundingSphere=geometry.boundingSphere // (or three.js works it out again in the picture that draws it first, to sort by it)
     const q=this.thing(mesh,bits,geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld),{far,own,full:g.index?g.index.count:g.attributes.position.count})
     // (three.js draws the first run; program and arrays are still in place for the others)
+    const {livello}=o.userData // (a house that casts and was never in the picture: on a phone it gives its room on the card back all the same, cambio.js)
     mesh.onAfterRender=r=>{
+      livello?.sale()
       const n=q.runs-1,a=q.at+1;if(n<1)return
-      const gl=r.getContext(),ix=g.index?.array,type=ix?ix.BYTES_PER_ELEMENT>2?5125:5123:0,{st,by,ct,multi}=this;let sum=0
-      if(multi)ix?multi.multiDrawElementsWEBGL(4,ct,a,type,by,a,n):multi.multiDrawArraysWEBGL(4,st,a,ct,a,n)
-      for(let k=a;k<a+n;k++){sum+=ct[k];if(!multi)ix?gl.drawElements(4,ct[k],type,by[k]):gl.drawArrays(4,st[k],ct[k])}
+      const gl=r.getContext(),{st,by,ct,multi}=this;let sum=0
+      if(multi)type?multi.multiDrawElementsWEBGL(4,ct,a,type,by,a,n):multi.multiDrawArraysWEBGL(4,st,a,ct,a,n)
+      for(let k=a;k<a+n;k++){sum+=ct[k];if(!multi)type?gl.drawElements(4,ct[k],type,by[k]):gl.drawArrays(4,st[k],ct[k])}
       r.info.update(sum,4,1)
     }
     return q
@@ -371,7 +383,7 @@ export class Rullo{
       for(let c=from;c<v;c+=R)for(let q=1;q<R;q++){idx[t++]=c;idx[t++]=c+q;idx[t++]=c+q%(R-1)+1}
       if(++i%16===0)yield
     }
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(idx,1))
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(idx,1));g.boundingSphere=kugel(pos)
     const m=new T.Mesh(g);m.name='shrubs'
     this.join(this.solido(m,CONTACT|MAIN,0,g,2),e)
   }
@@ -392,7 +404,7 @@ export class Rullo{
       if(!big(o))blocks=t
       if(v%(40*R*R)===0)yield
     }
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(idx,1))
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(idx,1));g.boundingSphere=kugel(pos)
     const m=new T.Mesh(g);m.name='stones'
     this.join(this.solido(m,blocks?CONTACT|MAIN:CONTACT,blocks,g,2),e)
   }
@@ -500,7 +512,7 @@ export class Rullo{
       if(!Rullo.meets(fine&&q.inst?q.foot:q.all,0,x0,x1,y0,y1))continue
       if(q.inst){sum+=q.full*q.each;list[m++]=q.mesh;continue}
       // the runs of its index that lie here; small gaps are drawn along
-      const {from,box}=q,n=from.length-1,last=q.far&&!fine?q.far:q.full,size=q.mesh.geometry.index?.array.BYTES_PER_ELEMENT??1;let end=-1e9,runs=0
+      const {from,box}=q,n=from.length-1,last=q.far&&!fine?q.far:q.full,tri=q.mesh.geometry.index,size=tri?larghezza(tri):1;let end=-1e9,runs=0
       if(at+n>this.st.length)for(const k of ['st','by','ct']){const a=new Int32Array(2*(at+n));a.set(this[k]);this[k]=a}
       const {st,by,ct}=this
       for(let k=0;k<n&&from[k]<last;k++)if(Rullo.meets(box,8*k,x0,x1,y0,y1)){

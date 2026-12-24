@@ -15,6 +15,7 @@ import {grosso} from './rupe.js'
 // then busy for seconds and could not ask for the next one. And only then there are two workers (pair): what a start needs took the one longer than
 // everything that this thread builds meanwhile. The second lays the roadway and the wood behind the car, and goes when its last packet is here.
 // It comes again while a menu page stands that leads to places without scenery (expect): what one made in three seconds is there in half the time.
+const USED=[]
 export class Landscape {
   road=new Map()
   grove=new Map()
@@ -83,6 +84,7 @@ export class Landscape {
   // Distances to which the open menu page leads (Menu.leads). The worker makes their scenery once that around the car is
   // done: built on this thread at the jump, the start of the first sprint of NY-23A held the page up for 1.2 s.
   expect(places){
+    if(!apparecchio.helper)places=places.slice(0,1) // (a small machine: only for the one that is marked)
     if(!places.length&&!this.hopes.length)return
     const at=[...new Set(places.map(d=>Math.floor(d/CHUNK)))]
     if(at.join()===this.hopes.join())return
@@ -136,9 +138,12 @@ export class Landscape {
       if(helper&&!this.hopes.length&&lanes===2)this.single() // (the menu is closed and all is there)
     }
   }
+  // The arrays of a piece of road, for the mesh that is made of them now. The page keeps no copy of what is on the card (apparecchi.js, unload), so it is asked for
+  // once: its place here stays taken, so that nobody makes it again while it is in reach.
+  take(index){const data=this.get('road',index);if(apparecchio.unload)this.road.set(index,USED);return data}
   get(kind,index){
     const map=this[kind]
-    if(!map.has(index)){
+    if(!map.has(index)||map.get(index)===USED){
       if(kind==='soil')map.set(index,soilTile(index,k=>casters(this.get('grove',k))))
       else map.set(index,kind==='road'?roadData(index*CHUNK):scatter(index))
     }

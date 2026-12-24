@@ -6,6 +6,7 @@
 import * as T from 'three'
 import {common} from './light.js'
 import {Quadro} from './stima.js'
+import {PAVE} from './route.js'
 
 const REACH=44,D0=6,RHO=170,CARDS=24,SIZE=4,CAP=2100 // metres, metres, cards per square metre up to D0, cards of a slice, patch (m), slices
 const vertex=common+/*glsl*/`
@@ -40,12 +41,17 @@ void main(){
   float W=mix(.075,.15,fract(r.z*7.3))*mix(1.,1.5,smoothstep(.12,.5,hc))*max(1.,dist/${D0.toFixed(1)})*grow;
   vec2 sv=normalize(vec2(-tv.y,tv.x)+tv*(fract(r.z*13.7)-.5)*1.1)*W,at=root+sv*k.x;
   vec2 ub=vec2(at.x-frame.x,frame.y-at.y)*frame.z+.5;
-  float y0=textureLod(capM,ub,0.).r-.015;
+  // (a card that reaches out over the pavement, 0 in g, stops short of it, and one that has its foot on it does not grow: fili.js)
+  vec2 G=textureLod(capM,ub,0.).rg;
+  if(G.y<${(PAVE*16).toFixed(1)}){k.x*=.12;at=root+sv*k.x;G=textureLod(capM,uv,0.).rg;if(G.y<${(PAVE*16).toFixed(1)}){via();return;}}
+  float y0=G.x-.015;
   // One wind for all: it leans with the gust and swings.
   float blow=min(1.,windGust.z*.09)*(.55+.6*windGust.w),sway=sin(clock*2.3-dot(root,windGust.xy)*.42+r.x*2.);
   vec2 lean=(r.xy-.5)*.5+windGust.xy*blow*(.5+.5*sway);
   vec3 P=vec3(at.x,y0,at.y)+vec3(lean.x,1.-.35*dot(lean,lean),lean.y)*L*k.y;
   vec4 B=textureLod(mapB,uv,0.);
+  // (no turf below, no grass: on the paved shoulder stood black tufts, sown by the edge of the map)
+  if(B.r+B.g+B.b<.03){via();return;}
   // The turf below in one tone (lieve.js), a third of it what grows in this very place.
   vec4 fA=textureLod(fields,root*.0113+.31,2.),fB=textureLod(fields,root*.049+vec2(.53,.19),1.);
   vec4 cv=coverAt(root);float wood=cv.r*(1.-cv.g);

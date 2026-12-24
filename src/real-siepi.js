@@ -170,7 +170,7 @@ export class Siepi{
     g.setAttribute('position',new T.BufferAttribute(new Float32Array(this.p),3));g.setAttribute('normal',new T.BufferAttribute(nn,4,true))
     g.setAttribute('uv',new T.BufferAttribute(new Float32Array(this.t),2));g.setAttribute('leaf',new T.BufferAttribute(cc,4,true));g.setAttribute('info',new T.BufferAttribute(ii,4,true))
     g.setIndex(new T.BufferAttribute(ix,1));g.computeBoundingSphere();g.boundingSphere.radius+=.3
-    this.p=this.n=this.t=this.c=this.i=null
+    this.p=this.n=this.t=this.c=this.i=null;g.userData.sola=true // (nobody else has these lists: frei.js)
     return g
   }
 }

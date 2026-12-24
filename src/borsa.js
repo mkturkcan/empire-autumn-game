@@ -6,11 +6,11 @@
 //   more   eight seconds running with a picture ROOM larger than that and none late, back to what the strength of the chip lets one expect. Beyond that, as far as the last
 //          of the three ends, only at the full size and when the card's own clock says that more than a third of its time is left.
 //          What has to be taken back soon after that is out of reach for a minute, then for two, then for four …
-import {machine,rich} from './leggero.js'
+import {machine,rich,apparecchio} from './leggero.js'
 const KEY='empire-autumn-trees',fissa=1e6*+(new URLSearchParams(globalThis.location?.search??'').get('spesa')??0)
 // The least (a picture has as many triangles then as one of version 11 had, in which every Mac was driven until December 2026), what is expected of this chip, the most.
 // fissa: ?spesa=2.2, in millions, for tests; no drive changes that one. The next visit begins half way between what is expected and what the last drive ended with.
-export const SPESA=[1.2e6,Math.min(4.5e6,Math.max(2e6,1.25e6*(machine.power||2.4))),4.5e6],spesa={value:fissa||begin(SPESA,remembered()),fissa:!!fissa}
+export const SPESA=apparecchio.woods(machine.power),spesa={value:fissa||begin(SPESA,remembered()),fissa:!!fissa}
 export function begin([least,fair,most],last){return last>0?Math.min(most,Math.max(least,Math.sqrt(fair*last))):fair}
 function remembered(){if(!rich)return 0;try{const k=JSON.parse(localStorage.getItem(KEY));return k?.name===machine.name?+k.value||0:0}catch{return 0}}
 export function remember(){try{localStorage.setItem(KEY,JSON.stringify({name:machine.name,value:Math.round(spesa.value)}))}catch{}}

@@ -30,10 +30,10 @@ export async function primo(gl,draw,tell,limit=9e4){
 }
 // Builders that take long are generators (function*): they pause after every house, brook or rock. fette() runs one in slices, so that the page answers a
 // pointer or a key on the front page while the world behind it is being built (houses .8 s, places .5, far land .7, brooks 1.6 in one piece before, Dec 22).
-// No waiting for the next picture: the browser takes what it needs in between. intera() runs one to its end at once, for tests and tools.
+// A builder that yields a promise waits for it (cantina.js, satt). No waiting for the next picture: the browser takes what it needs in between. intera() runs one to its end at once, for tests and tools.
 const free=globalThis.scheduler?.yield?()=>globalThis.scheduler.yield():()=>new Promise(done=>{const c=new MessageChannel();c.port1.onmessage=()=>{c.port1.close();done()};c.port2.postMessage(0)})
 export async function fette(job,slice=10){
-  for(let t=performance.now();;){const r=job.next();if(r.done)return r.value;if(performance.now()-t>slice){await free();t=performance.now()}}
+  for(let t=performance.now();;){const r=job.next();if(r.done)return r.value;if(r.value?.then){await r.value;t=performance.now()}else if(performance.now()-t>slice){await free();t=performance.now()}}
 }
 // Work that nobody waits for: a piece at a time, and only when the page has nothing else to do.
 export const quando=globalThis.scheduler?.postTask?()=>globalThis.scheduler.postTask(()=>{},{priority:'background'}):()=>new Promise(done=>setTimeout(done,4))

@@ -34,8 +34,10 @@ const put=(name,data)=>{const f=path.join(site,name);fs.mkdirSync(path.dirname(f
 
 // ---- The code ----
 fs.rmSync(site,{recursive:true,force:true}) // written by this tool only
-await build({root,configFile:false,base:'./',logLevel:'error',build:{outDir:site,emptyOutDir:true,copyPublicDir:false,reportCompressedSize:false,chunkSizeWarningLimit:1e5},
-  plugins:[{name:'itch',transformIndexHtml:{order:'pre',handler:html=>{if(!html.includes('./src/boot.js'))throw Error('index.html does not start src/boot.js');return html.replace('./src/boot.js','./src/avvio.js')}}}]})
+// (ascii: with a single letter from outside Latin 1 a browser keeps all six million of the program in two bytes each)
+await build({root,configFile:false,base:'./',logLevel:'error',esbuild:{charset:'ascii'},build:{outDir:site,emptyOutDir:true,copyPublicDir:false,reportCompressedSize:false,chunkSizeWarningLimit:1e5},
+  plugins:[{name:'ascii',enforce:'post',generateBundle(_,all){for(const c of Object.values(all))if(c.type==='chunk')c.code=c.code.replace(/[^\x00-\x7f]/g,q=>'\\u'+q.charCodeAt(0).toString(16).padStart(4,'0'))}}, // (esbuild leaves those inside search patterns as they are, and one of them makes a browser keep two bytes for every letter of the program)
+  {name:'itch',transformIndexHtml:{order:'pre',handler:html=>{if(!html.includes('./src/boot.js'))throw Error('index.html does not start src/boot.js');return html.replace('./src/boot.js','./src/avvio.js')}}}]})
 say('code',mb(fs.readdirSync(path.join(site,'assets')).reduce((a,f)=>a+fs.statSync(path.join(site,'assets',f)).size,0)))
 
 // ---- What goes into the packs ----

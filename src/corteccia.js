@@ -144,7 +144,7 @@ vec3 scorza(vec3 P,vec3 N,vec2 metri,float sp,float pick,float su,float ao,float
     // white paper (birch) or greenish cream (aspen) round dark lenticels
     float paper=smoothstep(.5,1.,Lb/.1);
     // (chalk white with a trace of pink and grey)
-    vec3 skin=betulla?mix(vec3(.56,.54,.525),vec3(.7,.675,.655),slow.g):mix(vec3(.345,.335,.25),vec3(.465,.45,.355),slow.g);
+    vec3 skin=betulla?mix(vec3(.426,.41,.399),vec3(.532,.513,.498),slow.g):mix(vec3(.345,.335,.25),vec3(.465,.45,.355),slow.g);
     c=mix(vec3(.06,.05,.045)*(1.+Lb*4.),skin*(.82+.3*Lb/.1),paper);
     // curling sheets show the salmon inner bark
     if(betulla)c=mix(c,vec3(.52,.33,.23),smoothstep(.76,.9,nm.a+.25*(slow.b-.5))*paper*.6);
@@ -288,8 +288,8 @@ vec3 scorza(vec3 P,vec3 N,vec2 metri,float sp,float pick,float su,float ao,float
   if(soak>.01){
     float run=textureLod(fields,vec2(metri.x*1.25+.13*sin(metri.y*1.3+pick*30.),metri.y*.055+pick*5.),max(0.,log2(dist*.12))).g;
     wet=soak*smoothstep(.2,.62,.44+.4*dot(g.xz,vec2(-.887,-.462))+2.*(run-.5)+.35*(1.-smoothstep(.1,1.6,su))+.5*ramo);
-    c*=1.-(.5+.2*(1.-tex.a))*wet*(sp>3.5&&sp<5.5?.45:1.);
-    c=mix(c,c*c*7.+c*.2,.25*wet*(1.-moss)); // wet wood is deeper in colour, too
+    c*=1.-(.5+.2*(1.-tex.a))*wet*(sp>3.5&&sp<5.5?.8:1.); // (a wet birch is grey, no white pole)
+    c=mix(c,c*c*7.+c*.2,.25*wet*(1.-moss)*(sp>3.5&&sp<5.5?0.:1.)); // wet wood is deeper in colour, too (white bark came out of this brighter than dry)
   }
   shadeLite=dist>14.; // soft shadow edges on bark within 14 m only
   float sh=surfaceLight(P,n)*vis*incavo;

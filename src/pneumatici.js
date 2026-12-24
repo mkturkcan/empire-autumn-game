@@ -1,7 +1,9 @@
 import {BufferAttribute,BufferGeometry} from 'three'
-import {lite as street,rich} from './leggero.js'
+import {lite as street,lavish} from './leggero.js'
 import {modelOf} from './fleet.js'
 import {wheelProfile} from './rolling.js'
+import {posto} from './elenco.js'
+import {frei} from './frei.js'
 
 // Tires for every vehicle. The packets bring wheels from many hands; whatever is rubber on them comes off when a packet is read (motor.js), and a tire of one of
 // seven kinds goes on, fitted to the flange that this rim has. It stays one mesh per wheel, so nothing is drawn more often. Frame of a wheel: x outboard, hub at the
@@ -69,7 +71,7 @@ const SCARPE={
 // Grows as it is filled. A corner: across, radius, angle; normal across, outward, round; open sky 0 to 1; the two numbers of faro.
 class Getto{
   constructor(n=16384){this.k=0;this.t=0;this.posto=n;this.p=new Float32Array(3*n);this.n=new Int16Array(3*n);this.f=new Uint8Array(2*n);this.a=new Int8Array(4*n);this.i=new Uint32Array(6*n)}
-  cresci(){this.posto*=2;for(const q of ['p','n','f','a']){const b=new this[q].constructor(2*this[q].length);b.set(this[q]);this[q]=b}}
+  cresci(){this.posto*=2;for(const q of ['p','n','f','a'])this[q]=posto(this[q],2*this[q].length)}
   v(x,r,q,a,b,c,o,cut=0,ink=0,fondo=0){
     if(this.k===this.posto)this.cresci()
     const k=this.k++,i=3*k,C=cos(q),S=sin(q),l=32767/(sqrt(a*a+b*b+c*c)||1),{p,n,f,a:w}=this
@@ -81,7 +83,7 @@ class Getto{
   tri(a,b,c){
     const {p,n}=this,A=3*a,B=3*b,D=3*c,ux=p[B]-p[A],uy=p[B+1]-p[A+1],uz=p[B+2]-p[A+2],vx=p[D]-p[A],vy=p[D+1]-p[A+1],vz=p[D+2]-p[A+2]
     const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;if(nx*nx+ny*ny+nz*nz<1e-18)return
-    if(this.t+3>this.i.length){const b=new Uint32Array(2*this.i.length);b.set(this.i);this.i=b}
+    if(this.t+3>this.i.length)this.i=posto(this.i,2*this.i.length)
     const giro=nx*(n[A]+n[B]+n[D])+ny*(n[A+1]+n[B+1]+n[D+1])+nz*(n[A+2]+n[B+2]+n[D+2])<0
     this.i[this.t++]=a;this.i[this.t++]=giro?c:b;this.i[this.t++]=giro?b:c
   }
@@ -206,7 +208,7 @@ function calzata(g,{file,L,data,dietro}){
   const [tipo,nome,taglia,coda]=SCARPE[file]??['quattro','KAATER CROSSWAY','225/55 R17'],T=TIPI[quale?.tipo??(dietro&&coda||tipo)]
   const {position,normal,finish,index}=Object.assign({index:g.index},g.attributes),p=position.array,n=normal.array,f=finish.array,I=index.array,tieni=[];let tolti=0
   for(let t=0;t<I.length;t+=3){if(m.gomma(I[t])&&m.gomma(I[t+1])&&m.gomma(I[t+2]))tolti++;else tieni.push(I[t],I[t+1],I[t+2])}
-  const livello=quale?.livello??(!street?2:rich?1:.5),G=new Getto(26000)
+  const livello=quale?.livello??(!street?2:lavish?1:.5),G=new Getto(26000)
   for(const {c,hw,dentro} of m.ruote){
     const k0=G.k,q={R:data.radius,hw,rf:m.rf,xf:m.xf},S=sagoma(T,q),U=larghezza(T),fuori=!dentro
     const fine=livello>1;battistrada(G,T,S,data.radius,livello);fianco(G,T,S,U,q,1,fuori,livello);fianco(G,T,S,U,q,-1,false,livello)
@@ -226,6 +228,7 @@ function calzata(g,{file,L,data,dietro}){
   P.set(G.p.subarray(0,3*G.k),3*a);K.set(G.n.subarray(0,3*G.k),3*a);F.set(G.f.subarray(0,2*G.k),2*a);A.set(G.a.subarray(0,4*G.k),4*a)
   for(let i=0;i<tieni.length;i++)J[i]=map[tieni[i]];for(let i=0;i<G.t;i++)J[tieni.length+i]=G.i[i]+a
   const o=new BufferGeometry();o.setAttribute('position',new BufferAttribute(P,3));o.setAttribute('normal',new BufferAttribute(K,3,true));o.setAttribute('finish',new BufferAttribute(F,2));o.setAttribute('faro',new BufferAttribute(A,4,true));o.setIndex(new BufferAttribute(J,1))
+  frei(G.p,G.n,G.f,G.a,G.i,map)
   o.computeBoundingSphere();o.name='Wheel on a tire of the kind '+(quale?.tipo??tipo);o.gomma={tolti,messi:G.t/3,corner:G.k}
   return o
 }

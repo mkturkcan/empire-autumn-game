@@ -11,6 +11,8 @@ import {strati} from './scan.js'
 import {develop,canDevelop,address} from './sviluppo.js'
 import {pacco,foglio,lato} from './deposito.js'
 import {finer} from './affina.js'
+import {pila} from './arrivi.js'
+import {frei} from './frei.js'
 import {small,lite,rich,ricche,prati,contorni,leggero,filtro} from './leggero.js'
 import {frondaRicca,frondaRiccaLontana} from './fronda-ricca.js'
 import {prova,cartella} from './prova.js'
@@ -793,6 +795,8 @@ void main(){
     // Last of all, and with nothing that went into the position: where a product is asked for twice, Microsoft's compiler rounds it in another way than in the
     // colour program, and then the two do not meet (toppa.js). A twig seen from the side has lost all its leaves: its points say so before they look at the picture.
     // (Not folded away here: each corner would decide for itself, and where they do not agree by a hair the card is drawn out to a needle across the picture.)
+    // (Wood asks nothing of it, and three in four corners of a tree are wood.)
+    if(vMode.x<1.5)vTaglio=vec4(0.,0.,0.,1.);else
     vTaglio=taglia(vTree.x,vTree.w,vTree.z,vGiro,vMode.x>4.5,vMode.x>1.5&&vMode.x<1.95,length(playerPos.xz-instanceMatrix[3].xz));
     #endif
     #ifdef MOTO
@@ -1834,12 +1838,16 @@ function barkMaps(){
       }
       return {colour,normal}
     })
-    Promise.all(barkScans.map(species)).then(all=>{
+    // (each goes up as it comes, arrivi.js)
+    pila(S0,S0,L,[{srgb:true},{slopes:1}]).then(su=>Promise.all(barkScans.map((b,l)=>species(b,l).then(b=>{if(su&&!su.strato(l,[b.colour,b.normal]))su=null;if(su)frei(b.colour,b.normal);return su?1:b}))).then(all=>{
+      if(su)return su.fine([C,N])
+      if(all.includes(1))throw Error('the bark did not go up')
       for(const [t,k] of [[C,'colour'],[N,'normal']]){
         t.dispose() // storage of the grey placeholder
         t.image={data:null,width:S0,height:S0,depth:L}
         strati(t,all.map(b=>b[k]),k==='normal'?'plain':'').needsUpdate=true
       }
+    })).catch(e=>console.warn(String(e))).then(()=>{
       if(S0<S)finer(names,'cna','bark',l=>({size:S,mean:barkScans[l][1]}),[C,N],'bark arrays')
     })
   }

@@ -4,9 +4,10 @@ import {roadPoint,heading,grade,bank,real} from './route.js'
 import {LampGlow,Drumming} from './bagliori.js'
 import {Temporale} from './temporale.js'
 import {Pennacchio} from './pennacchio.js'
-import {lite,rich} from './leggero.js'
+import {lite,lavish} from './leggero.js'
 import {vento,ventoGLSL} from './vento.js'
 import {sgocciola} from './stille.js'
+import {fittaGLSL,fittaUniforms,prepara,regola} from './fitta.js'
 
 // Pioggia: the shared wet state, the falling rain and the water on the camera.
 //
@@ -55,6 +56,7 @@ export const lensUniforms={
   // steam off a warm wet road: its plane from the eye (normal, height),
   // direction and station, light and amount, lateral place and drift
   steamUp:{value:new T.Vector4(0,1,0,2)},steamWay:{value:new T.Vector4(0,0,-1,0)},
+  ...fittaUniforms,
   steamTone:{value:new T.Vector4()},steamRow:{value:new T.Vector4()},steamSun:{value:new T.Vector3(0,1,0)},bowTone:{value:new T.Vector4()}
 }
 // (read when the film pass takes these uniforms: the table of the wind is not made before the lights are)
@@ -176,7 +178,7 @@ ${real?`    if(lensRain.z<.5){
     float g=textureLod(gustMap,l*vec2(.0105,.0052)+vec2(.31,.17),0.).r*.62+textureLod(gustMap,l*vec2(.034,.021)+.73,0.).g*.38;
     return smoothstep(.36,.68,g);
   }
-${real?'':/*glsl*/`  uint pcg(uint v){uint s=v*747796405u+2891336453u,w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}
+${real?fittaGLSL:/*glsl*/`  uint pcg(uint v){uint s=v*747796405u+2891336453u,w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}
   vec2 dropDice(float i,float j,int k){uint a=pcg(uint(int(i))+pcg(uint(int(j))+pcg(uint(k))));return vec2(a&65535u,a>>16u)*(1./65535.);}
 `}  uniform sampler2D cortina;
   // The drops themselves are rovescio.js's; the full game brings them in a layer (sopra.js). Beyond them the showers (veloGLSL).
@@ -238,8 +240,16 @@ ${real?'':/*glsl*/`    // The old road: three sheaths of drops round the directi
       vec4 part=clamp((vec4(far)-vec4(56.,150.,400.,1000.))/vec4(94.,250.,600.,1960.),0.,1.);
       c=mix(c,rainHaze*(.86+.2*dot(rainSun.xyz,r)*rainSun.w)+spark*.05,1.-exp(-dot(part,textureLod(cortina,uv,0.))));
     }
-${lite?'    return c;\n':/*glsl*/`    // (before the sky itself, mist or shining water a drop hardly shows)
-    float much=1.-.8*smoothstep(.6,2.1,dot(c,vec3(.3,.59,.11))/(dot(rainTone.rgb,vec3(.3,.59,.11))+1e-4));
+${real?/*glsl*/`    // Between the single drops and the showers: the grain of all the others. A drop is a lens with the whole bright sky in it: before dark woods and rock a bright
+    // thread, before the sky itself, mist or shining water it hardly shows.
+    float dense=fitte(r,far,2.*rainLens.y*displayPixel.y/rl);
+    if(dense>0.){
+      float pale=1.-.9*smoothstep(.4,1.35,dot(c,vec3(.3,.59,.11))/(dot(rainTone.rgb,vec3(.3,.59,.11))+1e-4));
+      dense*=rainLens.w*pale*mix(1.,.45+1.1*rainFront(r*min(far,20.)),gustK);
+      c=mix(c,rainTone.rgb*1.7+spark*.7,1.-exp(-.34*dense));
+    }
+`:''}${lite?'    return c;\n':/*glsl*/`    // (before the sky itself, mist or shining water a drop hardly shows)
+    float much=1.-.9*smoothstep(.45,1.6,dot(c,vec3(.3,.59,.11))/(dot(rainTone.rgb,vec3(.3,.59,.11))+1e-4));
     c=mix(c,rainTone.rgb,min(.9,near.a*much));
     return c+near.rgb*near.rgb*4.*much;
 `}  }
@@ -337,10 +347,11 @@ export class Pioggia{
     this.u=u
     this.splash=scene?new Splashes(scene,u,quad,preserveTags,{roadPoint,heading,grade,bank}):null
     if(scene&&real){
+      prepara()
       this.glow=new LampGlow(scene,u)
       // (the light game has the plain crowns on the road and no drops on the lens)
       if(!lite)this.drums=new Drumming(scene,u,rng(7717))
-      if(!lite||rich)this.plume=new Pennacchio(u,lensUniforms.rainSun) // (phones and weaker Macs: contact-trails.js throws up a mist instead)
+      if(!lite||lavish)this.plume=new Pennacchio(u,lensUniforms.rainSun) // (phones and weaker Macs: contact-trails.js throws up a mist instead)
     }
     u.wet=u.damp
     u.rainRate=u.rain
@@ -604,6 +615,7 @@ export class Pioggia{
     // What hangs in the air gathers light from all round, sunlit slopes as well as sky: nearly grey, not blue.
     const grey=.3*sky.x+.59*sky.y+.11*sky.z,sunny=key.x>.02?.05*(1-.75*roof):0,tint=(c,k,r)=>(grey+(c-grey)*.16)*.75*(1-r*roof)+k*sunny
     p.set(tint(sky.x,key.x,.16),tint(sky.y,key.y,.17),tint(sky.z,key.z,.24),speed/85)
+    if(real)regola(rate,p.w)
     L.clock.value=this.u.clock.value
     L.rainGain.value=this.u.rainShow?.value??34
     // (no shadow map up here: under trees most drops are in the shade)

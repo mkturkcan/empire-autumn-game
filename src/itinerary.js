@@ -5,6 +5,7 @@ import {sprints,sections,routeName,real,LENGTH} from './route.js'
 import {roadCards,cardFor} from './road-cards.js'
 import {asset} from './asset.js'
 import {skies,skyLabel,roads as places} from './meridiana.js'
+import {stacco} from './stacco.js'
 
 export const card=real?cardFor(routeName):null
 // A catalogue entry describes this road only if its sprints still match the
@@ -24,10 +25,10 @@ export const sprintTitle=i=>sprintInfo(i)?.title??''
 export const roadTitle=real?(card?.title??real.title):'Empire Autumn grand tour'
 export const roadEnds=card?{from:card.from,to:card.to}:{from:'Lake George',to:'Split Rock Light'}
 export const startPlace=roadEnds.from
-// Both unit systems at once: "1.8 mi · 2.9 km" (imperial first when chosen).
+// Both unit systems at once: "1.8 mi  2.9 km" (imperial first when chosen).
 export function bothUnits(m,imperial=true){
   const mi=(m/1609.344).toFixed(1)+' mi',km=(m/1000).toFixed(1)+' km'
-  return imperial?mi+' · '+km:km+' · '+mi
+  return imperial?mi+stacco+km:km+stacco+mi
 }
 export const heightLabel=(m,imperial)=>imperial?Math.round(m*3.28084).toLocaleString('en-US')+' ft':Math.round(m)+' m'
 // Inline SVG of a road outline (north up) with optional sprint ticks.

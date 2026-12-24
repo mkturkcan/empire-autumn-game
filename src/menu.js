@@ -1,10 +1,15 @@
-import {groups,helpOf,touchLabels,adjustVolume,lockReason} from './settings.js'
+import {groups,helpOf,touchLabels,padLabels,adjustVolume,lockReason} from './settings.js'
+import {presa,nome,COUNT} from './impugnatura.js'
+import {avvisa} from './avviso.js'
+import {Leve} from './leve.js'
+import {Accordo,accordoPagina} from './accordo.js'
+import {Lettere} from './lettere.js'
 import * as rete from './staffetta.js'
 import {qualityNames} from './fidelity.js'
 import {difficultyNames} from './race.js'
 import {raceTable,raceResult} from './classification.js'
 import {apertures,focusLabels,cabinFocus} from './lens.js'
-import {interiorFirst,limitView,photoCount,photoView} from './photo-views.js'
+import {interiorFirst,limitView,photoCount,photoView,dolly} from './photo-views.js'
 import {OrbitGesture} from './orbit.js'
 import {lookouts} from './lookouts.js'
 import {sections,sprints,LENGTH,STAGE,CHUNK,bridges,tunnels,altitude,clamp,timeStr,finishName,routeName,real} from './route.js'
@@ -14,7 +19,7 @@ import {designOptions,designFor} from './livery.js'
 import {weatherNames} from './climate.js'
 import {tracks} from './audio.js'
 import {icon} from './icons.js'
-import {row,adjust,tile,stats,hints,holdPad} from './pezzi.js'
+import {row,adjust,tile,stats,hints,holdPad,topBar} from './pezzi.js'
 import './carattere.js'
 import {drawRelief,lightRoad} from './mappa.js'
 import {standsAt} from './sigla.js'
@@ -26,10 +31,11 @@ import {vicino,driveOf,drives,driven,nextDrive,riposo} from './invito.js'
 import {invita,congeda,ends,proprie,prepara} from './ospite.js'
 import {openingAt} from './sigla.js'
 import {fronte,ownOf} from './fronte.js'
+import {stacco} from './stacco.js'
 const $=id=>document.getElementById(id)
 const {plain,go}=pages
 const labels={
-  ...touchLabels,
+  ...touchLabels,...padLabels,
   layout:['Full','Minimal'],difficulty:difficultyNames,
   quality:qualityNames,frameLimit:['60 FPS','30 FPS','Display'],
   sky:skyNames,weather:weatherNames,
@@ -159,8 +165,58 @@ export class Menu {
     this.orbit.fov=clamp(this.orbit.fov+step,18,72)
     this.app.invalidate()
   }
+  // Sticks and triggers of a controller (input.js): the camera of the photo mode and of the garage goes as far as they are pushed. The right one turns round
+  // the car, the left one moves the frame and comes closer, the triggers zoom. false: this page has no camera.
+  stroll([x,y,turn,tilt,near],dt){
+    if(this.workbench)return this.workbench.stroll(turn,tilt,near,dt)
+    const o=this.orbit,photo=this.page==='photo'
+    if(!photo&&this.page!=='garage'&&this.page!=='workshop'||!o||this.app.saving)return false
+    if(!photo)x=y=0
+    if(!x&&!y&&!turn&&!tilt&&!near)return false
+    o.azimuth+=turn*dt*1.9;o.pitch+=tilt*dt*1.1
+    if(o.seat)limitView(o)
+    else{
+      o.pitch=clamp(o.pitch,.034,1.36)
+      if(photo){o.pan=clamp((o.pan||0)-x*dt*.42,-.46,.46);dolly(o,this.app.state.carId,Math.exp(y*dt*1.15))}
+    }
+    if(near)o.fov=clamp(o.fov*Math.exp(-near*dt*.9),18,72)
+    this.app.invalidate();return true
+  }
+  // Buttons that mean something of their own on a page. repeat: the cross is still held.
+  button(k,repeat=false){
+    if(this.letters||this.page!=='photo')return false
+    if(k===14||k===15){if(!repeat)this.act('front',k===15?1:-1);return true}
+    if(k===12||k===13){
+      const o=this.orbit
+      if(!o.seat&&!this.app.saving){o.height=clamp((o.height??.71)+(k===12?.05:-.05),.1,3.4);this.app.invalidate()}
+      return true
+    }
+    if(k===2){this.act('set-sky');return true}
+    return false
+  }
+  // The page of the buttons waits for the one that shall do it (leve.js).
+  get waiting(){return !!this.leve?.waits}
+  listen(k){return !!this.leve?.take(k)}
+  // The questions for a device without names (accordo.js).
+  tune(id){
+    if(!id)return
+    this.accordo=new Accordo(id,a=>this.tuned(a),at=>this.root.querySelector('.corsa')?.style.setProperty('--at',at.toFixed(3)))
+    this.go('accordo')
+  }
+  tuned(a){
+    if(!a.done){this.app.audio.cue('tap');this.build();return}
+    const good=a.keep();this.accordo=null
+    if(good)this.app.input?.hold(true);else a.cancel()
+    avvisa(nome(a.id),good?'Ready to drive':'No steering found, nothing was changed','pad',4)
+    this.app.audio.cue(good?'confirm':'back')
+    if(this.app.input)this.app.input.pressed=Array(COUNT).fill(true) // (the last button is still down: it means nothing here)
+    this.back()
+  }
+  // A text field written with a controller (lettere.js).
+  write(field,options){if(field){this.letters?.close(true);this.letters=new Lettere(field,{...options,end:()=>{this.letters=null}})}}
   show(page,select=0){
-    this.asked=null
+    this.asked=null;this.letters=null;this.leve?.stop()
+    if(page!=='accordo'&&this.accordo){this.accordo.cancel();this.accordo=null}
     this.app.clearInput()
     this.app.audio.paused(true);if(page==='title')this.app.audio.scene?.(true)
     this.gesture.clear()
@@ -253,7 +309,7 @@ export class Menu {
   }
   back(){
     if(this.page==='title'){this.turn(false);return}
-    if(!this.page)return
+    if(!this.page||this.leve?.stop())return
     // Out of the garage the way one came in, from the other side.
     if(this.page==='garage'&&real&&this.app.taglio?.able&&!this.swapping){
       if(this.cutting)return
@@ -286,19 +342,21 @@ export class Menu {
   }
   build(){
     const {state:s,prefs:p}=this.app,{app}=this
+    holdPad(app.input?.controller)
     if(this.workbench){
       this.items=[]
       if(!this.workbench.el){this.root.replaceChildren();this.workbench.open(this.root,{back:()=>this.back()})}
+      else this.workbench.build() // (from the keys to the controller: other hints)
       return
     }
-    holdPad(app.input?.controller)
+    this.letters=null
     const event=s.racing||s.competing,{page}=this
     const km=v=>(v*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km'),full=km(LENGTH/1000)
     const records=app.records,own=(i,kind)=>records?.best(i,app.discipline(kind),p.weather,s.carId)||0
     const car=lineup[s.carId],mark=app.journey.option(s),coarse=matchMedia('(pointer:coarse)').matches
     const bookmark=mark?row('bookmark','Saved drive','pin',km(mark/1000)):''
     const times=s.sectorTimes.length?row('splits','Sector times','flag'):''
-    const road=(real?roadTitle:'Upstate New York')+' &nbsp;·&nbsp; '+full
+    const road=(real?roadTitle:'Upstate New York')+stacco+full
     const back=row('back','Back','left')
     let html=''
     if(page==='pause')html=pages.pause(this,{bookmark,times,event,coarse})
@@ -309,6 +367,8 @@ export class Menu {
     else if(page==='events')html=pages.events(app)
     else if(page==='settings')html=pages.settings(this,labels)
     else if(page==='controls')html=pages.controls(this,coarse)
+    else if(page==='leve')html=(this.leve??=new Leve(this)).html(topBar(app))
+    else if(page==='accordo')html=accordoPagina(this.accordo,topBar(app))
     else if(page==='garage')html=pages.garage(this)
     else if(page==='workshop')html=pages.workshop(this)
     else if(page==='finish')html=pages.finish(this,{times,km,full})
@@ -320,17 +380,17 @@ export class Menu {
       const done=page==='duoFinish'
       html=plain(app,'',done?(real?roadEnds.to:'Split Rock Light'):'End drive?',(done?(real?'You reached '+roadEnds.to+'.':'You reached the lighthouse.')+' Stay connected while the other car finishes, or end the drive for both cars.':'Both drivers will return to solo mode.'),
         '<div class="rows">'+(done?'':row('resume','Keep driving','resume'))+row('duo-leave','End for both','close')+'</div>',done?'':pages.backHint())
-    }else if(page==='route')html=plain(app,(real?roadTitle+' &nbsp;·&nbsp; '+roadEnds.from+' → '+roadEnds.to:'Upstate New York')+' &nbsp;·&nbsp; '+full,'The route','','<canvas id="routeMap" width="932" height="224"></canvas><div class="rows">'+bookmark+
+    }else if(page==='route')html=plain(app,(real?roadTitle+stacco+roadEnds.from+' → '+roadEnds.to:'Upstate New York')+stacco+full,'The route','','<canvas id="routeMap" width="932" height="224"></canvas><div class="rows">'+bookmark+
         (event?'':row('lookouts','Scenic starts','view',icon('arrow',15)))+sections.map((v,i)=>row('sector-'+i,clean(v.name),'#'+(i+1),km(v.start/1000))).join('')+
         '</div><p class="detail">'+(event?'Finish or leave the event to start from a different section.':'Choose a section to start a new drive there.')+'</p>',pages.backHint(),'wide')
     else if(page==='lookouts')html=plain(app,road,'Scenic starts','','<div class="rows">'+lookouts.map(({d,name},i)=>row('site-'+i,name,'#'+(i+1),km(d/1000))).join('')+'</div>'+(lookouts.length?'':'<p class="detail">No mapped waterfalls, summits or viewpoints lie beside this road.</p>'))
     else if(page==='viewpoint'){
       const site=lookouts[this.site]
-      html=plain(app,(real?roadTitle:site.section)+' &nbsp;·&nbsp; '+km(site.d/1000),site.name,real?site.description+', '+heightLabel(Math.abs(site.l),p.imperial)+' '+(site.l<0?'left':'right')+' of the road.':site.description,'<div class="rows">'+go('siteNow','Start drive','resume')+back+'</div>')
+      html=plain(app,(real?roadTitle:site.section)+stacco+km(site.d/1000),site.name,real?site.description+', '+heightLabel(Math.abs(site.l),p.imperial)+' '+(site.l<0?'left':'right')+' of the road.':site.description,'<div class="rows">'+go('siteNow','Start drive','resume')+back+'</div>')
     }else if(page==='race')html=plain(app,road,'Six cars to '+(real?roadEnds.to:finishName),real?'The whole road, '+roadEnds.from+' to '+roadEnds.to+', in one race. Lights-out start from the grid; the first car across the line wins.':'The Grand Tour: all six regions in one race. Lights-out start from the grid. The first car across the line wins. Watch for wet braking zones and slower cars in the rock cuts.',
         '<div class="rows">'+go('raceNow','Start race','chequers')+adjust('set-difficulty','Rivals',difficultyNames[p.difficulty])+back+'</div>'+raceTable(s,p),pages.backHint(),'wide')
-    else if(page==='standings')html=plain(app,difficultyNames[s.race.difficulty]+' &nbsp;·&nbsp; '+(s.course>=0?sprintTitle(s.course)+' &nbsp;·&nbsp; '+km((s.finishLine-s.start)/1000):full),'Standings',s.finished?raceResult(s):timeStr(s.timing),raceTable(s,p)+'<div class="rows">'+back+'</div>',pages.backHint(),'wide')
-    else if(page==='splits')html=plain(app,(s.competing?'Road race':s.racing?'Time trial':'Free drive')+' &nbsp;·&nbsp; '+car.name,'Sector times','',app.sectors.table(s,app.trial,p)+'<div class="rows">'+back+'</div>',pages.backHint(),'wide')
+    else if(page==='standings')html=plain(app,difficultyNames[s.race.difficulty]+stacco+(s.course>=0?sprintTitle(s.course)+stacco+km((s.finishLine-s.start)/1000):full),'Standings',s.finished?raceResult(s):timeStr(s.timing),raceTable(s,p)+'<div class="rows">'+back+'</div>',pages.backHint(),'wide')
+    else if(page==='splits')html=plain(app,(s.competing?'Road race':s.racing?'Time trial':'Free drive')+stacco+car.name,'Sector times','',app.sectors.table(s,app.trial,p)+'<div class="rows">'+back+'</div>',pages.backHint(),'wide')
     else if(['restart','trial','endTrial','endRace','travel','bookmark'].includes(page)){
       const section=sections[this.choice||0]
       const [heading,text,label,action]={
@@ -345,7 +405,7 @@ export class Menu {
       const line=real?p.rival===2?null:app.trial.best:app.trial.target(p.rival)
       const rival=line===app.trial.best&&line?'Best ghost':line?(p.rival===0?'Auto':'Pace car'):'Off',best=real?own('tour','trial'):p.best
       html=plain(app,{trial:'Time trial',travel:real?'Start from here':'Travel',bookmark:'Continue'}[page]??'',heading,text,(page==='trial'?stats([['Personal best',best?timeStr(best):'—']]):'')+
-        '<div class="rows">'+go(action,label,'resume')+(page==='trial'?adjust('set-rival','Rival',rival+(line?' · '+timeStr(line.duration):'')):'')+back+'</div>')
+        '<div class="rows">'+go(action,label,'resume')+(page==='trial'?adjust('set-rival','Rival',rival+(line?stacco+timeStr(line.duration):'')):'')+back+'</div>')
     }
     this.root.innerHTML=html
     if(page==='finish'&&real)conta(this.root,app)
@@ -444,7 +504,19 @@ export class Menu {
   }
   key(code){
     if(this.app.taglio?.on){this.app.taglio.skip();return}
+    if(this.letters){this.letters.key(code);return}
     if(this.workbench?.key?.(code))return
+    if(this.page==='accordo'){
+      const to={Escape:'back',KeyS:'accordo-skip',ArrowRight:'accordo-skip',ArrowLeft:'accordo-prev',Backspace:'accordo-prev'}[code]
+      if(to)this.act(to)
+      return
+    }
+    if(this.page==='controls'&&(code==='Enter'||code==='Space')){if(!matchMedia('(pointer:coarse)').matches)this.act('leve');return}
+    // Two columns: the next one as it is seen.
+    if(this.page==='leve'){
+      const way={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down'}[code]
+      if(way){const next=vicino(this.items,this.index,way);if(next!=null)this.highlight(next);return}
+    }
     if(code==='F1'&&this.page==='title')return
     if(this.page==='settings'&&(code==='KeyQ'||code==='KeyE')){
       this.act('tab-'+((this.group+groups.length+(code==='KeyQ'?-1:1))%groups.length))
@@ -552,6 +624,9 @@ export class Menu {
       await app.duo.act(name.slice(4),step)
       return
     }
+    if(name.startsWith('leva-')){app.audio.cue('tap');this.leve.wait(name.slice(5));return}
+    if(name==='leve-plain'){presa.plain();this.index=0;this.build();app.audio.cue('confirm');return}
+    if(name==='accordo-skip'||name==='accordo-prev'){if(this.accordo)name==='accordo-skip'?this.accordo.skip():this.accordo.previous();return}
     if(name==='lobby'&&(event||s.pair||!app.duo.online))return
     if(s.pair&&['set-traffic','set-sky','set-weather','set-cinematic','set-rival','garage','route','race','trial','restart','restartNow'].includes(name))return
     if(name==='select'){
@@ -591,7 +666,7 @@ export class Menu {
     if(name==='front'){
       if(this.page==='photo'){
         if(app.saving)return
-        this.photoIndex=(this.photoIndex+1)%photoCount
+        this.photoIndex=(this.photoIndex+step+photoCount)%photoCount
         this.orbit=photoView(this.photoIndex,s.carId,this.orbit,s.l)
         this.build()
       }else this.orbit.azimuth=Math.cos(this.orbit.azimuth)>0?2.385:.759
@@ -604,6 +679,8 @@ export class Menu {
       const key=name.slice(4)
       if(lockReason(app,key))return
       if(event&&(key==='traffic'||key==='cinematic'||key==='difficulty'&&this.page!=='course')||s.competing&&key==='rival')return
+      if(key==='leve'){app.audio.cue('confirm');this.go('leve');return}
+      if(key==='accordo'){app.audio.cue('confirm');this.tune(presa.unknown);return}
       if(key==='scuola'){app.scuola.again();app.audio.cue('confirm');return this.close()}
       if(key==='fullscreen'){await app.fullscreen()}
       else if(key==='sfx'||key==='music'){
@@ -619,6 +696,7 @@ export class Menu {
         if(!event&&!app.reducedMotion.matches)p.cinematic=!p.cinematic
       }else if(key!=='traffic'||!event)p[key]=!p[key]
       app.applyPrefs()
+      if(key==='vibration')app.input?.feedback?.probe(app.input.pad,[0,.5,1][p.vibration]) // (how strong that is)
       if(this.page==='title')for(const [k,t] of pages.looks(app)){const b=this.root.querySelector('.viaRoad [data-action="set-'+k+'"]>span');if(b)b.textContent=t}
       else this.build()
       app.audio.cue('tap');return

@@ -21,7 +21,7 @@ try{
     let last=''
     new MutationObserver(()=>{
       const screen=document.getElementById('load')
-      const phase=screen&&screen.style.getPropertyValue('--loaded')
+      const phase=screen&&(screen.querySelector('#bar')??screen).style.getPropertyValue('--loaded')
       if(!phase||phase===last)return
       last=phase
       console.info('PROGRESS',Math.round(performance.now()),phase)

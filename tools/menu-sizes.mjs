@@ -81,13 +81,19 @@ const pad=async page=>{
     const a=window.app;a.robot=null;a.warp=1;a.sigla.begin();a.menu.show('title')
   })
   const press=async i=>{await page.evaluate(i=>window.testPad.press(i),i);await wait(260)},stick=async(y,axis=1)=>{await page.evaluate(([y,a])=>{window.testPad.axes[a]=y},[y,axis]);await wait(120);await page.evaluate(()=>{window.testPad.axes[0]=window.testPad.axes[1]=0});await wait(160)}
-  await wait(200);await stick(.9,0);await press(0);await at('routes');await press(0);await at('course');await press(1);await at('routes');await press(0);await at('course')
+  await wait(200)
+  // (the four drives come first on that page: down and across to the tile of the races)
+  const on=()=>page.evaluate(()=>{const m=window.app.menu;return m.items?.[m.index]?.dataset.action}),trail=[await on()];for(const i of [13,15,15,12,15,15]){if(trail.at(-1)==='routes')break;await press(i);trail.push(await on())}if(trail.at(-1)!=='routes')errors.push(road+', gamepad: no way to the races: '+trail.join(' > '))
+  await press(0);await at('routes');await press(0);await at('course');await press(1);await at('routes');await press(0);await at('course')
   await page.screenshot({type:'jpeg',quality:92,path:`${out}/${road}-pad-course.jpg`})
   await press(0);await at('');await wait(400);await press(9);await at('pause');await press(1);await at('')
-  await page.evaluate(()=>window.drive(12));await page.waitForFunction(()=>window.app.menu.page==='finish',null,{timeout:90000,polling:50});await page.evaluate(()=>{window.app.robot=null;window.app.warp=1});await wait(300)
+  await page.evaluate(()=>window.drive(12));await page.waitForFunction(()=>window.app.menu.page==='finish',null,{timeout:90000,polling:50});await page.evaluate(()=>{window.app.robot=null;window.app.warp=1});await settled();await wait(300)
   await page.screenshot({type:'jpeg',quality:92,path:`${out}/${road}-pad-finish.jpg`})
   await press(3);await at('replay');await press(3);await at('replay');await page.screenshot({type:'jpeg',quality:92,path:`${out}/${road}-pad-replay.jpg`});await press(1);await at('finish')
-  const was=await page.evaluate(()=>window.app.state.course);await stick(.9);await press(0);await at('')
+  const was=await page.evaluate(()=>window.app.state.course)
+  const list=await page.evaluate(()=>window.app.menu.items.map(e=>e.dataset.action)),want=list.includes('nextCourse')?'nextCourse':'quick'
+  for(let i=0;i<list.length&&await on()!==want;i++)await stick(.9) // (where the player's next race is the next sprint anyway, the row on top says so)
+  await press(0);await at('')
   const now=await page.evaluate(()=>window.app.state.course);if(now!==was+1)errors.push(road+', gamepad: "Next sprint" led from '+(was+1)+' to '+(now+1))
 }
 // Luminance contrast of every text (WCAG: 4.5 for small letters, 3 for large ones). The same frame with
@@ -170,7 +176,7 @@ if(process.env.CONTRAST){
   const by=new Map();for(const s of seen)(by.get(s.name)??by.set(s.name,[]).get(s.name)).push(s)
   for(const [name,l] of by){const w=l.reduce((a,b)=>b.c<a.c?b:a);console.log((w.c<w.need?'WEAK ':'     ')+name.padEnd(34),'worst',w.c.toFixed(2).padStart(6),'needs',w.need,'on',w.f,w.width,'| mean',(l.reduce((a,b)=>a+b.c,0)/l.length).toFixed(1))}
 }else for(road of roads){
-  for(const size of sizes)for(const part of ['menus','race'])await turn(size,walk(part))
+  if(!process.env.PADONLY)for(const size of sizes)for(const part of ['menus','race'])await turn(size,walk(part)) // (PADONLY=1: only the walk with the gamepad)
   if(!sizes.every(isPhone))await turn([1280,720],pad)
 }
 console.log(bad.length?'LAYOUT\n  '+[...new Set(bad)].join('\n  '):'layout clean')

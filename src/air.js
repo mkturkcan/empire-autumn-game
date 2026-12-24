@@ -3,6 +3,22 @@
 import {real} from './route.js'
 import {raggiGLSL} from './raggi.js'
 import {veloGLSL} from './velo.js'
+// The shade under and behind a car travels with the car. Fetched from where the ROAD was a picture ago it lay there once more for every picture that had gone by, a
+// picture's way farther back each: dark bands across the shadow behind the bumper. So the ground near a car asks for the car's way (luce.js too).
+// reach: how far beyond the car, as a share of the sphere round it (carHere the player's own, carAt the cars near by: optics.js).
+export const seguito=/*glsl*/`  uniform int carCount;uniform vec4 carAt[6],carHere;uniform mat4 carFlow[6];uniform vec3 carUp;
+  vec4 seguito(vec4 prev,vec4 clip,vec3 p,float reach){
+    vec3 d=p-carHere.xyz;
+    float best=reach*reach,e=dot(d,d)*carHere.w;
+    if(e<best&&abs(dot(d,carUp))<.3){best=e;prev=bodyFlow*clip;}
+    for(int i=0;i<6;i++){
+      if(i>=carCount)break;
+      d=p-carAt[i].xyz;e=dot(d,d)*carAt[i].w;
+      if(e<best&&abs(dot(d,carUp))<.3){best=e;prev=carFlow[i]*clip;}
+    }
+    return prev;
+  }
+`
 export const airPass=veloGLSL+/*glsl*/`
   uniform mat4 viewToLight,viewToPreviousLight;
   uniform sampler2DShadow shadeDepth,shadeLast;
@@ -12,7 +28,7 @@ export const airPass=veloGLSL+/*glsl*/`
   uniform vec3 lightView;
   uniform vec2 airPixel,viewExtent,viewShift;
   uniform float clipNear,clipFar,weatherRain,framePhase,sunTrace;
-  float meters(float z){
+${seguito}  float meters(float z){
     return clipNear/(1.-z+z*clipNear/clipFar);
   }
   vec3 at(vec2 st){
@@ -180,6 +196,7 @@ ${real?raggiGLSL:''}
       float tag=texture2D(mainColor,uv0).a;
       vec4 prev=z>=1.?skyFlow*clip:worldFlow*clip;
       if(tag<.39)prev=(abs(tag-.06)<.01?wheelFlow:bodyFlow)*clip;
+      else if(z<1.)prev=seguito(prev,clip,positionVS,1.);
       vec2 thenUV=prev.xy/max(.00001,prev.w)*.5+.5;
       vec4 before=texture2D(previousAir,thenUV);
       float delta=abs(encodeDepth(prev.z/max(.00001,prev.w)*.5+.5)-before.z);

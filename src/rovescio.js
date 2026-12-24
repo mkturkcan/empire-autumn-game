@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {heading,grade} from './route.js'
-import {lite,rich,apparecchio} from './leggero.js'
+import {lite,lavish,apparecchio} from './leggero.js'
 import {dropLight,dropUniforms} from './scroscio.js'
 import {Schizzi,timing} from './schizzi.js'
 import {Sopra,blend,fronts,moment,over} from './sopra.js'
@@ -18,7 +18,7 @@ import {Sopra,blend,fronts,moment,over} from './sopra.js'
 //
 // What lands: up to sixteen thousand splashes on whatever lies open to the sky, road, roof, rail, stone and leaf. Their places are read from the depth of the last
 // picture and kept on the graphics card (schizzi.js). What such a splash looks like is worked out once, from beads that fly: gocce().
-const [DROPS,SIDE]=apparecchio.rain(lite&&!rich)
+const [DROPS,SIDE]=apparecchio.rain(lite&&!lavish)
 const PACK=64 // quads in one instance (an instance of four corners each is slow on every card)
 const AGES=8,KINDS=4,CELL=64,WIDE=.1 // the sheet of splashes: columns, rows, points to a cell, metres that a cell is wide and high
 
@@ -82,9 +82,9 @@ const vertex=dropLight+moment+fronts+melt+/*glsl*/`
     int id=gl_InstanceID*${PACK}+gl_VertexID/4,kind=id&31;
     vec4 h=dice(id,17,4099);
     bool fat=float(id)+.5<leafDrip.x; // off the leaves: heavier, slower
-    float S=fat?32.:kind<4?8.:kind<10?16.:kind<19?32.:64.;
+    float S=fat?32.:kind<5?8.:kind<14?16.:32.;
     // Marshall and Palmer's sizes, from where a drop can be seen on, and Atlas's speeds. (The farther, the larger is the least that shows.)
-    float D=fat?3.4+1.6*h.w:min(5.2,(kind<4?.8:kind<10?1.:kind<19?1.3:1.7)-log(1.-.985*h.w)*.5);
+    float D=fat?3.4+1.6*h.w:min(5.2,(kind<5?.8:kind<14?1.:1.3)-log(1.-.985*h.w)*.5);
     float fall=fat?5.2+2.2*h.w:9.65-10.3*exp(-.6*D),loose=fat?.55:.85+.4*fract(h.w*91.7);
     vec2 stray=(fract(h.xz*vec2(57.3,91.1))-.5)*(fat?.2:1.1); // (no two at the same slant)
     vec3 own=vec3(stray.x,-fall,stray.y),heart=-.4*S*vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
@@ -115,7 +115,7 @@ ${lite?'':`    if(fat){
     float w=sqrt(r*r+iris*iris+1.6*pix*pix),wc=sqrt(r*r+ic*ic+1.6*pc*pc);
     // One that comes straight at the eye is a point, and a field of points is dust, not rain.
     float line=mix(.06,1.,smoothstep(2.5,10.,drawn/wc));
-    look=vec4(shell*line*glad*min(.5,shutterLens.w*r/wc),zc,fat?.15:.5*smoothstep(1.2,3.,D),h.x*6.2832);
+    look=vec4(shell*line*glad*min(.4,.72*shutterLens.w*r/wc),zc,fat?.15:.5*smoothstep(1.2,3.,D),h.x*6.2832);
     vec3 dir=drawn>1e-5?cross(sight,side):vec3(0.,1.,0.);
     E+=side*w*position.x+dir*w*position.y*sign(dot(dir,V)+1e-9);
     gl_Position=projectionMatrix*vec4(E,1.);
@@ -138,7 +138,7 @@ const fragment=over()+/*glsl*/`
     float x=1.-at.x*at.x,shape=max(0.,x*x*(1.-smoothstep(.1,1.,abs(at.y)))*(1.+look.z*sin(at.y*5.+look.w)));
     vec3 warm=(keyLight+.002)/(dot(keyLight,LUM)+.002);
     // (after the rain, off the leaves: paler, and no fronts)
-    float pour=step(.004,rainLens.w),gusty=mix(1.,mix(1.,.5+.95*given.y,gustK)*(1.-.8*bright(there.rgb)),pour);
+    float pour=step(.004,rainLens.w),gusty=mix(1.,mix(1.,.5+.95*given.y,gustK)*pale(there.rgb),pour);
     gl_FragColor=before(there.rgb,min(.9,look.x*shape*gusty),rainTone.rgb*mix(1.6,1.,pour),lit*mix(vec3(1.),warm,.6*at.x*at.x)*(shape*gusty),given.x);
   }
 `
@@ -152,8 +152,9 @@ const landVertex=dropLight+moment+timing+melt+/*glsl*/`
   varying vec3 look; // cover, depth, how many levels coarser its picture is taken out of focus
   varying vec3 lit;
   varying float given;
+  varying float breath; // the finest water, a small cloud round the foot
   void main(){
-    gl_Position=vec4(2.,2.,2.,1.);
+    gl_Position=vec4(2.,2.,2.,1.);breath=0.;
     cell=vec2(0.);look=lit=vec3(0.);given=1.;
     int n=gl_InstanceID*${PACK}+gl_VertexID/4;
     vec4 a=texelFetch(places,ivec2(n%${SIDE},n/${SIDE}),0);
@@ -185,7 +186,9 @@ const landVertex=dropLight+moment+timing+melt+/*glsl*/`
     float own=roll(n,k,9);
     // (three levels at most, or the next picture on the sheet shines through; what is wanted beyond that makes it fainter)
     float rows=projectionMatrix[1].y*resolutionY*.5,blur=shutterLens.y<0.?melted(-E.z)/-E.z*rows:0.,want=.5*log2(1.+2.*blur*blur),most=max(0.,3.-log2(${CELL}.*-E.z/(2.*size*rows)));
-    look=vec3(fade*(.16+.75*own*own*own+.2*big)*(kind==2.?.75:1.)*(1.-.45*age)*mix(.8,1.9,smoothstep(3.,15.,dist))*(1.-.5*min(run,.09)/(min(run,.09)+size))*exp2(1.5*min(0.,most-want)),-E.z,min(want,most));
+    look=vec3(fade*(kind==2.?.09+.8*own*own*own*own+.2*big:.16+.75*own*own*own+.2*big)*(kind==2.?1.05:1.)*(1.-.45*age)*mix(.8,1.9,smoothstep(3.,15.,dist))*(1.-.5*min(run,.09)/(min(run,.09)+size))*exp2(1.5*min(0.,most-want)),-E.z,min(want,most));
+    // (from a few metres on all of it together is what one sees of a downpour: a white fringe on the roof, a breath over the road)
+    breath=(kind==2.?.085:kind==1.?.07:.03)*(1.-age*age)*smoothstep(.12,.6,rain)*smoothstep(2.,5.,dist)*fade/max(look.x,.02);
     lit=(dropLight(rel+cameraPosition,toEye)*1.2+.8*sky())*look.x;
     given=exposed();
     gl_Position=projectionMatrix*vec4(E,1.);
@@ -195,10 +198,12 @@ const landFragment=over()+/*glsl*/`
   varying vec2 cell;
   varying vec3 look;
   varying vec3 lit;
-  varying float given;
+  varying float given,breath;
   uniform sampler2D crowns;
   void main(){
     float s=texture2D(crowns,cell,look.z).r;
+    vec2 p=fract(cell*vec2(${AGES}.,${KINDS}.))*2.-1.;p=vec2(p.x*1.05,(p.y+.6)*3.4);
+    s+=breath*max(0.,exp(-3.1*dot(p,p))-.045);
     if(s<.008)discard;
     vec4 there=behind();
     if(depthOf(there.a)<look.y*.985-.05)discard;
@@ -212,7 +217,7 @@ export class Rovescio extends Sopra{
     const U=value=>({value})
     this.uniforms={...dropUniforms(u),windApparent:U(new T.Vector3()),viewerCell:U(new T.Vector3()),windDrift:U(new T.Vector3()),resolutionY:U(1),leafDrip:U(new T.Vector3()),nearest:U(2.2),
       // (fewer drops are drawn a little stronger, so it rains as hard on a small machine)
-      shutterLens:U(new T.Vector4(1/70,.0075,7,1.15*Math.min(1.5,(104000/DROPS)**.28)))}
+      shutterLens:U(new T.Vector4(1/70,.0105,7,1.15*Math.min(1.5,(104000/DROPS)**.28)))}
     const add=(name,g,uniforms,vertexShader,fragmentShader,order)=>{
       const m=new T.Mesh(g,new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,side:T.DoubleSide,...blend}))
       m.material.forceSinglePass=true;m.name=name;m.frustumCulled=false;m.layers.set(2);m.renderOrder=order
@@ -230,7 +235,7 @@ export class Rovescio extends Sopra{
     w.x=(w.x+g.x*g.z*.55*dt)%2048;w.z=(w.z+g.y*g.z*.55*dt)%2048
     // Off the leaves they fall in the rain and for a while after it.
     const leaf=u.leafDrip.value
-    leaf.x=u.forest.value*(1-u.snowCover.value)*(rate>.008?1500*rate:1000*u.damp.value)*(lite?rich?1:.5:1.5)
+    leaf.x=u.forest.value*(1-u.snowCover.value)*(rate>.008?1500*rate:1000*u.damp.value)*(lite?lavish?1:.5:1.5)
     mesh.visible=rate>.008||leaf.x>60
     if(!mesh.visible)return
     const a=heading(s.d)+(s.yaw||0),b=Math.sin(a),c=Math.cos(a),v=s.vel||0,t=s.sideVel||0,p=cam.position
@@ -243,7 +248,7 @@ export class Rovescio extends Sopra{
     if(this.live||this.also.some(o=>o.live))this.look(cam,height)
     this.uniforms.nearest.value=this.inside?1.9:2.2
     const s=this.uniforms.shutterLens.value,open=this.lens?.radius>0
-    s.y=open?-this.lens.radius:.0075;s.z=open?this.lens.focus:7
+    s.y=open?-this.lens.radius:.0105;s.z=open?this.lens.focus:7
   }
   // Where drops land now, from the last picture (its depth is still there). Before the new one is drawn; true: the plain crowns on the road can stay away.
   land(r,game,cam,time){

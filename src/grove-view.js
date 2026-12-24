@@ -4,7 +4,7 @@
 // No change of topology, number of plant sites or distance thresholds.
 import {BufferAttribute,BufferGeometry,DynamicDrawUsage,Frustum,InstancedMesh,InstancedBufferAttribute,Matrix4,Vector3} from 'three'
 import {real} from './route.js'
-import {VICINO,META,FRONDE,DIECI,fronde,RESTO,PIEGA,stretta,AMPIA,ampio,folla,FRONDA,AGHI,LEGNA,presto as svelto,quanti,resta,STUOIA,CESPI,anzitempo} from './cambio.js'
+import {VICINO,META,FRONDE,DIECI,fronde,RESTO,PIEGA,stretta,AMPIA,MINIMO,ampio,folla,FRONDA,AGHI,LEGNA,presto as svelto,quanti,resta,STUOIA,CESPI,FINE,anzitempo} from './cambio.js'
 import {spesa} from './borsa.js'
 import {lite,rich} from './leggero.js'
 import {Riparo} from './riparo.js'
@@ -47,9 +47,11 @@ export function fit(mesh,need,twin=null){
 // (conifere.js elenchi). Middle
 // ones: from ROZZA on without what is finer than two points of the picture, a small tree sooner, by its size (Whiteface has three hundred firs of five metres in one
 // picture); leaf trees whose leaves are still the near ones, wood alone; needle trees with all small sprays of their boughs.
-const ROZZA=70,LIEVE=15
+// (In a picture of few rows, FINE, a middle tree has a list between the two from MEDIA on: a trunk as round as before, with half of its rings, limbs of three sides, no twigs.)
+const ROZZA=70*FINE,LIEVE=15*FINE,MEDIA=28*FINE
+const mezza=(l,d,mis)=>l[1]&&d>ROZZE(mis)?1:l[4]&&d>MEDIA?4:0
 const elenchi=(u,id)=>id<3?u.snella?[[u.snella,' snella'],[u.snella.lieve,' lieve'],[u.snella.foglie,' foglie'],...u.snella.rade.map((l,i)=>[l,' foglie '+(i+2)])]:[]:
-  id<5?u.elenchi?.map((l,i)=>[l[0],' '+(i+1)])??[]:id<18||id>22?[]:[[u.lontana,' oltre'],id<21?[u.sola,' sola']:[u.fronde,' fronde'],[u.stuoia,' stuoie']]
+  id<5?u.elenchi?.map((l,i)=>[l[0],' '+(i+1)])??[]:id<18||id>22?[]:[[u.lontana,' oltre'],id<21?[u.sola,' sola']:[u.fronde,' fronde'],[u.stuoia,' stuoie'],[u.media,' media']]
 // Which of them a near tree needs that stands D metres from the car and may come nearer by pad before its list is renewed. mis: its size, phase: its own (metres),
 // s: the share its way has (cambio.js folla). -1: none.
 const portata=mis=>min(1,max(.32,mis*2.6))
@@ -63,7 +65,7 @@ function scelta({id,liste,host},D,mis,phase,s,pad){
     return c
   }
   if(D>pad+AGHI[1]*s-.39*phase)return -1
-  const share=(d>META[1]?min(.5,quanti(mis)):quanti(mis))*resta(max(0,min(1,((d+.39*phase)/s-AGHI[0])/(AGHI[1]-AGHI[0]))),false),l=host.geometry.userData.elenchi,k=svelto(mis)
+  const share=(d>META[1]*s?min(.5,quanti(mis)):quanti(mis))*resta(max(0,min(1,((d+.39*phase)/s-AGHI[0])/(AGHI[1]-AGHI[0]))),false),l=host.geometry.userData.elenchi,k=svelto(mis)
   let c=0;for(let q=0;q<l.length;q++)if(share<=l[q][1]&&(mis<=.4&&d>=l[q][2]*k||d>=l[q][3])&&liste[q+1].tri<liste[c].tri)c=q+1
   return c
 }
@@ -73,6 +75,9 @@ function corta(g,list){
   o.setIndex(new BufferAttribute(g.attributes.position.count>65535?new Uint32Array(list):new Uint16Array(list),1))
   return o
 }
+// Which list lays down its depth first: the nearest trees, and the middle ones by how far their list stands (elenchi: with small sprays, whole, media, oltre, stuoie). A leaf
+// behind another is then thrown out before its picture is read, by every chip that asks for the depth first.
+const precede=(id,l)=>1.5+(id<5?.001*l:id>17&&id<23?.01+.001*[1,3,0,4,2][l]:.02)
 function prepare(host,id,depthPass,mirror=false){
   // The cheap eight-triangle skyline sprites use their original stream.
   if(id===17||!host)return null
@@ -98,14 +103,14 @@ function prepare(host,id,depthPass,mirror=false){
     pre.layers.mask=host.layers.mask
     pre.name=host.name+' depth'
     pre.frustumCulled=pre.visible=pre.matrixAutoUpdate=pre.matrixWorldAutoUpdate=false
-    pre.renderOrder=1.5
+    pre.renderOrder=precede(id,0)
     pre.count=0
     host.parent.add(pre)
   }
   // the shorter lists
   const other=(g,name)=>{
     const copy=(o,name)=>{const m=new InstancedMesh(g,o===mesh&&rich&&depthPass.parti?depthPass.parti(id,g)||depthPass.color:o.material,1);m.layers.mask=o.layers.mask;m.name=name;m.frustumCulled=m.visible=m.matrixAutoUpdate=m.matrixWorldAutoUpdate=false;m.renderOrder=o.renderOrder;m.count=0;host.parent.add(m);return m}
-    const far={mesh:copy(mesh,host.name+name),pre:copy(pre,host.name+name+' depth')}
+    const far={mesh:copy(mesh,host.name+name),pre:copy(pre,host.name+name+' depth')};far.pre.renderOrder=precede(id,liste.length)
     far.mesh.instanceMatrix=new InstancedBufferAttribute(new Float32Array(count*16),16).setUsage(DynamicDrawUsage);far.mesh.instanceColor=new InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(DynamicDrawUsage)
     far.pre.instanceMatrix=far.mesh.instanceMatrix;far.pre.instanceColor=far.mesh.instanceColor
     return far
@@ -159,11 +164,11 @@ function affolla(streams,planes,eye,crown,jump){
     if(b.id>4)for(const l of b.liste)if(l)rest-=l.mesh.count*l.tri
     for(let j=0;j<b.host.total;j++){
       const k=j<<4,D=Math.hypot(m[k+12]-eye.x,m[k+14]-eye.z)
-      if(b.id>4?D<crown-6:D>FRONDA[1]*AMPIA+eyePad)continue
+      if(b.id>4?D<crown*MINIMO-6:D>FRONDA[1]*AMPIA+eyePad)continue
       if(b.via?.[j]||!nelQuadro(planes,eye,b.box,m,k))continue
       if(b.id>4){
-        const mis=Math.hypot(m[k+4],m[k+5],m[k+6]),share=((D-eyePad)/anzitempo(mis,m[k+11])+m[k+3])/crown,tri=b.liste[D-eyePad>ROZZE(mis)&&b.liste[1]?1:0].tri
-        if(share<=1||share>AMPIA)continue
+        const mis=Math.hypot(m[k+4],m[k+5],m[k+6]),share=((D-eyePad)/anzitempo(mis,m[k+11])+m[k+3])/crown,tri=b.liste[mezza(b.liste,D-eyePad,mis)].tri
+        if(share<=MINIMO||share>AMPIA)continue
         if(share<=ampio.value)rest+=tri
         if(oltre.length<o+2){const v=oltre;oltre=new Float32Array(v.length*2);oltre.set(v)}
         oltre[o++]=share;oltre[o++]=tri;continue
@@ -172,11 +177,12 @@ function affolla(streams,planes,eye,crown,jump){
       vicini[n]=b.id;vicini[n+1]=D;vicini[n+2]=Math.hypot(m[k+4],m[k+5],m[k+6]);vicini[n+3]=m[k+3];n+=4
     }
   }
-  const costa=s=>{let t=0;for(let i=0;i<n;i+=4){const b=streams[vicini[i]],c=scelta(b,vicini[i+1],vicini[i+2],vicini[i+3],s,prestoPad);if(c>=0)t+=b.liste[c].tri}for(let i=0;i<o;i+=2)if(oltre[i]<=s)t+=oltre[i+1];return t}
-  let s=AMPIA
+  const costa=(s,via=max(1,s))=>{let t=0;for(let i=0;i<n;i+=4){const b=streams[vicini[i]],c=scelta(b,vicini[i+1],vicini[i+2],vicini[i+3],s,prestoPad);if(c>=0)t+=b.liste[c].tri}for(let i=0;i<o;i+=2)if(oltre[i]<=via)t+=oltre[i+1];return t}
+  let s=AMPIA,via=1
   if(costa(s)>rest){let a=stretta(),b=s;for(let i=0;i<7;i++){s=(a+b)/2;if(costa(s)>rest)b=s;else a=s}s=a}
+  if(MINIMO<1&&costa(s)>rest){let a=MINIMO,b=1;for(let i=0;i<6;i++){via=(a+b)/2;if(costa(s,via)>rest)b=via;else a=via}via=a}
   for(const [v,k] of [[folla.value,'x'],[folla.value,'y'],[fronde.value,'z'],[fronde.value,'w']])v[k]=jump?s:v[k]+max(-.03,min(.03,s-v[k]))
-  ampio.value=max(1,folla.value.y)
+  ampio.value=MINIMO<1?jump?via:ampio.value+max(-.03,min(.03,via-ampio.value)):max(1,folla.value.y)
 }
 // A stand of firs is thirty trees deep within forty metres, and every one of them was cut out and coloured, though the first rows close the view. Which stand
 // behind so many crowns that nobody sees them (riparo.js)? In halves of a crown: six of them, where the tree line asks for four. The next list comes after
@@ -284,8 +290,8 @@ function write(batch,view,eye,planes,changed,mirror=false,from=null,jump=changed
     if(liste[2]&&id>20){
       // Measured in metres by the size of the tree, the one after the DIECI nearest sets the border; it creeps, so that no bough jumps.
       const u=terzo(size,DIECI,i=>{const k=old[i]<<4;return Math.hypot(m[k+12]-eye.x,m[k+14]-eye.z)/max(.2,Math.hypot(m[k+4],m[k+5],m[k+6]))})
-      const key=id===21?'x':'y',want=min(FRONDE,max(-13,u-13)),was=fronde.value[key]
-      border=fronde.value[key]=jump||abs(want-was)>60?want:was+max(-1.2,min(1.2,want-was));border+=13
+      const key=id===21?'x':'y',want=min(FRONDE,max(-13*FINE,u-13*FINE)),was=fronde.value[key]
+      border=fronde.value[key]=jump||abs(want-was)>60?want:was+max(-1.2,min(1.2,want-was));border+=13*FINE
     }
     for(let i=0;i<size;i++){
       const k=old[i]<<4,D=Math.hypot(m[k+12]-eye.x,m[k+14]-eye.z),d=D-pad,mis=Math.hypot(m[k+4],m[k+5],m[k+6]),r=portata(mis),off=.39*m[k+3]*r
@@ -293,7 +299,7 @@ function write(batch,view,eye,planes,changed,mirror=false,from=null,jump=changed
       if(id<5)c=max(0,scelta(batch,D,mis,m[k+3],id<3?folla.value.y:fronde.value[chiave],pad))
       else if(id>20&&liste[3]&&mis<.3&&m[k+11]>-.0002&&d>STUOIA*mis)c=3
       else if(liste[2]&&(id>20?d/max(.2,mis)<border:m[k+7]===1&&d+2*pad<prime*r-off))c=2
-      else if(liste[1]&&d>ROZZE(mis))c=1
+      else if(id>17&&id<23)c=mezza(liste,d,mis)
       if(classe[i]!==c){classe[i]=c;changed=true}
       if(c){n[c]++;n[0]--}
     }

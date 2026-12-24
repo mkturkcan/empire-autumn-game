@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {random,heading,grade,real} from './route.js'
 import {Rovescio} from './rovescio.js'
-import {lite,rich} from './leggero.js'
+import {lite,lavish} from './leggero.js'
 
 // Rain of the fictional road; the real roads have rovescio.js. It is integrated in
 // world space. A periodic field around the eye keeps the number of drops bounded
@@ -227,7 +227,7 @@ const snowFragment=/*glsl*/`
 export class Snowfall{
   constructor(scene,u){
     // three boxes one inside the other: at the lens, over the lane, between here and the far trees (the light game: two, on a strong machine all three)
-    this.layers=(rich?[[16,9,16,14000,1,.16,.5],[40,18,40,16000,0,5.2,7.6],[96,40,96,12000,0,14,19]]:lite?[[20,11,20,7000,1,.16,.5],[84,34,84,8000,0,7,10]]:[[16,9,16,19000,1,.16,.5],[40,18,40,26000,0,5.2,7.6],[96,40,96,19000,0,14,19]]).map(([x,y,z,count,near,...from],k)=>{
+    this.layers=(lavish?[[16,9,16,14000,1,.16,.5],[40,18,40,16000,0,5.2,7.6],[96,40,96,12000,0,14,19]]:lite?[[20,11,20,7000,1,.16,.5],[84,34,84,8000,0,7,10]]:[[16,9,16,19000,1,.16,.5],[40,18,40,26000,0,5.2,7.6],[96,40,96,19000,0,14,19]]).map(([x,y,z,count,near,...from],k)=>{
       const g=quad(),rnd=random(73021+k*977)
       const seeds=new Float32Array(count*4)
       for(let i=0;i<seeds.length;i+=4){

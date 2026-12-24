@@ -1,4 +1,4 @@
-// Pieno (whole). The chip of a Mac finds out by itself which point lies in front before it paints any, and paints that one alone. Not so where the program
+// Pieno (whole). The chip of a Mac or an iPhone finds out by itself which point lies in front before it paints any, and paints that one alone. Not so where the program
 // may throw a point away (`discard`): such a thing is painted in full, what is hidden too, and until then it hides nothing behind it. Ground, rock
 // and houses can do that only for the places where one level dissolves into the next, or where the road ends far ahead: two or three pieces of thirty.
 // But the program that can was worn by all of them (Dec 22, 2026). Here each of them gets a second one without those lines, for the pieces that stand
@@ -9,7 +9,7 @@ import * as T from 'three'
 import {lite,machine} from './leggero.js'
 import {real,CHUNK} from './route.js'
 
-const on=lite&&machine.metal&&!!real
+const on=lite&&machine.mac&&!!real
 // The lines that are meant, by the names in them: the end of the road and the change of levels (cambio.js), ground under water, and what only a mirror asks
 // (passId: ground and rock wear the second program in the main picture alone, there it is 0).
 const DOTS=/^[ \t]*if\([^\n]*(?:trapasso|vCambio|P\.y<-1\.2|passId<1\.1&&)[^\n]*\)discard;[ \t]*(?:\/\/[^\n]*)?$/gm

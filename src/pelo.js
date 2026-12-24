@@ -312,7 +312,10 @@ vec4 acquaSpecchio(vec3 P,vec3 v,vec2 slope,float var,float grain){
   if(here<.99){
     float e=R.y*flat_;
     if(e>ring.x-.02)far=mix(skyRadiance(R),haze,exp(-R.y*12.));
-    far=mix(far,mix(mix(vec3(.2,.15,.07),vec3(.42,.42,.45),.75*snowCover)*(bounce*.8+keyLight*.3),haze,(1.-exp(-ring.y*.00045*(1.+7.*rainCloud)))*(passId>.5?.3:1.)),1.-smoothstep(ring.x-.02,ring.x+.02,e)); // (in a mirror of the car it is the wood close by: with the air of the far hills the lake lay there like grey card)
+    // (the wood on that slope upside down: dark firs, the coloured crowns between them, darkest at the foot. In one tone the lake behind the car was a brown field)
+    vec2 qs=vec2(atan(R.x,-R.z),e*.35);vec4 ks=textureLod(fields,qs*vec2(7.,5.),2.),kt=textureLod(fields,qs*vec2(31.,9.)+.37,1.);
+    vec3 selva=mix(vec3(.052,.066,.036),mix(vec3(.3,.15,.045),vec3(.27,.2,.07),kt.b),smoothstep(.47,.6,.6*ks.g+.4*kt.g))*(.45+1.1*kt.r)*mix(.6,1.1,sat(e/max(ring.x,.05)));
+    far=mix(far,mix(mix(selva,vec3(.42,.42,.45),.75*snowCover)*(bounce*.8+keyLight*.3),haze,(1.-exp(-ring.y*.00045*(1.+7.*rainCloud)))*(passId>.5?.3:1.)),1.-smoothstep(ring.x-.02,ring.x+.02,e)); // (in a mirror of the car it is the wood close by: with the air of the far hills the lake lay there like grey card)
   }
   return vec4(mix(far,sum,here)*f,f);
 }

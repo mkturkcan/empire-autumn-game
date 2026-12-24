@@ -111,7 +111,7 @@ for(const id of models){
 for(const f of files.filter(f=>/^surface\/.*\.(png|webp)$/.test(f))){
   const [w,h,alpha]=sizeOf(f);if(w*h<=1<<19||/fori/.test(f))continue
   if(/aretes/.test(f)){sheets[f]={stub:[90,96,98,0]};jobs.push({name:f,id:'aretes',src:{},files:[],roads:users.get(f)});continue} // painted mountains: only the fictional road shows them (light.js realSky)
-  add(f,{all:f},{d:{from:'all',planes:alpha?[0,1,2,3]:[0,1,2]}},{fine:w,small:w>>1,tall:h/w})
+  add(f,{all:f},{d:{from:'all',planes:alpha?[0,1,2,3]:[0,1,2],...alpha?{clear:2}:{}}},{fine:w,small:w>>1,tall:h/w}) // (clear: transparent texels keep their numbers, itch-bagno.js)
 }
 for(const f of files.filter(f=>/\.light\.png$/.test(f)))add(f,{all:f},{d:{from:'all',planes:[0,1,2,3],goal:48,lo:.85,hi:.99}},{fine:sizeOf(f)[0],small:sizeOf(f)[0],tall:sizeOf(f)[1]/sizeOf(f)[0],flip:false})
 
@@ -135,7 +135,7 @@ if(missing.length){
   await new Promise(r=>srv.once('listening',r))
   const {chromium}=await import('playwright'),lanes=+(process.env.LANES||Math.max(2,Math.min(12,os.cpus().length>>2)))
   // Without the graphics card on purpose: this job never waits for a turn and never takes one.
-  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-gpu']}),tab=await browser.newPage()
+  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-gpu','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}),tab=await browser.newPage()
   tab.on('console',m=>{if(m.type()==='error'&&!/404/.test(m.text()))console.log('  chrome:',m.text())})
   let done=0
   await tab.exposeFunction('report',(name,res)=>{

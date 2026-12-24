@@ -23,6 +23,7 @@ const paths={
   tune:'<path d="M5 3v3m0 5v10M12 3v11m0 5v2m7-18v4m0 5v9"/><rect x="3" y="6" width="4" height="5" rx="1"/><rect x="10" y="14" width="4" height="5" rx="1"/><rect x="17" y="7" width="4" height="5" rx="1"/>',
   timer:'<path d="M10 2h4m-2 0v3m7 1 1.5-1.5M12 9v4l3 2"/><circle cx="12" cy="13.5" r="8.5"/>',
   music:'<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="18" rx="3.1" ry="2.6"/><ellipse cx="18" cy="16" rx="3.1" ry="2.6"/>',
+  pad:'<path d="M7.2 6.2h9.6c2.6 0 4 2.300 4.600 5.200l.9 4.300c.4 2-1 3.100-2.300 3.100-1.200 0-1.900-.8-2.600-1.800l-1-1.400H7.600l-1 1.400c-.7 1-1.400 1.800-2.600 1.800-1.300 0-2.700-1.100-2.300-3.100l.9-4.300c.6-2.900 2-5.200 4.600-5.200Z"/><path d="M7.700 9.200v3.400M6 10.900h3.400M15.200 9.800h.1m2.300 2.100h.1"/>',
   controls:'<rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5.5 9h.1m3.3 0H9m3 0h.1m3 0h.1m3.3 0h.1m-13 3h.1m3.2 0H9m3 0h.1m3 0h.1m3.3 0h.1M8 15h8"/>',
   view:'<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3"/>',
   save:'<path d="m7 11 5 5 5-5m-5 4V3M4 17v4h16v-4"/>',

@@ -3,7 +3,7 @@
 // same place. They promise it (invariant, vegetation.js), and they do so on every card we could try. On a player's Mac trees turned white: the pale
 // colour the picture was cleared with. So the game asks its picture. It is cleared in a colour that nothing has; where that is left, there is a hole. Then
 // the trees go the short way, cut and painted in one step by the program of the mirrors (scoppia, guardia.js).
-// For Macs, once, behind the loading screen: one more picture and 24 looks at it. ?toppa=1 does it anywhere, ?toppa=0 nowhere.
+// For Macs and iPhones, once, behind the loading screen: one more picture and 24 looks at it. ?toppa=1 does it anywhere, ?toppa=0 nowhere.
 import {scoppia,ricuci,rifiuti} from './guardia.js'
 import {machine} from './leggero.js'
 
@@ -24,7 +24,7 @@ export function buchi(g,draw){
   return {holes,broken,of:w*2*BANDS}
 }
 // draw(): one picture as it is. Gives back what was found, null where nobody asks.
-export function toppa(g,draw,ask=how?how!=='0':machine.metal){
+export function toppa(g,draw,ask=how?how!=='0':machine.mac){
   if(!ask||g.r.getContext().isContextLost())return null
   const now=buchi(g,draw),out={now},given=[]
   if(now.holes>now.of*1e-4&&scoppia(g.nature,g.r,null,given)){

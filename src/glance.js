@@ -13,17 +13,28 @@ export class Glance{
   requested=0
   rear=false
   enabled=false
+  free=false   // the stick of a controller points to where the camera looks: any angle, and never a cut
+  behind=0     // how far it looks back, 0 to 1
   aim=new T.Vector3()
   update(input,delta,menu=false,reduced=false){
-    const was=this.angle,last=this.rear
+    const was=this.angle,last=this.rear,loose=this.free
+    this.free=!menu&&!input.back&&Number.isFinite(input.orbit)
+    if(this.free){
+      const way=((input.orbit-was+PI)%(2*PI)+2*PI)%(2*PI)-PI,a=was+way*(reduced?1:1-exp(-8.5*clamp(delta,0,.081)))
+      this.angle=a>PI?a-2*PI:a<-PI?a+2*PI:a
+      this.cut=reduced&&abs(way)>.16;this.rear=abs(this.angle)>2.1;this.behind=smooth(1.5,2.7,abs(this.angle))
+      this.enabled=true;this.requested=input.orbit
+      return was!==this.angle
+    }
     this.rear=!menu&&!!input.back
     let requested=menu?0:clamp(input.look||0,-1,1)*1.235
     if(this.rear)requested=(was<0?-1:1)*PI-.51*clamp(input.look||0,-1,1)
-    const cut=last!==this.rear||!!menu||reduced
+    const cut=last!==this.rear&&!(loose&&!this.rear)||!!menu||reduced
     this.cut=cut&&abs(requested-was)>.16
     this.angle=cut?requested:mix(was,requested,1-exp(-(requested===0?14.84:11.77)*clamp(delta,0,.081)))
     if(abs(this.angle-requested)<.0025)this.angle=requested
     this.enabled=this.angle!==0
+    this.behind=this.rear?1:smooth(1.5,2.7,abs(this.angle))
     this.requested=requested
     return was!==this.angle
   }
@@ -52,7 +63,7 @@ export class Glance{
     cam.position.y+=height-g*radius*along-b*cross*radius+(s.shake||0)
     this.aim.copy(center)
     const incline=atan(g)-(wide?.204:.147)+(s.pitch||0)*.32
-    this.aim.y+=mix(y-g*z+tan(incline)*z,this.rear?1.19:.899,t)
+    this.aim.y+=mix(y-g*z+tan(incline)*z,.899+.291*this.behind,t)
     this.aim.x+=cos(a+angle)*lead*.196*radius*(1-t)
     this.aim.z+=sin(a+angle)*lead*.196*radius*(1-t)
     cam.lookAt(this.aim)

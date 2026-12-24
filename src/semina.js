@@ -6,7 +6,8 @@
 import {mix,kindOf} from './miscela.js'
 import {real,LENGTH} from './route.js'
 import * as Far from './real-far.js'
-import {materialImage} from './surface-images.js'
+import {materialImage,lettori} from './surface-images.js'
+import {lite} from './leggero.js'
 import {quanti,largo,ISOLE} from './fila.js'
 
 const {floor,min,max,abs,sqrt,pow,round,sin,cos,fround}=Math
@@ -30,13 +31,14 @@ function lettore({data,w,h,n,wrap,flip}){
     return out
   }
 }
-// The picture `fields` (four noises), from the image the card has as well. Null until it is there.
+// The picture `fields` (four noises), read when it comes (lettori, surface-images.js), by the light game only. Null until it is there.
 let campi=null,asked=false
 export function campo(texture){
   if(campi)return campi
   const m=texture?.image;if(!m||!(m.width>8))return null
-  // (The itch.io package brings it as bare bytes, affina.js, and they are gone again once the card has them. sow() asks before that; if it was too late, once more.)
-  if(ArrayBuffer.isView(m.data))return campi=lettore({data:m.data,w:m.width,h:m.height,n:m.data.length/(m.width*m.height),wrap:true,flip:texture.flipY})
+  // (The itch.io package brings it as bare bytes, affina.js, and they are emptied once the card has them, sgombero.js. So these are its own: in version 11.4 they were the
+  // same ones, and on some roads not one tree stood on the far slopes. If it was too late, once more.)
+  if(ArrayBuffer.isView(m.data)&&m.data.length)return campi=lettore({data:m.data.slice(),w:m.width,h:m.height,n:m.data.length/(m.width*m.height),wrap:true,flip:texture.flipY})
   if('data' in m||!(m.close||m.nodeName)){
     if(!asked){asked=true;materialImage('fields.png').then(t=>{campo(t);t.dispose()}).catch(()=>{})}
     return null
@@ -45,11 +47,14 @@ export function campo(texture){
   const b=typeof ImageBitmap!=='undefined'&&m instanceof ImageBitmap // (these were turned over when they were made)
   return campi=lettore({data:g.getImageData(0,0,w,h).data,w,h,n:4,wrap:true,flip:texture.flipY&&!b})
 }
+if(lite)lettori['fields.png']=campo
 const kinds=mix&&[mix.oak,mix.maple,mix.birch].map(l=>{const sum=l.reduce((a,s)=>a+s[0],0);let t=0;return l.map(([w,s],i)=>[i===l.length-1?1:t+=w/sum,s])}),SIZES=[[17.37,19.37],[18.54,19.09],[16.42,22.58],[11.125,22.224],[8.6,16.827]]
+export {SIZES}
 const sr=-sin(real?.rot??0),cr=-cos(real?.rot??0),datum=real?.datum??0,least=real?.water!=null?.6:-5000,tl=real?.treeline
 
 const isole=ISOLE.map(Number)
-const SEAT=96/14 // metres from one seat to the next (lontano.js TILE, SIDE)
+export const TILE=96,SIDE=14 // metres of a tile, seats along each side
+const SEAT=TILE/SIDE
 export class Semina{
   // land: the maps of lontano.js (maps, outland): heights, canopy, their frame. no: where no crown may stand. seats: the seats of a tile [x,z,…].
   constructor(land,no,seats,fields){

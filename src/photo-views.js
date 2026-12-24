@@ -48,6 +48,13 @@ export function photoView(index,model,from,l=0){
   return {...optics,seat:seat+1,x,y,z,pitch,azimuth,fov}
 }
 
+// The camera comes closer or goes away (the stick of a controller, menu.js), but never into the car: as near as its length allows ahead and behind, and its
+// width beside it.
+export function dolly(orbit,model,f=1){
+  const [n,t,,,w]=misure[model]??misure[0],near=1/hypot(cos(orbit.azimuth)/(max(-n,t)+.75),sin(orbit.azimuth)/(w+1.35)),was=orbit.radius
+  orbit.radius=clamp(was*f,near,max(18,was));orbit.least=clamp((orbit.least??3.8)*orbit.radius/was,near,40)
+}
+
 // The lens may pan across the windscreen, side mirrors and both doors.
 // Stay inside the modelled headliner and above the footwell.
 export function limitView(orbit){

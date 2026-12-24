@@ -166,16 +166,17 @@ export function tube(out,b,sides,code,k,light,shade,step=1){
   ;(out.canne??=[]).push([start,sides,ids.length,b.rad[0]])
   return {nm,arc}
 }
+// (tondo: tubes of that radius and more keep all their sides)
 // The middle mesh as it is seen from sixty metres on: the same corners, half of the triangles. A limb thinner than three points of the picture is left out,
 // the others get three sides and half of their rings, a bough of needles bends once. b: the builder of that mesh, fine: the thinnest limb that stays (radius, m).
-export function lontana(b,fine){
+export function lontana(b,fine,tondo=1e9){
   const I=b.idx,out=[]
   // wood: the tubes, by their rings
   const wood=new Set()
   for(const [st,sides,n,r] of b.canne??[]){
     const ring=sides+1;for(let i=0;i<n*ring;i++)wood.add(st+i)
     if(r<fine)continue
-    const round=sides>6?[0,2,4,6,sides].filter((x,i,l)=>!i||x>l[i-1]):sides===5?[0,2,3,5]:sides===4?[0,1,3,4]:[...Array(ring).keys()],rows=[];for(let i=0;i<n;i+=2)rows.push(i);if(rows.at(-1)!==n-1){if(rows.length>1&&n%2===0&&n>3)rows.pop();rows.push(n-1)}
+    const round=r>=tondo?[...Array(ring).keys()]:sides>6?[0,2,4,6,sides].filter((x,i,l)=>!i||x>l[i-1]):sides===5?[0,2,3,5]:sides===4?[0,1,3,4]:[...Array(ring).keys()],rows=[];for(let i=0;i<n;i+=2)rows.push(i);if(rows.at(-1)!==n-1){if(rows.length>1&&n%2===0&&n>3)rows.pop();rows.push(n-1)}
     for(let i=1;i<rows.length;i++)for(let s=1;s<round.length;s++){const a=st+rows[i-1]*ring,c=st+rows[i]*ring,u=round[s-1],v=round[s];out.push(a+u,c+u,a+v,a+v,c+u,c+v)}
   }
   out.legno=out.length

@@ -13,10 +13,11 @@ import {abitacoloGLSL} from './abitacolo.js'
 import {vista,specchioGLSL} from './specchio.js'
 import {luceGLSL,autoGLSL} from './neve.js'
 import {personaGLSL} from './persona.js'
-import {lite,rich} from './leggero.js'
+import {lite,rich,apparecchio} from './leggero.js'
 import {vestiti} from './veli.js'
 import {palpebre} from './palpebre.js'
 import {materiaGLSL,laccaGLSL,lampiGLSL} from './materia.js'
+import {frei} from './frei.js'
 
 // The cars of the real roads. The body is metallic lacquer: pigment and
 // aluminium flake under a clear coat that mirrors the actual surroundings,
@@ -150,7 +151,7 @@ export function dressLamps(data){
   data.lunotto=rearGlass(g)
   data.pianta=measure(g)
   data.assi=new T.Vector4(data.offset,-data.front,-data.rear,data.radius??0) // w: radius of the tyres (impronta.js)
-  return data
+  frei(parent);return data
 }
 // The plate was painted on whatever lies there, holder, bumper or tailgate, by a long piece of text in the paint of everything. A strong Mac (veli.js) has a small
 // sheet for it, a millimetre and a half before the old one, which all around it is black enamel. Before anything else that is measured here: others keep a
@@ -467,7 +468,7 @@ const vec4 FINITURE[21]=vec4[21](vec4(.05,.05,.05,.5),vec4(.012,.015,.018,.03),v
 vec3 finishColor(int m,out float rough,out float metal){
   vec4 f=FINITURE[m>0&&m<21?m:0];
   rough=m==0?.05:f.a;metal=float(m==4||m==5||m==15||m==17);
-  #ifndef COACH_SKIN // (wheels never wear crumpled sheet)
+  #if !defined(COACH_SKIN)&&!(defined(RICCO)&&defined(VETRI)) // (wheels never wear crumpled sheet, nor are they of glass)
   if(m==15&&vWheel.x>=0.&&coachFinish.z>.5)return pow(forgedRim(coachFinish.z),vec3(1.35));
   #endif
   return m==0?paintRGB:m==16&&caliperRGB.w>.5?pow(caliperRGB.rgb,vec3(2.2)):f.rgb;
@@ -667,7 +668,7 @@ float ownShade(vec3 P,vec3 N){
   if(sagomaOn<.5)return 1.;
   vec3 s=(sagomaVP*vec4(P+N*.011+sun*.012,1.)).xyz*.5+.5;
   if(any(lessThan(s,vec3(0.)))||any(greaterThan(s,vec3(1.))))return 1.;
-  vec2 t=vec2(1./1024.);
+  vec2 t=vec2(1./${lite?apparecchio.maps[1]:1024}.);
   return .25*(texture(sagomaMap,s+vec3(.75*t.x,.35*t.y,0.))+texture(sagomaMap,s-vec3(.75*t.x,.35*t.y,0.))
     +texture(sagomaMap,s+vec3(-.35*t.x,.75*t.y,0.))+texture(sagomaMap,s-vec3(-.35*t.x,.75*t.y,0.)));
 }
@@ -820,24 +821,43 @@ float serpentina(vec3 p){
   float filo=sat((min(d+.0099,.5*w)-max(d-.0099,-.5*w))/w)*step(x,e),sbarra=sat((min(b+.0014,.5*v)-max(b-.0014,-.5*v))/v)*step(abs(r-4.5),4.6);
   return max(filo,sbarra);
 }
+#if !defined(LITE)||defined(RICCO)
+// Paint and glass under heavy rain. On what lies level every drop throws a ring on the film of water, a quarter of a second long; on what is steep the film runs down in folds.
+vec3 sferzata(vec3 N,float px){
+  float piano=0.;vec2 s=vec2(0.);
+  #ifndef VETRI // (glass is steep, and its program has no room: no rings there)
+  piano=smoothstep(.45,.85,N.y)*(1.-smoothstep(.0045,.009,px));
+  if(piano>.02)for(int i=0;i<2;i++){
+    vec2 q=vLocal.xz*(i==0?21.:13.7)+float(i)*.37,id=floor(q);vec3 h=hash33(id+float(i)*17.);
+    float t=h.x*7.3+clock*(3.4+1.8*h.y),k=floor(t),life=t-k;h=hash33(id*1.3+mod(k,512.)*5.97);
+    if(h.z>.3+.6*rain)continue;
+    vec2 d=q-id-(.28+.44*h.xy);float r=length(d),x=(r-.08-.36*life)*24.;
+    s+=d/max(r,.05)*sin(x)*exp(-x*x*.09)*sq(1.-life)*smoothstep(0.,.08,life);
+  }
+  #endif
+  bool lato=abs(vFace.x)>.7*length(vFace);
+  float piega=textureLod(fields,vec2((lato?vLocal.z:vLocal.x)*7.,vLocal.y*2.3+clock*.5),max(0.,log2(px*2600.))).r-.5;
+  return normalize(N+mat3(modelMatrix)*(vec3(s.x,0.,s.y)*.27*piano+(lato?vec3(0.,0.,1.):vec3(1.,0.,0.))*piega*.09)*min(1.,rain*2.5));
+}
+#endif
 #ifdef RICCO
-// Water on the body, the short way (acquaViva above is the long one): one run in some strips, wandering, thin above and heavy below, and beads
-// of two sizes. Slope of its face from rim to rim, and how much of the pixel it covers.
-vec3 perle(vec2 q,float px,float amount,float steep){
-  vec3 w=vec3(0.);
-  float id=floor(q.x/.038);vec3 h=hash33(vec2(id,7.3));
-  float k=(q.y+3.*h.x-clock*(.006+.05*h.z*h.z))/(.16+.42*h.y),g=fract(k);h=hash33(vec2(id*1.7+3.1,floor(k)));
-  if(h.x<.38*amount*steep){
-    float r=.0011+.0015*g+.0012*smoothstep(.93,.99,g),v=max(r,.45*px),x=(q.x-(id+.5)*.038-(h.y-.5)*.018-.0045*sin(q.y*17.+6.3*h.z))/v;
-    w=vec3(clamp(x,-1.,1.),.15,smoothstep(1.4,.6,abs(x))*r/v*smoothstep(0.,.12,g)*(.3+.7*g*g));
+// Water on the body, the short way (acquaViva above is the long one): runs that wander, thin above and heavy below, and beads of two sizes. Slope of its face from rim to
+// rim, how much of the pixel it covers, and in w how well one can make it out: a bead finer than a point has neither rim nor spark.
+vec4 perle(vec2 q,float px,float amount,float steep){
+  vec4 w=vec4(0.);
+  float id=floor(q.x/.031);vec3 h=hash33(vec2(id,7.3));
+  float k=(q.y+3.*h.x-clock*(.008+.17*h.z*h.z))/(.16+.5*h.y),g=fract(k);h=hash33(vec2(id*1.7+3.1,floor(k)));
+  if(h.x<.6*amount*steep){
+    float r=.0012+.0017*g+.0014*smoothstep(.93,.99,g),v=max(r,.5*px),x=(q.x-(id+.5)*.031-(h.y-.5)*.013-.0045*sin(q.y*17.+6.3*h.z)-.0018*sin(q.y*53.+6.3*h.y))/v;
+    w=vec4(clamp(x,-1.,1.),.15,smoothstep(1.4,.6,abs(x))*r/v*smoothstep(0.,.12,g)*(.3+.7*g*g),1.);
   }
   for(int i=0;i<2;i++){
-    float big=float(i),cell=mix(.0165,.041,big);vec2 c=floor(q/cell);vec3 b=hash33(c+31.7+57.*big);
-    if(b.z>=mix(.2+.65*amount,.5*amount,big))continue;
-    float r=mix(.0009+.0027*b.x*b.x,.003+.0033*b.x*b.x,big)*(1.25-.35*steep),v=max(r,.45*px);
+    float big=float(i),cell=mix(.0125,.037,big);vec2 c=floor(q/cell);vec3 b=hash33(c+31.7+57.*big);
+    if(b.z>=mix(.25+.7*amount,.15+.45*amount,big))continue;
+    float r=mix(.0007+.0024*b.x*b.x,.0028+.0032*b.x*b.x,big)*(1.25-.35*steep),v=max(r,.45*px);
     vec2 d=(q-(c+.5)*cell-(vec2(b.y,fract(b.z*17.3))-.5)*max(0.,cell-2.3*v))/v;
     float cover=smoothstep(1.+.45*px/v,1.-.45*px/v,length(d))*sq(r/v);
-    if(cover>w.z)w=vec3(d,cover);
+    if(cover>w.z)w=vec4(d,cover,smoothstep(.35,1.3,r/px));
   }
   return w;
 }
@@ -901,7 +921,7 @@ ${materiaGLSL}${laccaGLSL}
 #if defined(RICCO)&&defined(VETRI)
 #define LASTRE 1
 vec3 tinte(int m,out float rough,out float metal){
-  if(m<45)return finishColor(m,rough,metal);
+  if(m<45){vec4 f=FINITURE[m<21?m:0];rough=f.a;metal=float(m==4||m==5||m==15||m==17);return f.rgb;} // (no paint, wheel or brake is ever among them: finishColor without those)
   metal=float(m==55);rough=m==55?.1:m==57?.3:m==45?.06:.03;
   return m==55?vec3(.87):m==57?vec3(.0112):vec3(.02,.0215,.026);
 }
@@ -1021,10 +1041,11 @@ void main(){
     }
     #endif
     N/=max(length(N),1.e-4);if(dot(N,V)<0.)N=-N;
-    #ifndef LASTRE
     #ifndef COACH_SKIN
+    #ifndef LASTRE
     if(m==0&&px<.012)N=buccia(N,px);
     #endif
+    if(rain>.03&&(m<3||m==14)&&px<.009)N=sferzata(N,px);
     #endif
   }
   #endif
@@ -1117,16 +1138,17 @@ void main(){
   if(m==1&&vWheel.x<0.)color=vec3(.016,.0175,.019)*amb+env*(.05+.95*f)*mix(.55,1.,occ)+lampo(disco*(min(ggx(sat(dot(N,H)),.03)*smithV(nv,nl,.03),4e3)*(.05+.95*f)),4.);
   #if defined(RICCO)&&(defined(CORPO)||!defined(COACH_SKIN)) // (crumpled, only the body has drops: the other two are long as it is)
   // (they thin out with the distance. All of them ended where a point of the picture is four millimetres wide: a straight line over the tail of our own car)
-  if(umido>.05&&vWheel.x<0.&&(m==49||(m<3||m==7||m==14)&&metal<.5)&&px<.009){
+  if(umido>.05&&vWheel.x<0.&&(m==49||(m<3||m==7||m==14)&&metal<.5)&&px<.012){
     // Beads that sit and runs that trickle down whatever is steep: each takes the sky in from above and throws it on its lower rim.
     vec3 axis=abs(normalize(vFace)),wx=vec3(1.,0.,0.),wy=vec3(0.,-1.,0.);vec2 q=vec2(vLocal.x,-vLocal.y);
     if(axis.y>max(axis.x,axis.z)){q=vLocal.xz;wy=vec3(0.,-.3,1.);}else if(axis.x>axis.z){q=vec2(vLocal.z,-vLocal.y);wx=vec3(0.,0.,1.);}
-    vec3 w=perle(q,px,sat(umido*.9*(.45+1.15*texture2D(fields,vLocal.xz*vec2(1.82,.74)+vLocal.y+.235).g))*(1.-smoothstep(.006,.009,px)),max(1.-smoothstep(.4,.88,axis.y*axis.y),m==1?.5:0.));
+    vec4 w=perle(q,px,sat(umido*.9*(.45+1.15*texture2D(fields,vLocal.xz*vec2(1.82,.74)+vLocal.y+.235).g))*(1.-smoothstep(.008,.012,px)),max(1.-smoothstep(.4,.88,axis.y*axis.y),m==1?.5:0.));
     if(w.z>.004){
-      vec3 wn=safeNorm(N+mat3(modelMatrix)*(wx*w.x+wy*w.y)*.9);float low=sat(.5+.5*w.y);low*=low;
-      vec3 lens=color*(m==1?.35:.72)*mix(.4,1.5,low)+min(textureLod(probe,safeNorm(roadUp+.5*wn),cubeTop-3.).rgb,vec3(4.))*(.018+(m==1?.2:.15)*low)
+      // (What comes through a drop has been on the paint: from dark paint little comes back. Beads too fine to make out are a haze: with a rim to each they lay on a black boot like white dust.)
+      vec3 wn=safeNorm(N+mat3(modelMatrix)*(wx*w.x+wy*w.y)*.9),volta=min(textureLod(probe,safeNorm(roadUp+.5*wn),cubeTop-3.).rgb,vec3(4.));float low=sat(.5+.5*w.y),chiaro=m==1?.45:mix(.3,1.,smoothstep(.02,.35,lumen(base)));low*=low;
+      vec3 lens=color*(m==1?.35:.72)*mix(.4,1.5,low)+volta*(.012+.17*low*chiaro)
         +min(textureLod(probe,reflect(-V,wn),cubeTop-4.5).rgb,vec3(4.))*(.02+.98*pow5(1.-sat(dot(wn,V))))+keyLight*(shade*nl*.9*pow(max(sat(dot(wn,H)),.001),260.));
-      color=mix(color,lens,w.z*smoothstep(.06,.42,nv));
+      color=mix(color,mix(color*.88+volta*.03,lens,w.w),w.z*smoothstep(.06,.42,nv));
     }
   }
   #endif
@@ -1138,6 +1160,10 @@ void main(){
     float velo=(.05+.2*umido*(1.-snowCover))*(basso*(.45+.55*lee)+.5*coda)*(.35+1.3*k.r)*mix(1.,.45+1.1*k2.x,umido);
     color=mix(color,mix(vec3(.15,.135,.115),vec3(.085,.075,.063),umido)*(amb*ao+keyLight*nl*shade),sat(velo));
   }
+  #endif
+  #if defined(RICCO)&&!defined(LASTRE)
+  // What bursts on a level sheet stands over it as a breath of water, the thicker the flatter one looks along it.
+  if(rain>.03&&vWheel.x<0.&&m!=11)color=mix(color,amb*.8,min(.5,rain*(1.-exp(-.02*smoothstep(.15,.7,normalize(vFace).y)/max(nv,.05)))));
   #endif
   #if defined(LASTRE)&&!defined(COACH_SKIN)
   if((m==45||m>54&&m<58)&&vWheel.x<0.)color=coperchio(color,P,h,V,px,shade);
@@ -1462,6 +1488,9 @@ void main(){
     Wx=mat3(modelMatrix)*Wx;Wy=mat3(modelMatrix)*Wy;
     // A film between the drops: the reflection swims a little.
     N=normalize(N+((blot.r-.5)*Tn+(spat.g-.5)*Bn)*.011*seam*moisture*reach);
+    #ifndef LITE
+    if(rain>.03&&(m<3||m==14)&&px<.009)N=sferzata(N,px);
+    #endif
   }
   // Droplets are tiny lenses: each one carries its own small sky.
   microN=normalize(N+((bead.r-.5)*Tn+(bead.g-.5)*Bn)*1.7);
@@ -1664,10 +1693,12 @@ void main(){
     float low=sat(.5+.5*acqua.y);low*=low;
     vec3 vault=min(textureLod(probe,normalize(roadUp+.5*wn),cubeTop-3.).rgb,vec3(4.));
     if(sotto.r<0.)sotto=m==1?color*.35:color*.7;
-    vec3 lens=sotto*mix(.4,1.5,low)+vault*(m==1?.02+.2*low:.018+.15*low)
+    // (what comes through has been on the paint, and from dark paint little comes back; beads too fine to make out are a haze, no white dust)
+    float chiaro=m==1?.45:mix(.3,1.,smoothstep(.02,.35,lumen(base))),fino=.75*smoothstep(.0013,.0042,px);
+    vec3 lens=sotto*mix(.4,1.5,low)+vault*(.012+.17*low*chiaro)
       +min(textureLod(probe,reflect(-V,wn),cubeTop-4.5).rgb,vec3(4.))*(.02+.98*pow5(1.-sat(dot(wn,V))))
       +beam*.3*pow(sat(dot(wn,H)),260.);
-    color=mix(color,lens,acqua.z);
+    color=mix(color,mix(lens,color*.88+vault*.03,fino),acqua.z);
   }
   #ifndef LITE
   {

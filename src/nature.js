@@ -5,7 +5,7 @@ import {binary} from './asset.js'
 import {profiles} from './fidelity.js'
 import {CHUNK,roadPoint,heading,real} from './route.js'
 import {STRIDE,CESPO} from './scatter.js'
-import {rich,lite} from './leggero.js'
+import {rich,lavish,lite,apparecchio} from './leggero.js'
 import {plantMaterials} from './vegetation.js'
 import {cartaMaterial} from './carte.js'
 import {rockMaterials} from './roccia.js'
@@ -184,7 +184,7 @@ export class Nature {
     this.density=1
     this.view=profiles[2]
     this.farRecords=new WeakMap()
-    this.room(lite&&!rich?24000:160000)
+    this.room(lite&&!lavish?24000:160000)
   }
   // Space for n plants of a survey; what is already in it stays.
   room(n){
@@ -239,7 +239,7 @@ export class Nature {
       if(this.mat)dirada(this.sets,this.view.plants??1,this.mat.uniforms) // fewer, wider shoots on the needle trees
       // (the light game: crowns with branches only to 25 m, they were half of its picture; on a strong Mac to 90, beyond 58 with half of the triangles
       // (grove-view.js): nearer than 50 m nothing in the middle of the picture may turn from a card into a tree)
-      this.woodView={...this.view,limbs:this.view.limbs*(snow?.86:1),crown:Math.min(this.view.crown,this.view.lite&&real?this.view.rich?snow?64:90:25:snow?120:150)}
+      this.woodView={...this.view,limbs:this.view.limbs*(snow?.86:1),crown:Math.min(this.view.crown,this.view.lite&&real?this.view.rich?apparecchio.crowns[snow?1:0]:25:snow?120:150)}
     }
     return this.woodView
   }

@@ -1,6 +1,6 @@
 import {CanvasTexture,SRGBColorSpace} from 'three'
 import {real} from './route.js'
-import {lite,rich,small} from './leggero.js'
+import {lite,lavish,small} from './leggero.js'
 import {kits} from './sign-kits.js'
 import {atlasSize,atlas,faces,deerCell,tunnelCell,shortRun} from './sign-layout.js'
 import {stampa} from './sign-ny.js'
@@ -221,9 +221,9 @@ function destination(c,sheet,name,route){
 // The real roads: the plates of sign-ny.js, 480 pixels to the metre; on Low 180,
 // which a 1080 line picture still needs from 7 m on.
 function stampaNY(){
-  const cn=document.createElement('canvas'),k=rich?.7:lite?.35:small(atlas.w)/atlas.w;cn.width=atlas.w*k;cn.height=atlas.h*k
+  const cn=document.createElement('canvas'),k=lavish?.7:lite?.35:small(atlas.w)/atlas.w;cn.width=atlas.w*k;cn.height=atlas.h*k
   stampa(cn.getContext('2d',{alpha:false}),k)
-  const t=new CanvasTexture(cn);t.name='Signs · New York State';t.colorSpace=SRGBColorSpace;t.anisotropy=lite&&!rich?4:16;return t
+  const t=new CanvasTexture(cn);t.name='Signs · New York State';t.colorSpace=SRGBColorSpace;t.anisotropy=lite&&!lavish?4:16;return t
 }
 export function signage(){
   if(real)return stampaNY()

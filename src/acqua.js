@@ -26,9 +26,11 @@ import {mistMaterial,mistGeometry} from './cascate.js'
 import {inWater} from './guado.js'
 import {Onde} from './onde.js'
 import {soglia} from './strade.js'
-import {lite,rich,floatFilter} from './leggero.js'
+import {lite,lavish,floatFilter} from './leggero.js'
 import {peloGLSL,velaGLSL} from './pelo.js'
 import {intera} from './primo.js'
+import {sgombera} from './sgombero.js'
+import {frei,nur} from './frei.js'
 
 // ---- wave tile: a wind sea of random phases by inverse FFT, equal slope
 // energy per octave, short-crested about the wind (+x). RG slope, BA their
@@ -69,11 +71,12 @@ function* onda(n=512,lo=3.5,hi=72,seed=90417){
     out[4*q]=H(a);out[4*q+1]=H(b);out[4*q+2]=H(a*a);out[4*q+3]=H(b*b)
     if(!(q&32767))yield
   }
+  frei(...f.flat());nur(out)
   const t=new T.DataTexture(out,n,n,T.RGBAFormat,T.HalfFloatType)
   t.name='Acqua • waves';t.wrapS=t.wrapT=T.RepeatWrapping
   t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter
   t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true
-  return t
+  return sgombera(t)
 }
 
 export const acquaGLSL=peloGLSL
@@ -442,7 +445,7 @@ class Orizzonte{
   // (The light game finds the far shore for its one look into the mirror by this ring. Thirty metres from its centre the shore lay ten metres off: a dark wedge
   // between a beach and its image, and with the next ring it jumped, ny73 4530 and every 30 m. So there it goes along with the car, a round in eight pictures.)
   update(eye,level,jump){
-    if(jump||this.k===0&&Math.hypot(eye.x-this.at.x,eye.z-this.at.z)>(rich?3:lite?8:30)){this.at.set(eye.x,level,eye.z);this.k=AZ}
+    if(jump||this.k===0&&Math.hypot(eye.x-this.at.x,eye.z-this.at.z)>(lavish?3:lite?8:30)){this.at.set(eye.x,level,eye.z);this.k=AZ}
     if(!this.k)return
     const n=jump?AZ:AZ/8,p=this.at,d=this.next,half=T.DataUtils.toHalfFloat
     for(let i=0;i<n&&this.k>0;i++){

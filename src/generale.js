@@ -8,6 +8,7 @@
 import * as T from 'three'
 import {bareShadow,shadowTarget} from './sun-cache.js'
 import {lite} from './leggero.js'
+import {razza} from './cantina.js'
 
 const OMBRA={ombra:1} // a shadow map: depth and nothing else
 const kind=(type,format=T.RGBAFormat,more={})=>({type,format,depthBuffer:false,...more}),HALF=kind(T.HalfFloatType),BYTES=kind(T.UnsignedByteType)
@@ -64,7 +65,7 @@ function posa(r,o,m){
   const p=r.properties.get(m).currentProgram,A=o.geometry?.attributes;if(!A)return ''
   const names=p?Object.keys(p.getAttributes()).filter(n=>!n.startsWith('gl_')&&!n.startsWith('instance')):Object.keys(A)
   let t=(o.isInstancedMesh?'n':'')+(o.instanceColor?'c':'')
-  for(const n of names){const a=A[n],q=a?.data??a;t+='|'+n+(a?a.itemSize+(q.array?.constructor.name??'')+(a.normalized?'n':'')+(a.data?q.stride:'')+'/'+(q.meshPerAttribute??''):'-')}
+  for(const n of names){const a=A[n],q=a?.data??a;t+='|'+n+(a?a.itemSize+(razza(q)?.name??'')+(a.normalized?'n':'')+(a.data?q.stride:'')+'/'+(q.meshPerAttribute??''):'-')}
   return t
 }
 // How it blends with what is there, and which colours it writes.

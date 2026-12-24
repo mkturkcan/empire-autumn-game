@@ -6,6 +6,7 @@
 // Usage: node tools/memory.mjs <road> [d:weather]      Env: TOP rows per list (28), SCALE (1.4125, the largest), SECS driven (6), WIDTH, HEIGHT, DPR, QS.
 // A phone: TOUCH=1 WIDTH=844 HEIGHT=390 DPR=3 SCALE=.7 QS="lite=1&metal=1&power=.3"
 // AUTOPSY=1 deletes textures, targets, buffers kind by kind at the end and shows what each really occupied.
+// MIN=4096 counts smaller arrays too (131072); FILES=1 sums them up by file of src/ as well; WORKERS=1 what each worker holds.
 // USED=1 drives all four weathers and both views as well and lists textures that no draw ever bound (SPOTS=d,d,...).
 // One page beside other tools (shared lock), about a minute. Its times mean nothing.
 import {execFileSync} from 'node:child_process'
@@ -25,17 +26,18 @@ async function processes(label){
 try{
   const page=await browser.newPage({viewport:{width:W,height:H},deviceScaleFactor:+(process.env.DPR||1),...process.env.TOUCH?{isMobile:true,hasTouch:true,screen:{width:W,height:H}}:{}}),cdp=await page.context().newCDPSession(page)
   page.on('pageerror',e=>console.log('page error',String(e).slice(0,300)))
+  if(process.env.MIN)await page.addInitScript(n=>{window.__min=n},+process.env.MIN)
   await page.addInitScript(()=>{
     const M=window.__mem={arrays:[],images:[],tex:new Map(),buf:new Map(),rb:new Map()}
     Error.stackTraceLimit=30
     const where=()=>{const l=new Error().stack.split('\n').slice(3).map(s=>s.match(/at (?:async )?(?:new )?(\S+) .*\/src\/([\w-]+\.js)[^:]*:(\d+)/)||s.match(/at ().*\/src\/([\w-]+\.js)[^:]*:(\d+)/)).filter(Boolean).map(m=>`${m[2]}:${m[3]} ${m[1].replace(/.*\./,'')}`);return l.slice(0,3).join(' < ')||'?'}
-    const note=o=>{const b=o.buffer??o;if(b.byteLength>=131072)M.arrays.push([new WeakRef(b),b.byteLength,where()]);return o}
+    const note=o=>{const b=o.buffer??o;if(b.byteLength>=(window.__min??131072))M.arrays.push([new WeakRef(b),b.byteLength,where()]);return o}
     for(const n of ['Float32Array','Uint8Array','Uint16Array','Uint32Array','Int16Array','Int32Array','Int8Array','Uint8ClampedArray','Float64Array']){
       const C=window[n],P=new Proxy(C,{construct(t,a,nt){const o=Reflect.construct(t,a,nt===P?t:nt);return a[0] instanceof ArrayBuffer?o:note(o)}})
       window[n]=P;Object.defineProperty(C.prototype,'constructor',{value:P,configurable:true,writable:true})}
-    const ab=Response.prototype.arrayBuffer;Response.prototype.arrayBuffer=async function(){const s=where(),b=await ab.call(this);if(b.byteLength>=131072)M.arrays.push([new WeakRef(b),b.byteLength,s+' fetch '+this.url.split('/').slice(-2).join('/')]);return b}
+    const ab=Response.prototype.arrayBuffer;Response.prototype.arrayBuffer=async function(){const s=where(),b=await ab.call(this);if(b.byteLength>=(window.__min??131072))M.arrays.push([new WeakRef(b),b.byteLength,s+' fetch '+this.url.split('/').slice(-2).join('/')]);return b}
     for(const C of [window.CanvasRenderingContext2D,window.OffscreenCanvasRenderingContext2D]){if(!C)continue;const f=C.prototype.getImageData;C.prototype.getImageData=function(...a){const o=f.apply(this,a);M.arrays.push([new WeakRef(o.data.buffer),o.data.byteLength,where()+' getImageData']);return o}}
-    const seen=o=>{if(!o||typeof o!=='object')return;if(ArrayBuffer.isView(o)){if(o.byteLength>=131072)M.arrays.push([new WeakRef(o.buffer),o.buffer.byteLength,'from the worker']);return}for(const v of Array.isArray(o)?o:Object.values(o))seen(v)}
+    const seen=o=>{if(!o||typeof o!=='object')return;if(ArrayBuffer.isView(o)){if(o.byteLength>=(window.__min??131072))M.arrays.push([new WeakRef(o.buffer),o.buffer.byteLength,'from the worker']);return}for(const v of Array.isArray(o)?o:Object.values(o))seen(v)}
     const Wk=window.Worker;window.Worker=class extends Wk{constructor(...a){super(...a);this.addEventListener('message',e=>{try{seen(e.data)}catch{}})}}
     const img=(o,w)=>{M.images.push([new WeakRef(o),w]);return o}
     const cib=window.createImageBitmap;window.createImageBitmap=async function(...a){const s=where();return img(await cib.apply(this,a),s+' bitmap')}
@@ -72,6 +74,14 @@ try{
   await page.evaluate(()=>{for(let i=0;i<3;i++)gc()});await page.waitForTimeout(1500)
   await processes('after collecting garbage')
   const heap=await cdp.send('Runtime.getHeapUsage')
+  // each worker has a world of its own: scripts, arrays, garbage
+  if(process.env.WORKERS){
+    const found=[],answers=new Map();cdp.on('Target.attachedToTarget',e=>found.push(e));cdp.on('Target.receivedMessageFromTarget',e=>{const m=JSON.parse(e.message);answers.get(e.sessionId+m.id)?.(m.result??m.error)})
+    await cdp.send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:false,flatten:false});await page.waitForTimeout(800);let id=0
+    const ask=(s,method,params={})=>new Promise(ok=>{const n=++id;answers.set(s+n,ok);cdp.send('Target.sendMessageToTarget',{sessionId:s,message:JSON.stringify({id:n,method,params})}).catch(()=>ok(null));setTimeout(()=>ok(null),9000)})
+    for(const {sessionId:s,targetInfo:t} of found){const a=await ask(s,'Runtime.getHeapUsage');await ask(s,'HeapProfiler.collectGarbage');const z=await ask(s,'Runtime.getHeapUsage');const name=(await ask(s,'Runtime.evaluate',{expression:'self.name'}))?.result?.value
+      console.log(`worker ${name||t.title||t.url.slice(0,60)}: objects ${mb(a?.usedSize||0)} MB, after collecting ${mb(z?.usedSize||0)} of ${mb(z?.totalSize||0)} reserved, arrays ${mb(a?.backingStorageSize||0)}, after collecting ${mb(z?.backingStorageSize||0)}`)}
+  }
   console.log(`JavaScript objects ${mb(heap.usedSize)} MB of ${mb(heap.totalSize)} reserved, array buffers ${mb(heap.backingStorageSize||0)} MB, DOM ${mb(heap.embedderHeapUsedSize||0)} MB`)
   const got=await page.evaluate(()=>{
     const {game,app}=window,M=window.__mem,r=game.r,rows=(list,size)=>{const by=new Map();for(const [k,n] of list){const e=by.get(k)||[0,0];e[0]+=n;e[1]++;by.set(k,e)}return [...by].sort((a,b)=>b[1][0]-a[1][0]).map(([k,[n,c]])=>[k,n,c])}
@@ -115,7 +125,8 @@ try{
   }
   const show=(title,rows)=>console.log(`\n${title}\n`+rows.slice(0,TOP).map(([k,n,c])=>`  ${mb(n).padStart(6)} MB  × ${String(c).padEnd(4)} ${k}`).join('\n'))
   console.log(`GPU: textures ${mb(got.texSum)} MB in ${got.texCount}, buffers ${mb(got.buf)} MB in ${got.bufCount}, renderbuffers ${mb(got.rb)} MB; three.js counts ${JSON.stringify(got.info)}`)
-  show(`ARRAYS STILL ALIVE, ${mb(got.liveSum)} MB in pieces of 128 KB and more, by the line that made them`,got.live)
+  show(`ARRAYS STILL ALIVE, ${mb(got.liveSum)} MB in pieces of ${(+process.env.MIN||131072)/1024} KB and more, by the line that made them`,got.live)
+  if(process.env.FILES){const by=new Map();for(const [k,n,c] of got.live){const f=k.split(' ')[0].split(':')[0]||'?',e=by.get(f)??[0,0];e[0]+=n;e[1]+=c;by.set(f,e)}show('THE SAME BY FILE',[...by].sort((a,b)=>b[1][0]-a[1][0]).map(([k,[n,c]])=>[k,n,c]))}
   show(`IMAGES STILL HELD, ${mb(got.imageSum)} MB decoded`,got.images)
   show(`ARRAYS REACHABLE FROM THE GAME, ${mb(got.heldSum)} MB, by owner`,got.held)
   if(idle)show(`ON THE GPU, BUT BOUND BY NO DRAW in the drives above, ${mb(got.unusedSum)} MB`,got.unused)

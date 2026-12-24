@@ -23,7 +23,10 @@ import * as minuterie from './minuterie.js'
 import {buildingMaterial,signAtlas,L,C} from './real-casa.js'
 import {suolo} from './suolo.js'
 import {platzMaterial} from './platz.js'
-import {lite,rich} from './leggero.js'
+import {lite,rich,lavish,apparecchio} from './leggero.js'
+import {frei} from './frei.js'
+import {satt} from './cantina.js'
+import {posto,Elenco} from './elenco.js'
 import {calpesta,basso} from './calpesto.js'
 import {specialStructure,summitGrounds} from './real-special.js'
 import {yardProps,villageStreets,blob,recinti,poi,accosto,primo,buche,passi} from './real-yard.js'
@@ -78,23 +81,17 @@ const pick=(arr,h)=>arr[Math.min(arr.length-1,Math.floor(h*arr.length))]
 const wpick=(list,h)=>{let t=0;for(const [w] of list)t+=w;let a=h*t;for(const e of list){a-=e[0];if(a<=0)return e[1]}return list[list.length-1][1]}
 
 // ---- packed mesh builder: position f32, normal i8, uv f32 (world metres), tint u8, info u8
-// arrays that one mesh has outgrown serve the next one of that size, until the
-// building is done: fresh memory costs more than the work that fills it
-const scorta=new Map()
 export class Mesh{
-  // packed as they come, in typed arrays that double when full: a village is
+  // packed as they come, in typed arrays that grow (elenco.js): a village is
   // two million vertices
   // diviso: windows and doors apart, as g.finestre, and the shop panes, as
   // g.vetrine, each for its own program (buildingMaterial in real-casa.js)
-  constructor(ox=0,oz=0,diviso=false){this.ox=ox;this.oz=oz;this.count=0;this.idx=[];this.cap=0;this.ni=0;this.diviso=diviso}
+  constructor(ox=0,oz=0,diviso=false){this.ox=ox;this.oz=oz;this.count=0;this.idx=new Elenco(Uint32Array);this.cap=0;this.ni=0;this.diviso=diviso}
   grow(){
-    const c=this.cap,n=c?c*2:1024,b=scorta.get(n)?.pop()??[new Float32Array(n*3),new Int8Array(n*4),new Float32Array(n*2),new Uint8ClampedArray(n*4),new Uint8Array(n*4)]
-    if(c){
-      const a=[this.pos,this.nrm,this.uv,this.tint,this.info];for(let k=0;k<5;k++)b[k].set(a[k])
-      if(!scorta.size)setTimeout(()=>scorta.clear(),0)
-      scorta.has(c)?scorta.get(c).push(a):scorta.set(c,[a])
-    }
-    this.pos=b[0];this.nrm=b[1];this.uv=b[2];this.tint=b[3];this.info=b[4];this.cap=n
+    const n=this.cap?Math.ceil(this.cap*(this.cap<4096?1.5:1.25)):1024
+    if(this.cap){this.pos=posto(this.pos,n*3);this.nrm=posto(this.nrm,n*4);this.uv=posto(this.uv,n*2);this.tint=posto(this.tint,n*4);this.info=posto(this.info,n*4)}
+    else{this.pos=new Float32Array(n*3);this.nrm=new Int8Array(n*4);this.uv=new Float32Array(n*2);this.tint=new Uint8ClampedArray(n*4);this.info=new Uint8Array(n*4)}
+    this.cap=n
   }
   vtx(p,n,u,v,S,iy,iz){
     const i=this.count++;if(i>=this.cap)this.grow()
@@ -145,16 +142,16 @@ export class Mesh{
   // Under such a roof one sees less of the sky: the wall behind is darker than the rail before it. The faces are cut along the edges of that room, and what lies
   // inside carries its shade in the paint flag, which says only 0, 1, 254 and 255: 2–112 and 143–253 were free. No attribute and no program more.
   ombreggia(){
-    const S=this.case||[0],I=this.idx,per=[],out=[],buio=new Map();for(const r of this.ripari)(per[r.k]??=[]).push(r)
+    const S=this.case||[0],I=this.idx.a,N=this.idx.length,per=[],out=new Elenco(Uint32Array),buio=new Map();for(const r of this.ripari)(per[r.k]??=[]).push(r)
     let k=0
-    for(let t=0;t<I.length;){
-      const a=I[t],b=I[t+1],c=I[t+2],due=I[t+3]===a&&t+5<I.length;while(k+1<S.length&&a>=S[k+1])k++
+    for(let t=0;t<N;){
+      const a=I[t],b=I[t+1],c=I[t+2],due=I[t+3]===a&&t+5<N;while(k+1<S.length&&a>=S[k+1])k++
       const p=due&&I[t+4]===c?[a,b,c,I[t+5]]:due&&I[t+5]===b?[a,I[t+4],b,c]:[a,b,c],m=p.length===4?6:3,V=per[k]
       let q=[p];if(V&&!ASCIUTTE.has(this.info[a*4]))for(const r of V)q=q.flatMap(z=>this.taglia(z,r,buio))
       if(q.length===1&&q[0]===p)for(let j=0;j<m;j++)out.push(I[t+j]);else for(const z of q)for(let j=2;j<z.length;j++)out.push(z[0],z[j-1],z[j])
       t+=m
     }
-    this.idx=out;const T4=this.tint
+    frei(I);this.idx=out;const T4=this.tint
     for(const [i,s] of buio){const v=Math.round(110*s);if(v)T4[i*4+3]=T4[i*4+3]>127?253-v:2+v}
   }
   // one face against one roof: the same face back, or its pieces
@@ -189,14 +186,15 @@ export class Mesh{
   geometry(){
     if(!this.idx.length)return null
     if(this.ripari){if(this.finestre){this.finestre.ripari=this.ripari;this.finestre.case=this.caseF}this.ombreggia()}
-    const g=new T.BufferGeometry(),n=this.count
-    g.setAttribute('position',new T.BufferAttribute(this.pos.slice(0,n*3),3))
-    g.setAttribute('nrm',new T.BufferAttribute(this.nrm.slice(0,n*4),4,true))
-    g.setAttribute('wuv',new T.BufferAttribute(this.uv.slice(0,n*2),2))
-    g.setAttribute('tint',new T.BufferAttribute(new Uint8Array(this.tint.subarray(0,n*4)),4,true))
-    g.setAttribute('info',new T.BufferAttribute(this.info.slice(0,n*4),4,false))
-    g.setIndex(n>65535?new T.Uint32BufferAttribute(this.idx,1):new T.Uint16BufferAttribute(this.idx,1))
-    this.pos=this.nrm=this.uv=this.tint=this.info=null;this.idx=[]
+    const g=new T.BufferGeometry(),n=this.count,I=this.idx.fine()
+    g.setAttribute('position',new T.BufferAttribute(posto(this.pos,n*3),3))
+    g.setAttribute('nrm',new T.BufferAttribute(posto(this.nrm,n*4),4,true))
+    g.setAttribute('wuv',new T.BufferAttribute(posto(this.uv,n*2),2))
+    g.setAttribute('tint',new T.BufferAttribute(new Uint8Array(posto(this.tint,n*4).buffer),4,true))
+    g.setAttribute('info',new T.BufferAttribute(posto(this.info,n*4),4,false))
+    g.setIndex(new T.BufferAttribute(n>65535?I:Uint16Array.from(I),1));if(n<=65535)frei(I)
+    g.userData.sola=true // (nobody else has these lists: cantina.js)
+    this.pos=this.nrm=this.uv=this.tint=this.info=null;this.idx=new Elenco(Uint32Array)
     g.computeBoundingSphere()
     if(this.diviso){g.divisa=true;g.finestre=this.finestre?.geometry();g.vetrine=this.vetrine?.geometry()}
     return g
@@ -208,7 +206,7 @@ const ASCIUTTE=new Set([33,37,39,40,43,45,47,48,49,58])
 // Cells of 24 m, on roads of 15 km hundreds of them, and all together one draw (quartiere.js; built at the end of real-luoghi.js, with the atlas of the small
 // prints). Every near writer X carries the one of the place it stands at as X.Y, or null where the road is too far away for it ever to be seen.
 const PASSO=24;export const minuzie=new Map()
-export const minuta=(x,z)=>{if(lite&&!rich)return null;const i=Math.floor(x/PASSO),j=Math.floor(z/PASSO),k=i+','+j;let c=minuzie.get(k);if(!c)minuzie.set(k,c=new Mesh((i+.5)*PASSO,(j+.5)*PASSO));return c}
+export const minuta=(x,z)=>{if(lite&&!lavish)return null;const i=Math.floor(x/PASSO),j=Math.floor(z/PASSO),k=i+','+j;let c=minuzie.get(k);if(!c)minuzie.set(k,c=new Mesh((i+.5)*PASSO,(j+.5)*PASSO));return c}
 // What FACADE's carpenters make (infissi.js, gronde.js, minuterie.js) is drawn on top of the plain house, and the finest of it only where the road sees that wall
 // from within 38 m: a back wall keeps what it had.
 const fa={...infissi,...gronde,...minuterie},{finestra,persiane,porta}=infissi,{canale,pluviale,mensola,rampa,cornice}=gronde
@@ -1751,7 +1749,7 @@ const CELL=120,NEAR_CELL=60
 const FAR_BAND=[118,165],NEAR_BAND=[62,95] // metres from the car over which a point changes its level (cambio.js)
 // Near parts are built only where a car can get close enough to see them, 15 m off the road included. (Until Dec 23 up to 177 m from the road, for every machine:
 // on a phone they end at 62 m from the car.) SEMPLICE: from there on a house has the simple form for both levels.
-const VICINI=NEAR_BAND[1]*LARGO+15,SEMPLICE=150*Math.min(1,LARGO)
+const VICINI=apparecchio.houses?NEAR_BAND[1]*LARGO+15:-1e3,SEMPLICE=apparecchio.houses?150*Math.min(1,LARGO):-1
 // a house of the map in the way of the straight run past the road's ends
 const sulTratto=p=>p.some((a,i)=>{const b=p[(i+1)%p.length],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/1.5)||1
   for(let k=0;k<n;k++){const q=presso(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n);if((q.d<1||q.d>real.length-1)&&q.dist<PAVE+1.2)return true}return false})
@@ -1849,7 +1847,7 @@ export function* erigiCase(u){
     const X=[...cells.values()].map(c=>c.ox),Z=[...cells.values()].map(c=>c.oz);centro.set(Math.round((Math.min(...X)+Math.max(...X))/2),0,Math.round((Math.min(...Z)+Math.max(...Z))/2))
   }
   for(const [key,c] of cells){
-    yield
+    yield satt()
     let gd=c.D.geometry(),gf=c.F.geometry(),gg=c.G.geometry()
     // The light game draws the far shells of the whole road at once, and its drives (quartiere.js).
     if(lite){
@@ -1872,7 +1870,7 @@ export function* erigiCase(u){
     if(gg){calpesta(gg,c.ox,c.oz);const m=new T.Mesh(gg,ground);m.position.set(c.ox,0,c.oz);m.name='Drives and pads • '+key;m.layers.set(7);root.add(m);meshes.push(m)} // flat ground: main camera only, no mirror, probe or shadow
   }
   for(const [key,c] of nears){
-    yield
+    yield satt()
     const gx=c.X.geometry();if(!gx)continue
     const lod=new Passaggio(u),y0=gx.boundingSphere.center.y;lod.name='Building detail • '+key;lod.position.set(c.ox,y0,c.oz)
     const a=new T.Mesh(gx,material);a.name='near';a.position.y=-y0

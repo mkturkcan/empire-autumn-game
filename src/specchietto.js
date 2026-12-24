@@ -1,9 +1,9 @@
 import * as T from 'three'
 import {CHUNK,real} from './route.js'
-import {lite,rich} from './leggero.js'
+import {lite,lavish} from './leggero.js'
 import {solo} from './cambio.js'
 import {STRIDE,CESPO} from './scatter.js'
-import {suolo} from './suolo.js'
+import {suolo,materia} from './suolo.js'
 import {fleetKey} from './fleet.js'
 
 // Specchietto (a small mirror): what the light game draws into the mirror of the wet road and into the cube round the car. Both used to draw the whole
@@ -82,7 +82,7 @@ function net(fine){
   return reti[+fine]=new T.BufferAttribute(new Uint16Array(idx),1)
 }
 // The three forms of a shrub in there (cespo.js): metres high at size one, and how much wider than a young maple of that height. (Each has its own width besides.)
-const ALTI=[1.75,2.1,.65],FOLTI=[.91,.66,1.86]
+const ALTI=[1.75,2.1,.65],FOLTI=[.91,.66,1.86],ARBUSTI=720 // (720: room for so many cards of brush, 80 bytes each; at NY-73 2100 there are the most)
 export class Specchietto{
   constructor(){
     this.root=new T.Scene();this.root.name='Specchietto';this.root.matrixWorldAutoUpdate=false
@@ -296,7 +296,7 @@ export class Specchietto{
     const {hypot}=Math,e=cam.matrixWorld.elements,l=hypot(e[8],e[10])||1,fx=-e[8]/l,fz=-e[10]/l
     let m=this.siepe
     if(!m){
-      m=this.siepe=new T.InstancedMesh(W.geometry,W.material,400);m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(1200),3);m.name='Brush, for the mirrors';m.layers.mask=W.layers.mask;m.renderOrder=W.renderOrder
+      m=this.siepe=new T.InstancedMesh(W.geometry,W.material,ARBUSTI);m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(3*ARBUSTI),3);m.name='Brush, for the mirrors';m.layers.mask=W.layers.mask;m.renderOrder=W.renderOrder
       m.frustumCulled=m.matrixAutoUpdate=m.matrixWorldAutoUpdate=false;m.count=0;m.seen=null
     }
     m.material=W.material
@@ -307,12 +307,12 @@ export class Specchietto{
       if(own.length)for(let k=Math.floor((d-75)/CHUNK);k<=Math.floor((d+75)/CHUNK);k++){
         if(!N.landscape.grove?.has(k))continue
         const I=N.landscape.get('grove',k)
-        for(let j=0;j<I.length&&n<399;j+=STRIDE){
+        for(let j=0;j<I.length&&n<ARBUSTI-1;j+=STRIDE){
           const form=I[j+19]-CESPO;if(!(form>=0&&form<3))continue
           const dx=I[j+12]-at.x,dz=I[j+14]-at.z,f=dx*fx+dz*fz
           if(f<-4||f>68||Math.abs(dx*fz-dz*fx)>4+1.1*Math.max(0,f))continue
           // (none on steep rock: there one sees its whole outline against the bare face, like a sticker)
-          const x=I[j+12],z=I[j+14];if(hypot(suolo(x+.8,z)-suolo(x-.8,z),suolo(x,z+.8)-suolo(x,z-.8))>.95)continue
+          const x=I[j+12],z=I[j+14];if(hypot(suolo(x+.8,z)-suolo(x-.8,z),suolo(x,z+.8)-suolo(x,z-.8))-(materia(x,z)==='rock'?.95:1.22)>0)continue
           const h=Math.abs(I[j+12]*7.13+I[j+14]*3.71),q=own[Math.floor(h*3.3)%own.length],o=16*n,p=16*q
           for(let b=0;b<16;b++)M[o+b]=F[p+b]
           const tall=(M[o+4]-.84)*M[o+5];M[o+6]=.5*tall;M[o]*=.84*FOLTI[form]*hypot(I[j],I[j+1],I[j+2])/I[j+5]
@@ -351,7 +351,7 @@ export class Specchietto{
     for(let i=from;i<list.length;i++){const m=list[i],b=palla(m);if(b!==LATI&&Math.hypot(near(b,0,at.x),near(b,2,at.z))>500)continue;list[n++]=m;where.set(m,b)} // (a house is four points wide at that distance)
     list.length=n
     // (the strong machine draws all sides in every picture, 384 points each: there ten crowns behind each other, each lit for nothing, cost more than their corners twice)
-    this.trees(g.nature.filare,at,PAINT,list,rich?null:g.nature.carte?.one,true);this.passing(g,at,list)
+    this.trees(g.nature.filare,at,PAINT,list,lavish?null:g.nature.carte?.one,true);this.passing(g,at,list)
     if(g.u.under.value>.01)list.push(g.tunnels.root)
     // (specchio.js asks before each side)
     this.root.lato=k=>{this.root.children=list.filter(o=>{const b=where.get(o);return !b||vede(b,k,at)})}

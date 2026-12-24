@@ -11,6 +11,7 @@ import {real,routeName} from './route.js'
 import {SIDE,TILE,LONG,ROWS} from './crepe.js'
 import {strewn} from './leggero.js'
 import {solchiGLSL} from './solchi.js'
+import {pressoGLSL} from './presso.js'
 
 const f=x=>x.toFixed(6),lum='vec3(.3,.59,.11)'
 // The tint of the soil beside the road (soilTint of lieve.js, which cannot be imported here: the two hang in one ring of modules).
@@ -54,7 +55,7 @@ float riga(float e,float w,float px){return sat(.5+(w-e)/px)*min(1.,2.6*max(w,0.
 vec2 traversa(float x,float row,float px){vec4 w=textureLod(crepe,vec2(x*${f(1/LONG)}+.5,(mod(row,${ROWS}.)+.5)/${ROWS}.),clamp(log2(px*${f(SIDE/LONG)}),0.,4.));return vec2(w.b*.5-.25,w.a);}
 `
 
-export const stradaRicca=/*glsl*/`
+export const stradaRicca=pressoGLSL+/*glsl*/`
 uniform sampler2D weather,mirrorMap,mantoColour,mantoDetail,crepe,gravelMap,snowMap;
 uniform highp sampler2DArray groundMap;
 uniform float groundGain[10],groundReady;
@@ -72,6 +73,14 @@ vec2 rings(vec2 p,float t,float seed){
   float r=length(q),x=(r-.3*life*(1.4-.4*life))*58.;
   return q/max(r,.03)*sin(x)*exp(-x*x*.05)*sq(1.-life)*smoothstep(0.,.05,life)*step(fract(h*71.3),.25+.75*rain)*(.16+1.5*sq(sq(fract(h*913.7))));
 }
+// A lamp in the water, l the way to it. What looks at the eye from the flanks of the stones lies along the line of sight: narrow across it, long toward the eye.
+uniform vec4 lampSeats[7],lampSides[7]; // where the lamps of each car sit (lamp-field.js)
+float colonna(vec3 l,vec3 v,vec3 n,float a2){
+  float r2=dot(l,l);l*=inversesqrt(r2);
+  vec3 h=safeNorm(v+l);float nh=sat(dot(n,h)),x=dot(h,safeNorm(cross(n,v))),nl=max(dot(n,l),0.);
+  x*=x;nh*=nh;float g=x/(.3*a2)+max(0.,1.-nh-x)/(3.4*a2)+nh;
+  return (.02+.98*pow(1.-sat(dot(v,h)),5.))*nl/(a2*g*g*(.06+nl+max(dot(n,v),.02))*(.5+r2));
+}
 // The dark under a car. q: metres across and along it.
 float sotto(vec2 q){
   q=abs(q);
@@ -83,13 +92,13 @@ float piedi(vec2 q,vec4 a){return 1.-.5*(1.-smoothstep(.04,.36,length(max(vec2(a
 void main(){
   vec3 n=safeNorm(N),v=cameraPosition-P;
   float dist=length(v),lane=abs(coord.x),d=coord.y;v/=max(dist,.01);
-  vec2 dX=dFdx(coord),dY=dFdy(coord),at=vec2(coord.x,d-400.*floor(d/400.));
+  vec2 dX=dFdx(presso),dY=dFdy(presso),at=vec2(coord.x,giro(400.));
   // across and along the road, as they lie in the world
-  vec3 c1=cross(dFdy(P),n),c2=cross(n,dFdx(P)),tanX=c1*dX.x+c2*dY.x,tanY=c1*dX.y+c2*dY.y;
+  vec3 c1=cross(dFdy(gaze),n),c2=cross(n,dFdx(gaze)),tanX=c1*dX.x+c2*dY.x,tanY=c1*dX.y+c2*dY.y;
   float tb=inversesqrt(max(1e-12,max(dot(tanX,tanX),dot(tanY,tanY))));tanX*=tb;tanY*=tb;
   vec4 slow=texture2D(fields,vec2(coord.x*.017+.37,d*.0029)),shape=texture2D(fields,coord*vec2(.044,.018)),top=texture2D(weather,coord*vec2(.087,.071)),mid=texture2D(fields,vec2(coord.x*.13+.7,d*.031)),tiny=texture2D(fields,coord*vec2(1.7,.9));
   float inside=max(paint.r,max(paint.g,paint.b)),large=(top.r-.5)*.55+(shape.z-.5)*.45,shoulder=smoothstep(3.63,4.52,lane+.19*large),inLane=1.-shoulder;
-  float fw=max(.002,fwidth(coord.x)),paa=max(fwidth(d),fw),px=max(.0012,fw),pd=max(.0012,fwidth(d));
+  float fw=max(.002,fwidth(coord.x)),pd=max(.0012,fwidth(presso.y)),paa=max(pd,fw),px=max(.0012,fw);
   // Overlay contracts, each with its own age: 0 black and new, 1 old, pale, cracked and patched.
   float dc=d+coord.x*.011+.07*(mid.r-.5),segK=floor(dc/520.),cut=520.*segK+520.*(.15+.7*hash21(vec2(segK,31.7))),seg=dc<cut?segK-1.:segK,age=hash21(vec2(seg,13.1));
   age=age*age*(3.-2.*age);
@@ -179,7 +188,7 @@ void main(){
   base=mix(base,vec3(.0215,.0212,.0216)+.007*top.g,tar*.95);
   rough=mix(rough,.42+.14*(top.b-.5),tar);hS=mix(mix(hS,.05,crack),.5,tar*.8);
   if(gravel>.001){
-    vec2 q=vec2(coord.x,d-220.*floor(d/220.))/2.2;vec3 stones=textureGrad(gravelMap,q,dX/2.2,dY/2.2).rgb*4.2;
+    vec2 q=vec2(coord.x,giro(220.))/2.2;vec3 stones=textureGrad(gravelMap,q,dX/2.2,dY/2.2).rgb*4.2;
     if(vivo){
       // The shoulder: sand and dust, single stones in it (from the scan of the litter on gravel: what stands high there and is grey), toward the verge its earth, and under trees its
       // litter, in tongues. The verge goes on at 4.6 m with the same scans (lieve.js).
@@ -209,7 +218,7 @@ void main(){
   if(wet>.01){
     float steep=smoothstep(.006,.045,abs(tanY.y)),low=sat(-coord.x*sign(tanX.y)*.3)*smoothstep(.004,.04,abs(tanX.y)),sway=.22*(shape.x-.5),rain5=sat(rain*5.);
     float ruts=(exp(-sq((lane-1.15+sway)*3.1))+exp(-sq((lane-2.79+sway)*3.1)))*inLane,brim=smoothstep(3.3,3.95,lane)*(1.-smoothstep(4.05,4.35,lane)),still=max(smoothstep(2.6,3.3,lane),.7*smoothstep(9.,30.,dist));
-    float mm=(shape.y-.5)*20.+(top.g-.46)*mix(14.,3.,still)+(top.r-.5)*mix(6.,1.2,still)-9.2-1.3*(1.-smoothstep(0.,.9,lane))+ruts*(3.2+5.2*smoothstep(.2,.9,age))+brim*(5.2+2.*low)+low*3.4-steep*(5.5-3.*brim)+4.8*rain-4.*(1.-damp)-(1.-rain5)*3.4*(1.-smoothstep(2.,3.1,lane));
+    float mm=(shape.y-.5)*20.+(top.g-.46)*mix(14.,3.,still)+(top.r-.5)*mix(6.,1.2,still)-3.6-1.3*(1.-smoothstep(0.,.9,lane))+ruts*(3.2+5.2*smoothstep(.2,.9,age))+brim*(5.2+2.*low)+low*3.4-steep*(5.5-3.*brim)+4.8*rain-4.*(1.-damp)-(1.-rain5)*3.4*(1.-smoothstep(2.,3.1,lane));
     // (on the shoulder it stands in hollows of its own, not along the edge of the road)
     if(vivo)mm+=gravel*(24.*(morso.b-.5)+7.*(tiny.g-.5)-3.-5.2*brim-3.*smoothstep(4.35,4.6,lane));
     // (a stone that rises out of the water, or a pit that is full, shows as such only where it is several points wide: six metres off they were single dots along the rim
@@ -248,7 +257,7 @@ void main(){
   float leaf=0.;
   if(snowCover<.5&&inside<.5&&dist<90.){
     float heap=smoothstep(.36,.62,textureLod(fields,vec2(coord.x*.06+.3,d*.021),0.).g),berm=smoothstep(3.1,4.1,lane);
-    float much=(.07+(.72*berm+.12*smoothstep(3.95,4.25,lane))*berm+.2*rainCloud*berm)*(.36+.9*heap)*(1.-.7*tracksOf(lane))*(1.-smoothstep(5.5,7.,lane))*(1.-.95*${altiGLSL('P.y')})${strewn?'*smoothstep(38.,60.,dist)':''}*(1.-.65*(1.-smoothstep(.07,.2,abs(lane-3.937)))); // (wind and wheels keep the white line clear)
+    float much=(.07+(.72*berm+.12*smoothstep(3.95,4.25,lane))*berm+.2*rainCloud*berm)*(.36+.9*heap)*(1.-.7*tracksOf(lane))*(1.-smoothstep(5.5,7.,lane))*(1.-.95*${altiGLSL('P.y')})${strewn?'*smoothstep(11.,30.,dist)':''}*(1.-.65*(1.-smoothstep(.07,.2,abs(lane-3.937)))); // (wind and wheels keep the white line clear)
     vec4 l=textureGrad(groundMap,vec3(at*.5,1.),dX*.5,dY*.5);
     leaf=smoothstep(1.01-much,1.1-much,l.a+.35*tiny.r)*(1.-smoothstep(55.,90.,dist))*min(1.,40.*much)*groundReady; // (until its scan has come its height is one all over: for the first seconds the whole road lay under brown leaves)
     vec3 lc=l.rgb*groundGain[1];lc=mix(vec3(dot(lc,${lum})),lc,.8)*(.55+.75*smoothstep(.2,.8,l.a));
@@ -259,7 +268,7 @@ void main(){
   if(snowCover>.01&&inside<.5){
     // The ploughed winter road (neve.js), its crumbs from the scan of snow on asphalt.
     const mat2 storto=mat2(.96,.28,-.28,.96);
-    vec2 q=storto*vec2(coord.x,d-200.*floor(d/200.))*.5,qx=storto*dX*.5,qy=storto*dY*.5;
+    vec2 q=storto*vec2(coord.x,giro(200.))*.5,qx=storto*dX*.5,qy=storto*dY*.5;
     crumbs=textureGrad(snowMap,q,qx,qy).rgb;
     float solco,cm=fanghiglia(coord,crumbs,solco),p=length(fwidth(coord))*.7,orma=0.,apre=lane>2.4?1.-argine(P.xz):0.,bocca=apre*smoothstep(2.4,3.5,lane),fango=0.;
     if(bocca>0.){vec2 m=imbocco(P.xz,dot(crumbs,vec3(.3,.59,.11)));cm=mix(cm,m.x,bocca);fango=m.y;solco=mix(solco,.45,bocca);}
@@ -353,9 +362,21 @@ void main(){
     }
     vec2 uc=clamp(uv,.002,.998),gx=vec2(wide,0.),gy=vec2(0.,max(span*.6,wide));
     vec3 env=clip.w<.01?bounce*mix(1.,.4,forest):!eye?textureGrad(mirrorMap,uc,vec2(max(wide,.6*span),0.),vec2(0.,span)).rgb:textureGrad(mirrorMap,uc,gx,gy).rgb*.42+textureGrad(mirrorMap,vec2(uc.x,max(.002,uc.y-span*.8)),gx,gy).rgb*.34+textureGrad(mirrorMap,vec2(uc.x,min(uc.y+span*.7,max(uc.y,.6))),gx,gy).rgb*.24;
-    float r3=sat(rain*3.),r=(.02+(.58+.34*drowned+.1*r3)*g5+(.03+.04*r3)*graze)*film+mix(.13,1.,g5)*puddle;
+    float r3=sat(rain*3.),r=(.02+(.58+.34*drowned+.1*r3)*g5+(.03+.04*r3)*graze)*film+mix(.34,1.,g5)*puddle;
     r*=(1.-lines*.34*(1.-puddle))*(1.-.6*leaf)*smoothstep(0.,.135,damp)*(1.-.61*shoulder*(1.-puddle))*(1.-smoothstep(500.,900.,dist));
     c=mix(c,env*via,r);
+    if(eye&&lampsOn+brakePower>.01){
+      vec3 lit=vec3(0.),up=safeNorm(n+(nr-n)*.22);float a2=sq(mix(.095,.021,puddle)+.1*(1.-moisture)*(1.-puddle));
+      for(int i=0;i<7;i++){
+        int j=max(i-1,0);vec3 o=i<1?playerPos:cars[j].xyz,ax=i<1?playerDir:axes[j],q=o-P;
+        if(dot(q,q)>14400.)continue;
+        bool nose=dot(cameraPosition.xz-o.xz,ax.xz)>0.;vec4 s=lampSeats[i],w=lampSides[i];vec2 b=nose?lampOutput[i].xy:lampOutput[i].zw;
+        vec3 l=q+ax*(nose?s.x:-s.z)+vec3(0.,nose?s.y:s.w,0.),side=vec3(-ax.z,0.,ax.x)*(nose?w.x:w.y);float t=max(0.,dot(l,nose?-ax:ax))/length(l);
+        // (a lamp throws one way)
+        lit+=(nose?vec3(1.,.92,.78)*(.05+1.5*lampsOn):vec3(1.,.05,.022)*(.05+.42*lampsOn+.85*(i<1?brakePower:cars[j].w)))*t*t*(b.x*colonna(l-side,v,up,a2)+b.y*colonna(l+side,v,up,a2));
+      }
+      c+=lit*max(.5*film,.8*puddle)*(1.-.61*shoulder*(1.-puddle))*(1.+1.6*sat(rain*2.));
+    }
   }else if(slush<.99&&snowCover>.5){
     // (snow draws no mirror, renderer.js: the melt in the tracks takes the tone of the sky)
     vec3 e9=fogTint(safeNorm(vec3(-v.x,max(v.y,.03),-v.z)));
@@ -398,6 +419,13 @@ float grana(vec2 q,vec2 v,float piano,float cella){
   return max(y,0.)*lungo*cella/l;
 }
 `
+// Rain on stone: a film that mirrors what the look meets beyond it, the sky over a face, dark road and wood under it, and the more of it the flatter one looks along the stone. (With a
+// twentieth of the light about it, whichever way it looked, wet rock was only dark: dull as slate in a dry room.) e: how steeply the look goes on from there.
+export const veloGLSL=/*glsl*/`vec3 velo(vec3 v,vec3 n,float r,vec3 amb){
+  float nv=sat(dot(n,v)),e=2.*nv*n.y-v.y;
+  return amb*mix(.2,1.45,smoothstep(-.2-.4*r,.3+.4*r,e))*(.02+(.6-.5*r)*pow(1.-nv,5.));
+}
+`
 export const crostaRicca=/*glsl*/`
 uniform highp sampler2DArray groundMap,groundNormal;
 uniform float groundReady,damp,odometer,groundGain[10];
@@ -412,7 +440,8 @@ flat varying vec3 mean0,mean1;
 flat varying vec4 tilt;
 ${pietraGLSL}${poseGLSL}${luceGLSL}
 // One scan, turned by R, as colour over its mean with height, and its slope turned back into the plane of the face (lean: what the whole picture leans).
-${granaGLSL}vec4 scan(vec2 q,vec2 dx,vec2 dy,mat2 R,float k,vec2 o,float layer,vec3 mean,vec2 lean,out vec2 slope){
+uniform float rain;
+${veloGLSL}${granaGLSL}vec4 scan(vec2 q,vec2 dx,vec2 dy,mat2 R,float k,vec2 o,float layer,vec3 mean,vec2 lean,out vec2 slope){
   vec3 at=vec3(R*q*k+o,layer);
   vec2 a=R*dx*k,b=R*dy*k;
   vec4 c=textureGrad(groundMap,at,a,b);
@@ -575,7 +604,17 @@ void main(){
     snow=max(snow,.94*colma);
   }
   float fell=damp*(1.-snow)*mix(.35,1.,smoothstep(-.5,-.05,n.y)),wet=sat(fell*(.74+.26*skin.y)+water*.85*(1.-snow));
-  col=max(vec3(0.),mix(vec3(dot(col,${lum})),col,1.+.35*fell))*mix(1.,${BEDS?'.42':'.33'},wet*(1.-.5*water));
+  col=max(vec3(0.),mix(vec3(dot(col,${lum})),col,1.+.35*fell))*mix(1.,${BEDS?'.38':'.29'},wet*(1.-.5*water));
+  // On what is steep the rain gathers in sheets, a hand to an arm wide, soft at their edges: the stone under them is darker and its grain drowned, and small waves go down them.
+  // (With a rim of its own each of them was a chalk line.)
+  float corre=0.;vec3 liscia=n;
+  if(fell*rain>.02&&dist<70.){
+    float qx=coord.y+.83*coord.x;
+    corre=smoothstep(.45,.68,.62*texture2D(fields,vec2(qx*.47+.1*slow.r,P.y*.029)).g+.38*texture2D(fields,vec2(qx*1.6+.2*flaw.g,P.y*.07)+.37).r)*smoothstep(.85,.5,n.y)*smoothstep(-.35,0.,n.y)*sat(rain*1.6)*fell*(1.-smoothstep(40.,70.,dist));
+    vec2 onda=texture2D(fields,vec2(qx*2.3,P.y*1.3+clock*.62)).rg-.5;
+    liscia=safeNorm(mix(nr,n,.8)+(vec3(0.,1.,0.)*onda.x+way*onda.y)*.32*(1.-smoothstep(10.,28.,dist)));
+    col*=1.-.38*corre;
+  }
   float lit=sole.x,diff=sat(dot(nr,sun))*smoothstep(-.18,.06,dot(n,sun))*mix(cave,1.,.5);
   vec3 amb=ambientLight(nr,P)*ao,light=amb*mix(.72+.28*skin.y,1.,.2)+keyLight*(diff+.03*ao)*lit,g1=dFdx(nr),g2=dFdy(nr);
   // What the sun throws onto a wall comes back into its recesses and onto the sides turned away from it, a fifth to a third of the light out there. (Without
@@ -584,10 +623,10 @@ void main(){
   volta*=1.-.8*diff*lit;
   if(volta>.03)light+=keyLight*${v3(PIETRA.worn)}*volta*sole.y*(.34+.5*(1.-skin.x))*(1.+1.2*smoothstep(0.,-.7,n.y))*(1.-.7*line); // (a ceiling sees the sunlit ground)
   // (grain finer than a pixel scatters the light: without that every damp block sparkled)
-  float r=min(1.,sqrt(sq(mix(rough,.3,wet*.8))+min(.45,dot(g1,g1)+dot(g2,g2)))),rim;
-  vec3 nf=safeNorm(mix(nr,n,.65*wet));rim=pow(1.-sat(dot(nf,view)),5.); // (water fills the grain)
+  float r=min(1.,sqrt(sq(mix(rough,.3,wet*.8))+min(.45,dot(g1,g1)+dot(g2,g2))));
+  vec3 nf=safeNorm(mix(mix(nr,n,.5*wet),liscia,corre)); // (water fills the grain)
   float gloss=min(.35,pow(max(sat(dot(nr,safeNorm(sun+view))),.001),mix(90.,6.,r))*mix(.5,.03,r)*mix(1.,.12,smoothstep(0.,.3,fell))); // (half damp stone glittered most: white patches behind the cars, PHOTO)
-  col=col*light+keyLight*gloss*lit*diff+amb*mix(.012,.065,wet)*(.2+rim)*(1.+fell*.4*(.2+1.6*smoothstep(.1,.8,nf.y))); // (only a thin film on what looks at the sky; the rest gets darker)
+  col=col*light+keyLight*gloss*lit*diff+mix(amb*.012*(.2+pow(1.-sat(dot(nf,view)),5.)),velo(view,nf,mix(r,.2,.7*corre),amb),wet);
   if(snow>.004)col=mix(col,neveLuce(P,safeNorm(mix(nr,n,.6)),lit,mix(ao,1.,.3)*mix(.5,1.,skin.y)),snow);
   gl_FragColor=vec4(aerial(col,P),1.);
 }`
@@ -616,7 +655,7 @@ varying vec3 vN;
 flat varying vec3 vA,vB,vC;
 flat varying vec4 vI;
 flat varying vec2 vW;
-${pietraGLSL}${luceGLSL}
+${pietraGLSL}${luceGLSL}${veloGLSL}
 void main(){
   float S=vI.y,id=vI.z,h=vUv.z;
   mat3 M=mat3(vA,vB,vC);
@@ -691,10 +730,10 @@ void main(){
   // rain: wet stone is darker; only a film on what looks at the sky reflects it
   float open=smoothstep(-.75,.4,n.y+.35*(cl.r-.5)),fell=damp*(1.-snow)*mix(.45,1.,open),wet=sat(fell*(1.-.4*moss)+.35*foot*(1.-snow)+colato);
   col*=mix(1.,.42,wet*(1.-.4*moss));
-  vec3 amb=ambientLight(nr,P)*ao,g1=dFdx(nr),g2=dFdy(nr),nf=safeNorm(mix(nr,n,.65*wet));
-  float r=min(1.,sqrt(sq(mix(rough,.35,wet*.8))+min(.45,dot(g1,g1)+dot(g2,g2)))),rim=pow(1.-sat(dot(nf,V)),5.);
+  vec3 amb=ambientLight(nr,P)*ao,g1=dFdx(nr),g2=dFdy(nr),nf=safeNorm(mix(nr,n,.5*wet));
+  float r=min(1.,sqrt(sq(mix(rough,.35,wet*.8))+min(.45,dot(g1,g1)+dot(g2,g2))));
   col=col*(amb+keyLight*(diff+.05*ao)*sh)+keyLight*min(.35,pow(max(sat(dot(nr,safeNorm(sun+V))),.001),mix(90.,6.,r))*mix(.4,.03,r)*mix(1.,.12,fell))*sh*diff
-    +amb*mix(.012,.06,wet)*(.2+rim)*(1.+fell*.4*(.2+1.6*smoothstep(.1,.8,nf.y)));
+    +mix(amb*.012*(.2+pow(1.-sat(dot(nf,V)),5.)),velo(V,nf,r,amb)*(1.-.6*moss),wet);
   if(snow>.004)col=mix(col,neveLuce(P,safeNorm(mix(nr,bank,built?.94:fondo<1.?.8:.7)),shade,mix(ao,1.,.5)*mix(.74,1.,fondo)),snow);
   gl_FragColor=vec4(aerial(col,P),1.);
 }`

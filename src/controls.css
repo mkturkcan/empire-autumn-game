@@ -3,6 +3,8 @@
 #touch{display:none}
 #partner{font-size:max(.67em,13px);line-height:1.55;font-weight:500;letter-spacing:.028em;color:#9cf4eb;margin-top:.28em}
 #duoCount{position:absolute;left:50%;top:29%;font-weight:680;letter-spacing:-.04em;font-style:italic;transform:translate(-50%,-50%);line-height:1;color:#ffcf60;font-size:clamp(2rem,7.25vmin,6rem);text-shadow:0 3px 25px #0e0e0ecc}
+/* (a phone with a controller: the picture belongs to the road) */
+.mano #hud #touch{display:none!important}
 @media (pointer:coarse){
   #hud:is([data-size]){
     --u:clamp(48px,min(7.6vw,calc(15*var(--vh))),82px);

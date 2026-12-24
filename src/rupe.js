@@ -15,6 +15,7 @@
 // No DOM, runs in the scenery worker.
 import {real,routeName,CHUNK,PAVE,altitude,heading,roadPoint,sidePoint,landCover,alpine,noise,smooth,clamp,mix} from './route.js'
 import {lite,rich} from './leggero.js'
+import {frei} from './frei.js'
 import {STONE,REACH,STEP,BACK,bank,station,reach,steepness,share,clear,behind} from './parete.js'
 
 const {abs,min,max,floor,hypot,sqrt,ceil}=Math,imul=Math.imul
@@ -282,8 +283,25 @@ function bed(f,u,h,y){
   return off
 }
 let zero=altitude // height of row 0 along the side that is being built
-const RM=new Uint8Array(NC*170) // 1: earth lies there, on a bench
-const NV=NC*170,D=new Float32Array(NV),T=new Float32Array(NV),E=new Float32Array(NV),SU=new Float32Array(NV),SH=new Float32Array(NV),CC=new Float32Array(NV),HILL=new Float32Array(NV),OP=new Float32Array(NV),AO=new Float32Array(NV),SKY=new Float32Array(NV),WET=new Float32Array(NV),ID=new Uint8Array(NV),OLD=new Uint8Array(NV),ON=new Int8Array(NV),MK=new Uint8Array(NV),DG=new Uint8Array(NV),ZZ=new Uint8Array(NV)
+let RM,D,T,E,SU,SH,CC,HILL,OP,AO,SKY,WET,ID,OLD,ON,MK,DG,ZZ,PX,PY,PZ,SUM,MAP // (RM: 1 where earth lies, on a bench)
+// The bench for all this, 18 MB, with the wider rows of the light game half of it: laid out when the first wall is built. As a rule a worker does that, and the
+// page itself never needs one.
+function banco(){
+  const NV=NC*(H.length+6);if(D?.length>=NV)return
+  const f=()=>new Float32Array(NV),b=()=>new Uint8Array(NV)
+  RM=b();D=f();T=f();E=f();SU=f();SH=f();CC=f();HILL=f();OP=f();AO=f();SKY=f();WET=f();ID=b();OLD=b();ON=new Int8Array(NV);MK=b();DG=b();ZZ=b()
+  PX=f();PY=f();PZ=f();SUM=new Float32Array(NV*15);MAP=new Int32Array(NV*5)
+  vp=new Float32Array(3e5);vn=new Int8Array(4e5);vu=new Float32Array(2e5);va=new Uint8Array(4e5);vb=new Uint8Array(4e5)
+  wp=new Int16Array(4e5);wn=new Int8Array(4e5);wu=new Int16Array(2e5);wa=new Uint8Array(4e5);wb=new Uint8Array(4e5)
+}
+// A second after the last wall it is handed back, in the worker and in the page: between two walls of a drive, and while a page draws its first picture, nobody needs it.
+let ozio=0
+function riposa(){
+  clearTimeout(ozio);ozio=setTimeout(()=>{
+    frei(RM,D,T,E,SU,SH,CC,HILL,OP,AO,SKY,WET,ID,OLD,ON,MK,DG,ZZ,PX,PY,PZ,SUM,MAP,vp,vn,vu,va,vb,wp,wn,wu,wa,wb)
+    RM=D=T=E=SU=SH=CC=HILL=OP=AO=SKY=WET=ID=OLD=ON=MK=DG=ZZ=PX=PY=PZ=SUM=MAP=vp=vn=vu=va=vb=wp=wn=wu=wa=wb=undefined
+  },1000);ozio.unref?.()
+}
 // Splinters: heights on a lattice of triangles and flat between them, so that a
 // broken face is made of small planes that meet in edges, not of hills.
 const splinter=(x,y,k)=>{
@@ -529,9 +547,8 @@ function cracks(nr){
 }
 
 // --- the mesh ---
-const PX=new Float32Array(NV),PY=new Float32Array(NV),PZ=new Float32Array(NV),SUM=new Float32Array(NV*15),MAP=new Int32Array(NV*5)
-let vp=new Float32Array(3e5),vn=new Int8Array(4e5),vu=new Float32Array(2e5),va=new Uint8Array(4e5),vb=new Uint8Array(4e5),nv=0
-let wp=new Int16Array(4e5),wn=new Int8Array(4e5),wu=new Int16Array(2e5),wa=new Uint8Array(4e5),wb=new Uint8Array(4e5) // the same corners on the next coarser mesh, see verso()
+let vp,vn,vu,va,vb,nv=0
+let wp,wn,wu,wa,wb // the same corners on the next coarser mesh, see verso()
 export const PASSO=8 // metres: the farthest a corner may slide
 const grow=(a,n)=>{if(n<a.length)return a;const b=new a.constructor(ceil(n*1.5));b.set(a);return b}
 // The wall of one chunk, both sides: arrays for a mesh of its own, or null.
@@ -542,7 +559,7 @@ let faces=new Map()
 sottile(grosso)
 export function rupe(start){
   if(!STONE)return null
-  nv=0
+  banco();riposa();nv=0
   const keep={ledges:[],chips:[],rim:[],foot:[],face:{}},parts=[],drops=[]
   for(const s of [-1,1]){
     const nr=relief(start,s);if(!nr)continue

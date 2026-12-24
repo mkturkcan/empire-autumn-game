@@ -54,7 +54,7 @@ const black={ny73:1,ny86:.9,ny218:.42,whiteface:.45,ny9n:.4}[routeName]??.45
 
 export const pendioVertex=/*glsl*/`
 invariant gl_Position;
-varying vec3 P,N;
+varying vec3 P,N,gaze;
 varying vec2 coord;
 varying vec4 vTerra;
 attribute vec4 terra;
@@ -71,6 +71,9 @@ void main(){
     vBank=snowCover*smoothstep(.2,.8,tone.x)*(.72+.2*sin(s*.83+2.*sin(s*.31))+.16*sin(s*2.1+1.7*sin(s*.47)+sign(uv.x)));
     P.y+=${bankLift};
   }
+  // (gaze: how the place changes from one point of the picture to the next is taken from this. Some kilometres from the middle of the map P itself steps by a quarter or half a
+  // millimetre: near the car the slope came out wrong by several degrees, another one in every four points, and the ground fell into single dark and pale ones, ny23a 5560)
+  gaze=P-cameraPosition;
   vec3 eyeRelative=mat3(viewMatrix)*(P-cameraPosition);
   gl_Position=projectionMatrix*vec4(eyeRelative,1.);
 }`
@@ -87,7 +90,7 @@ export const SINK=[[60,50,105],[16,45,120],[3,110,150]]
 export const lontanoVertex=/*glsl*/`
 uniform vec2 terrainReach;
 uniform float odometer;
-varying vec3 P,N;
+varying vec3 P,N,gaze;
 varying vec2 coord;
 varying vec4 vTerra;
 varying vec4 vFar;
@@ -103,7 +106,7 @@ void main(){
   // the earth's curvature: about 8 m of drop at 10 km
   vec2 r=p.xz-cameraPosition.xz;
   p.y-=dot(r,r)*7.85e-8;
-  P=p;N=normal;coord=vec2(l,survey);vFar=vec4(via.yz,via.x,piega);vTerra=vec4(.5,0.,0.,1.);vBank=vShore=0.;vBlock=vec2(0.);
+  P=p;gaze=p-cameraPosition;N=normal;coord=vec2(l,survey);vFar=vec4(via.yz,via.x,piega);vTerra=vec4(.5,0.,0.,1.);vBank=vShore=0.;vBlock=vec2(0.);
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(p-cameraPosition),1.);
 }`
 // 1 where no tree stands: faces too steep to hold soil, mapped rock and
@@ -434,7 +437,7 @@ uniform float groundReady,damp,lakeLevel;
 uniform vec4 lakeBox;
 uniform vec2 canopySample;
 uniform float trapasso;
-varying vec3 P,N;
+varying vec3 P,N,gaze;
 varying vec2 coord;
 #ifdef LONTANO
 // (what the vertex program below writes for every point out there: as constants
@@ -662,7 +665,7 @@ void main(){
     ${real?'if(cespi>.01){vec4 folta=macchia(P,N0,terrainLight(P).y*cloudShade(P),coniferAt(P.xz,.35),ripa)*cespi;esce=esce*(1.-folta.a)+folta.rgb;}':''}
     #endif
   }else{
-  vec3 dX=dFdx(P),dY=dFdy(P),Np=N0;
+  vec3 dX=dFdx(gaze),dY=dFdy(gaze),Np=N0;
   #ifndef LONTANO
   // A step of the survey can be far steeper than the smooth normal says, and
   // a scan laid on by that normal runs down it: there the drawn face counts.

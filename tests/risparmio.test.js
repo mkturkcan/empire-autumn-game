@@ -8,7 +8,7 @@ function chip(){
   const log=[],gl={ELEMENT_ARRAY_BUFFER:LIST,ARRAY_BUFFER:CORNERS,DYNAMIC_DRAW:35048,bufferData:(k,d)=>log.push(['whole',k,d.length]),bufferSubData:(...a)=>log.push(['part',...a.map(x=>x?.length??x)])}
   return {gl,log}
 }
-const mac=run=>{const was=machine.metal;machine.metal=true;try{run()}finally{machine.metal=was}}
+const mac=run=>{const was=machine.mac;machine.mac=1;try{run()}finally{machine.mac=was}} // (Chrome, Safari and an iPhone alike)
 
 test('on a Mac a list of corners that changes is handed over whole, so nobody waits for the chip',()=>mac(()=>{
   const {gl,log}=chip(),list=new Uint16Array(300);liste(gl)
@@ -21,6 +21,6 @@ test('corners in pieces of four bytes go as they are, odd pieces grow to the nex
   assert.deepEqual(log,[['part',CORNERS,12,90,3,6],['part',CORNERS,8,40,4,6],['part',CORNERS,4,40,2,8],['whole',CORNERS,41],['whole',CORNERS,41]])
 }))
 test('elsewhere nothing changes',()=>{
-  const {gl}=chip(),was=gl.bufferSubData,metal=machine.metal;machine.metal=false
-  try{liste(gl);assert.equal(gl.bufferSubData,was)}finally{machine.metal=metal}
+  const {gl}=chip(),was=gl.bufferSubData,own=machine.mac;machine.mac=0
+  try{liste(gl);assert.equal(gl.bufferSubData,was)}finally{machine.mac=own}
 })

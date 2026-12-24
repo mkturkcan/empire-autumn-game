@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {rich} from './leggero.js'
+import {lavish} from './leggero.js'
 
 // specchio: what a car mirrors. The cube around the car (renderer.js), and how
 // far away everything in it is: rgb radiance, a = 1 / metres to what it shows
@@ -13,7 +13,7 @@ export const vista={misura:{value:0}}
 // a crown edge glides with the crown. (With the plain mean it went at half the speed of the car and jumped whenever its face was taken anew.)
 // (28 and no more: a half float ends at 65504, and some drivers, Vulkan here, add four of them in that same precision for the next octave. With 39 everything
 // nearer than 3.4 m, so the road, came out as infinity there: each ray that goes down then read one and the same point, and the car was milky below.)
-const quarta=rich?'float w=28.*min(gl_FragColor.a,.4);w*=w;gl_FragColor.a=w*w;':''
+const quarta=lavish?'float w=28.*min(gl_FragColor.a,.4);w*=w;gl_FragColor.a=w*w;':''
 
 const tondo=()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));return g}
 const passata=(name,uniforms,fragmentShader)=>{

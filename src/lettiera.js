@@ -15,7 +15,7 @@ import {scanFlora,mown} from './flora.js'
 import {altiGLSL} from './terreno.js'
 import {cluster} from './masso.js'
 import {real} from './route.js'
-import {lite,rich} from './leggero.js'
+import {lite,lavish} from './leggero.js'
 
 const TAU=Math.PI*2
 function rand(seed){
@@ -39,7 +39,7 @@ export function slots(geo,count,seed){
 // How many of its pieces a carpet may show is the preset's budget (tappeto.js writes it into userData.quota). It used to cut the number drawn itself, after the
 // choice below had been made: logs in sight went missing until the next choice, once a second. A strong Mac has room for all logs, stumps and twigs, now that only
 // those in sight are sent; a small machine for twice as many loose leaves as when it sent them all.
-const quota=(m,much)=>{const q=m.userData.quota??1;return much&&rich?1:lite&&!rich?Math.min(1,much?Math.max(.4,q):2.2*q):q}
+const quota=(m,much)=>{const q=m.userData.quota??1;return much&&lavish?1:lite&&!lavish?Math.min(1,much?Math.max(.4,q):2.2*q):q}
 // Each of these carpets is a square laid round the eye again and again (nearest), and most of it lies behind the eye, beside the picture or beyond its reach:
 // the vertex program threw those pieces out one by one, half a million triangles of them in every picture. So the pieces are sorted by the 64 fields of the
 // square, and only fields in sight go to the card (graphics). reach: how far they are drawn, r: how far a piece sticks out of its field (metres).

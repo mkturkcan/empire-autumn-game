@@ -9,6 +9,7 @@
 // 1920 points at the most, over many pictures. What it finds is a factor for the light of the shade alone. graffio.js lays it on the scene, for it knows how much of a
 // colour is sun, and the sun is left as it is.
 import * as T from 'three'
+import {seguito} from './air.js'
 
 // For graffio.js: what the shade at this point has to be multiplied with, less where the sun is. (x of the knobs 0: no such light, nothing is read.)
 export const luceUniforms={luceMap:{value:null},luceKnobs:{value:new T.Vector4(0,.6,12,1)},luceSize:{value:new T.Vector2(1,1)}}
@@ -62,7 +63,7 @@ const source=helpers+/*glsl*/`
     gl_FragColor=vec4(c*.25,n*.25);
   }
 `
-const gather=helpers+/*glsl*/`
+const gather=helpers+seguito+/*glsl*/`
   uint count(uint n){n=n-((n>>1)&0x55555555u);n=(n&0x33333333u)+((n>>2)&0x33333333u);n=(n+(n>>4))&0x0f0f0f0fu;return (n*0x01010101u)>>24;}
   void main(){
     float z=textureLod(zBuffer,uv0,0.).r,m=meters(z);
@@ -121,7 +122,8 @@ const gather=helpers+/*glsl*/`
     vec3 shade=luceSky*(.93+.3*ny)*mix(1.06,.66,woods)+luceCrown*.55*woods+luceKey*vec3(.058,.053,.042)*(.55-.45*ny);
     vec3 now=min(vec3(open)+mix(luceKnobs.w,luceLeaf.y,leaf)*sum/max(shade,vec3(1e-3)),vec3(8.));
     if(carry>0.){
-      vec4 prev=(tag<.39?bodyFlow:worldFlow)*toClip(uv0,z);
+      vec4 clip=toClip(uv0,z),prev=(tag<.39?bodyFlow:worldFlow)*clip;
+      if(tag>=.39)prev=seguito(prev,clip,at(uv0,m),1.35); // (what a car takes from the road goes along with it: air.js)
       vec2 then=prev.xy/max(1e-5,prev.w)*.5+.5,rim=min(then,1.-then);
       vec4 was=textureLod(luceWas,then,0.);
       // (prev.w: how much farther away it was then)

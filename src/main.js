@@ -24,7 +24,7 @@ import {climate,weatherNames} from './climate.js'
 import {Renderer} from './renderer.js'
 import {Drive,TICK} from './drive.js'
 import {lineup,colours,paint,rimessa} from './motor.js'
-import {clamp,tunnelShade,sections,sprints,LENGTH,real,routeName,timeStr} from './route.js'
+import {clamp,tunnelShade,sections,sprints,LENGTH,real,routeName,timeStr,roadPoint} from './route.js'
 import {startPlace,sprintTitle,bestLook,clean} from './itinerary.js'
 import {gridIn,parFor,wholePar} from './race.js'
 import {choose,fisica,mark} from './fisica.js'
@@ -51,12 +51,16 @@ import {annota,ultimo,foto} from './cronaca.js'
 import {allena,consegna,prendi} from './allestimento.js'
 import {schiera} from './schiera.js'
 import {lite,rich,TRIAL} from './leggero.js'
+import {segna,caduta,cede} from './riserva.js'
+import {CORTA} from './apparecchi.js'
+import {commiato} from './commiato.js'
+import {cala} from './cantina.js'
 import {lineAt} from './traiettoria.js'
 import {railKind} from './rails.js'
 import {schermo} from './schermo.js'
 import {invito,drives} from './invito.js'
 import {fronte} from './fronte.js'
-import {parola} from './pulsanti.js'
+import {detto} from './pulsanti.js'
 import {ospita,congeda,proprie,parti} from './ospite.js'
 
 const params=new URLSearchParams(location.search)
@@ -73,7 +77,7 @@ const noted=new Set(['style','bank','spill','place','news','hint','boost','cut',
 let chosenQuality=false
 function settings(){
   const p={
-    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,handling:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:true,mapNorth:0,paceNotes:true,start:0,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,sway:matchMedia('(prefers-reduced-motion: reduce)').matches?0:2,impact:2,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,handling:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:2,padSteer:1,padDead:1,mapNorth:0,paceNotes:true,start:0,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,sway:matchMedia('(prefers-reduced-motion: reduce)').matches?0:2,impact:2,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
     muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor())
   }
@@ -87,9 +91,9 @@ function settings(){
   if(!data)return p
   if(machine.failed)data.quality=0
   chosenQuality=Number.isFinite(data.quality)
-  const caps={steering:2,sway:2,impact:2,reach:2,controlSize:2,contrast:2,layout:1,difficulty:2,sky:2,weather:weatherNames.length-1,car:lineup.length-1,assist:1,handling:1,gearbox:1,camera:4,quality:Math.min(apparecchio.presets,profiles.length)-1,frameLimit:2,rival:2,track:tracks.length-1,mapNorth:1,start:1}
+  const caps={vibration:2,padSteer:2,padDead:2,steering:2,sway:2,impact:2,reach:2,controlSize:2,contrast:2,layout:1,difficulty:2,sky:2,weather:weatherNames.length-1,car:lineup.length-1,assist:1,handling:1,gearbox:1,camera:4,quality:Math.min(apparecchio.presets,profiles.length)-1,frameLimit:2,rival:2,track:tracks.length-1,mapNorth:1,start:1}
   for(const key in p){
-    const value=data[key]
+    let value=data[key];if(key==='vibration'&&typeof value==='boolean')value=value?2:0 // (up to version 11 it was on or off)
     if(typeof value==='boolean'&&typeof p[key]==='boolean')p[key]=value
     if(typeof p[key]==='number'&&Number.isFinite(value)){
       if(key in caps)p[key]=clamp(Math.round(value),0,caps[key])
@@ -171,14 +175,15 @@ export class Strada {
     // programs most of it, the first frame the rest.
     const say=attesa(loader,document.getElementById('loadMessage'),!!window.__stradaFiles),report=(...a)=>{if(!this.lost)say(...a)}
     canvas.addEventListener('webglcontextlost',event=>{
-      if(this.ready)return
-      event.preventDefault();this.lost=true
+      if(this.ready||commiato.gone)return
+      event.preventDefault();this.lost=true;caduta()
       loader.hidden=false;loader.className=''
       const text=document.getElementById('loadMessage')
       loader.dataset.still='1'
       text.textContent=relaunch()
       if(!text.textContent){loader.className='error';text.textContent='The graphics driver stopped three times while loading. Close other tabs and programs, then try again.'}
     })
+    commiato.prepara(this,()=>this.checkpoint?.())
     report(0,'Opening the route',.02)
     const game=this.game=new Renderer(canvas,v=>report(.09*v,v<.49?'Loading the landscape':'Preparing the road'))
     // A Mac: what its graphics driver refuses gives way to something shorter, or is left out; the full game gives way to the light one.
@@ -203,6 +208,7 @@ export class Strada {
     this.applyDesign()
     this.applyPrefs()
     this.state.reset(game.from)
+    game.u.playerPos.value.copy(roadPoint(game.from,0,0)) // (the first picture is far off yet, but what stands near the car goes to the card before it, warmup.js)
     this.journey.begin(this.state)
     report(.1,'Preparing the light')
     // Sound, the rivals' racing line (15 ms and more) and where the rails stand (27 ms a side) now, not when the lights go out or the first car
@@ -214,6 +220,8 @@ export class Strada {
     const first=await primo(game.r.getContext(),()=>game.draw(this.state,0,null,true),v=>report(.95+.049*v,'Drawing the first view'))
     globalThis.__stradaBootTrace?.('first picture',first.programs,Math.round(first.ms))
     toppa(game,()=>game.draw(this.state,0,null,true))
+    // (Safari on a phone tells nobody that it refuses a program, and what it was for would be missing: the first form with the short ones, then. Chrome on a Mac: guardia.js)
+    if(!machine.metal){const gl=game.r.getContext();if(game.r.info.programs?.some(p=>p.program&&!gl.isContextLost()&&!gl.getProgramParameter(p.program,gl.LINK_STATUS))&&cede(CORTA))return location.reload()}
     // (whoever comes with a card gets the seat under its picture, ospite.js)
     if(machine.metal&&real&&!staging&&!invito.chosen){for(let i=0;i<9&&!sedile(game,this.state,true);i++);if(game.force)game.draw(this.state,0,null,true)}
     if(!staging&&real){if(!lite)schiera(game,()=>!this.state.started);this.taglio?.ready?.()} // the opponents' cars and the map of a start: ready before the first click
@@ -227,6 +235,8 @@ export class Strada {
       // (the picture of a drive that was picked meanwhile stays until its road is there: ospite.js)
       if(!invito.chosen)invito.lift()
     }
+    segna('Driving') // (riserva.js)
+    if(apparecchio.cellar)setTimeout(()=>cala(game.scene),3000)
     this.ready=true;game.quiet=()=>!!this.menu.page||this.sigla.on // (poi.js: the light game links the rest while nobody drives)
     game.stands=()=>Math.abs(this.state.vel||0)<.2&&!this.state.competing // (after a crash for example: poi.js, crumpled sheet on a Mac)
     // (whoever leaves for another road waits until the browser has linked what it has begun, and crumpled sheet takes longest of all, in the full game
@@ -256,8 +266,7 @@ export class Strada {
       if(staging)this.installStudio()
     }
     if(!staging)requestAnimationFrame(this.frame)
-    const checkpoint=()=>this.state.pair?this.duo.checkpoint():this.sigla.on||this.journey.checkpoint(this.state,true)
-    addEventListener('pagehide',checkpoint)
+    const checkpoint=this.checkpoint=()=>this.state.pair?this.duo.checkpoint():this.sigla.on||this.journey.checkpoint(this.state,true)
     addEventListener('resize',()=>{this.plan=null;this.quality();game.resize();this.invalidate()})
     addEventListener('schermo',()=>{
       if(this.menu.page==='settings')this.menu.build()
@@ -272,7 +281,8 @@ export class Strada {
     })
     canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault()
-      this.lost=true
+      if(commiato.gone)return
+      this.lost=true;caduta()
       this.audio.sleep(true)
       if(!this.menu.page)this.menu.show('pause')
       loader.hidden=false;loader.className='error'
@@ -602,10 +612,10 @@ export class Strada {
       this.applyPrefs()
       this.comandi.vista(p.camera)
     }
-    if(name==='next'){
+    if(name==='next'||name==='previous'){
       p.muted=false
       if(!p.music)p.music=.38
-      this.audio.switchTrack((p.track+1)%tracks.length)
+      this.audio.switchTrack((p.track+(name==='next'?1:tracks.length-1))%tracks.length)
       this.applyPrefs()
     }
     if(name==='full')this.fullscreen()
@@ -723,7 +733,7 @@ export class Strada {
     if(type==='style')hud.toast(data.label+'   '+data.points+(data.times>1?'   ×'+data.times:''),1.3)
     if(type==='spill')hud.toast(data.why+'   −'+data.points,1.3)
     if(type==='news')hud.toast(data.text+(data.note?'   '+data.note:''),2.4)
-    if(type==='hint'&&!data.done)hud.toast(data.text+(data.keys?.length?'   '+(this.input.controller?data.pads.map(parola):data.keys).join(' / '):''),5)
+    if(type==='hint'&&!data.done)hud.toast(data.text+(data.keys?.length?'   '+(this.input.controller?data.pads.map(detto):data.keys).join(' / '):''),5)
   }
   measure(now,dt){
     const f=this.stats

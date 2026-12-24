@@ -17,8 +17,9 @@ import {improntaGLSL} from './impronta.js'
 import {trapasso} from './cambio.js'
 import {riflesso} from './vernice.js'
 import {quando} from './primo.js'
-import {lite} from './leggero.js'
+import {lite,rich,apparecchio} from './leggero.js'
 import {materie,laccaDi} from './materia.js'
+import {frei} from './frei.js'
 
 export const CELLS=[.045,.1,.2]
 // Tagged materials (vernice.js finishColor): colour, roughness, metal, kind
@@ -36,10 +37,13 @@ const FINISH={0:[1,1,1,.05,0,0],1:[.012,.015,.018,.03,0,1],2:[.009,.0095,.011,.0
 // or is made of something else keeps its own normal and finish.
 export function melt(data,cell=CELLS[1]){
   const cells=new Map(),corners=new Map(),place=[],list=[],index=[],seen=new Set()
+  // The number plates are not melted (vernice.js targhette has given each a sheet of its own): with the bumper round them they became a ragged white patch.
+  const targhe=[data.plates?.rear,data.plates?.front].map((r,i)=>r?.z>.01?[r,i?-1:1]:null).filter(Boolean)
   const take=(g,ox,oy,oz,sx,sy,sz)=>{
     const p=g.attributes.position.array,n=g.attributes.normal.array,f=g.attributes.finish.array,ix=g.index.array,own=new Int32Array(p.length/3)
     for(let i=0;i<own.length;i++){
       const x=p[3*i]*sx+ox,y=p[3*i+1]*sy+oy,z=p[3*i+2]*sz+oz
+      if(f[2*i]===11&&targhe.some(([r])=>Math.abs(x)<.18&&Math.abs(y-r.x)<.1&&Math.abs(z-r.y)<.06)){own[i]=-1;continue}
       let a=n[3*i]/32767*Math.sign(sx),b=n[3*i+1]/32767,c=n[3*i+2]/32767*Math.sign(sz)
       const k=(Math.floor(x/cell)+64)*65536+(Math.floor(y/cell)+16)*256+Math.floor(z/cell)+128
       let q=cells.get(k)
@@ -52,16 +56,23 @@ export function melt(data,cell=CELLS[1]){
       own[i]=v
     }
     for(let i=0;i<ix.length;i+=3){
-      const a=own[ix[i]],b=own[ix[i+1]],c=own[ix[i+2]],A=list[a][0],B=list[b][0],C=list[c][0]
+      const a=own[ix[i]],b=own[ix[i+1]],c=own[ix[i+2]];if(a<0||b<0||c<0)continue
+      const A=list[a][0],B=list[b][0],C=list[c][0]
       if(A===B||B===C||A===C)continue
       const lo=Math.min(A,B,C),hi=Math.max(A,B,C),t=lo*4e10+(A+B+C-lo-hi)*2e5+hi
       if(seen.has(t))continue // the inner skin of a panel, melted onto the outer one
       seen.add(t)
       index.push(a,b,c)
     }
+    frei(own)
   }
   take(data.body,0,0,0,1,1,1)
   for(const z of [data.rear,data.front])for(const s of [-1,1]){const r=z>0?data.radius:data.frontRadius;take(data.wheel,s*data.offset,r,z,s,r/data.radius,s*r/data.radius)}
+  for(const [r,s] of targhe){
+    const o=list.length
+    for(const y of [-.076,.076])for(const x of [-.1525,.1525]){list.push([place.length,11,0,0,s,1,1]);place.push([x,r.x+y,r.y+s*(.35*cell+.004),1])} // (as far out as the melted sheet round it may stand)
+    if(s>0)index.push(o,o+1,o+3,o,o+3,o+2);else index.push(o,o+3,o+1,o,o+2,o+3)
+  }
   // The floor pan: nobody sees it from out there.
   const keep=[]
   for(let i=0;i<index.length;i+=3){
@@ -181,14 +192,16 @@ void main(){
   float Fs=.04+.96*p5(1.-sat(dot(V,H)));
   if(kind==0){
     // (the numbers of vernice.js, or a car changes its colour where the forms change)
-    float mica=mix(.88,.13,smoothstep(.2,.55,max(base.r,max(base.g,base.b))))*(1.-.95*genere.x),F=.043+.957*f,wet=.42*smoothstep(.05,.8,moist);
+    // (bianco: a white sheet hands on light from half the world. Without it a white car in the shade was a fifth darker here than the whole one, and full of dots while the two changed.)
+    float bianco=smoothstep(.3,.7,min(base.r,min(base.g,base.b))),mica=mix(.88,.13,smoothstep(.2,.55,max(base.r,max(base.g,base.b))))*(1.-.95*genere.x)*(1.-.6*bianco),F=.043+.957*f,wet=.42*smoothstep(.05,.8,moist);
     vec3 scale=pow(base,vec3(.86))*1.05+.007,soft;
     #ifdef RICCO
     soft=intorno(P,normalize(mix(N,R,.72)),top-3.7);
     #else
     soft=min(textureLod(probe,normalize(mix(N,R,.72)),top-3.4).rgb,vec3(9.));
     #endif
-    vec3 pigment=base*mix(1.,.5,mica)*(mix(ambient,soft,.45)*ao+keyLight*nl*shade);
+    soft=mix(soft,mix(vec3(lum(soft)),soft,.35),bianco);
+    vec3 pigment=base*mix(1.,.5,mica)*(mix(ambient,soft,mix(.45,.15,bianco))*ao+keyLight*nl*shade);
     vec3 flake=scale*mica*mix(1.15,.34,(1.-nv)*(1.-nv))*(soft*so*1.05+beam*vivo*nl*ggx(nh,.32)*vis(nv,nl,.32));
     float glint=ggx(nh,.16)*vis(nv,nl,.16);
     vec3 spark=beam*nl*Fs*glint;
@@ -268,12 +281,14 @@ export async function fondi(data){
   forms.set(data,g);return data
 }
 let quad=null
-// The melted form before the whole model goes from .95 to FINO of the first radius. (To .72 half of a car changed its light within three metres.)
-const FINO=.56
+// The melted form before the whole model goes from .95 to FINO of the first radius. (To .72 half of a car changed its light within three metres.
+// Where the picture has fewer rows each point of it stands alone and shows the dots of the change: there it is over sooner, now that both forms have the same paint.)
+const FINO=apparecchio.fine<1?.78:.56
 // Radii of the change-overs for a picture of so many lines: whole model, then the three forms. A light
-// preset leaves the finest form out.
+// preset leaves the finest form out. (Not with the rich materials: on a phone the form with cells of 10 cm stood before the whole car from 11 m on, seven points wide each, and
+// a white car by the road was full of dark dots.)
 export function cerchi(lines,plants=1,least=30,most=95){
-  const near=Math.min(most,Math.max(least,.03*lines)),first=plants<.3?near:2.2*near
+  const near=Math.min(most,Math.max(least*(apparecchio.fine<1?.67:1),.03*lines)),first=plants<.3&&!rich?near:2.2*near
   return [near,first,2.1*Math.max(first,1.6*near)]
 }
 // All cars of one use (standing or under way): three forms and the dark, per body one draw each.

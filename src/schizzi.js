@@ -26,6 +26,7 @@ const placeFragment=side=>timing+/*glsl*/`
   uniform mat4 back,toShell; // clip of the last picture -> metres from the origin; from there -> the car's own axes
   uniform vec3 shift,eye;    // how far the origin has moved; the eye of the last picture
   uniform vec2 part,reach;   // used share of the target; nearest and farthest place
+  uniform float mine; // 1: one place in eight is looked for on the player's car alone
   uniform float fresh,span,pace,still; // span: tangent of half the field; pace: 0 the car stands, 1 it drives; still: 1 time stands, a photograph
   uniform mat4 front,fromShell; // the ways back: metres from the origin -> clip of the last picture; the car's axes -> metres from the origin
   vec3 at(vec2 uv){
@@ -52,12 +53,20 @@ const placeFragment=side=>timing+/*glsl*/`
     int k=int(b.y);
     for(int i=0;i<3;i++){
       vec2 uv=vec2(roll(n,k,11+i),.012+.8*pow(roll(n,k,23+i),1.25));
+      bool own=mine>.5&&(n&7)==0;
+      if(own){
+        // (of the whole picture the car takes a tenth: its roof had a splash here and there. What stands over it in a downpour is a fringe of them.)
+        vec4 c=front*(fromShell*vec4((roll(n,k,51+i)-.5)*1.9,.55+.95*roll(n,k,57+i),(roll(n,k,63+i)-.5)*4.6,1.));
+        uv=c.xy/max(c.w,1e-3)*.5+.5;
+        if(c.w<.3||min(uv.x,uv.y)<.004||max(uv.x,uv.y)>.996)continue;
+      }
       if(textureLod(depth,uv*part,0.).r>=.99999)continue;
       vec3 p=at(uv);
       float d=length(p-eye);
       // (as many to the square metre near the eye as farther off. At speed the near ones are out of the picture before they are over, so there may be more.)
-      if(d<reach.x||d>reach.y||roll(n,k,35+i)>mix(clamp(d*sqrt(d)*.027,.12,1.),1.,pace))continue;
+      if(d<reach.x||d>reach.y||!own&&roll(n,k,35+i)>mix(clamp(d*sqrt(d)*.027,.12,1.),1.,pace))continue;
       float tag=textureLod(scene,uv*part,0.).a;
+      if(own&&tag>.39)continue;
       if(tag>.39&&tag<.93)continue; // another car has driven on
       vec2 e=vec2(.05/(d*span));
       vec3 X=at(uv+vec2(e.x*.56,0.))-p,Y=at(uv+vec2(0.,e.y))-p;
@@ -78,7 +87,7 @@ export class Schizzi{
   constructor(u,{side,mesh}){
     const U=value=>({value})
     this.now=U(0)
-    this.place={now:this.now,last:U(null),depth:U(null),scene:U(null),back:U(new T.Matrix4()),toShell:U(new T.Matrix4()),shift:U(new T.Vector3()),
+    this.place={now:this.now,last:U(null),depth:U(null),scene:U(null),back:U(new T.Matrix4()),toShell:U(new T.Matrix4()),shift:U(new T.Vector3()),mine:U(0),
       eye:U(new T.Vector3()),part:U(new T.Vector2(1,1)),reach:U(new T.Vector2(1.2,34)),fresh:U(1),span:U(.5),pace:U(0),still:U(0),front:U(new T.Matrix4()),fromShell:U(new T.Matrix4())}
     this.uniforms={...dropUniforms(u),now:this.now,places:U(null),shell:U(new T.Matrix4()),origin:U(new T.Vector3()),resolutionY:U(1)}
     const tri=new T.BufferGeometry()
@@ -122,6 +131,7 @@ export class Schizzi{
     p.front.value.copy(p.back.value).invert()
     if(!this.live)eye.copy(cam.position)
     p.eye.value.subVectors(eye,o);eye.copy(cam.position)
+    p.mine.value=car&&!inside&&car.visible!==false?1:0
     if(car){
       // (three moves the car just before it draws; the layer is drawn earlier)
       this.uniforms.shell.value.compose(car.position,car.quaternion,car.scale)

@@ -4,6 +4,8 @@
 // Drawn once on the processor when the page loads (about a tenth of a second).
 import * as T from 'three'
 import {intera} from './primo.js'
+import {sgombera} from './sgombero.js'
+import {frei,nur} from './frei.js'
 
 export const SIDE=6.4,HIGH=.24 // metres: one repeat, and the height alpha 1 means
 
@@ -34,8 +36,9 @@ export function* letto(n=640,seed=5179){ // (in pieces: primo.js)
     const k=j*n+i,gx=(high[j*n+(i+1)%n]-high[j*n+(i+n-1)%n])/(2*step),gy=(high[(j+1)%n*n+i]-high[(j+n-1)%n*n+i])/(2*step),l=1/Math.hypot(gx,gy,1)
     out[4*k]=Math.round(255*(.5-.5*gx*l));out[4*k+1]=Math.round(255*(.5-.5*gy*l));out[4*k+2]=Math.round(255*kind[k]);out[4*k+3]=Math.round(255*Math.min(1,high[k]/HIGH))
   }
+  frei(high,kind);nur(out)
   const t=new T.DataTexture(out,n,n,T.RGBAFormat,T.UnsignedByteType)
   t.name='Torrente • cobbles';t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.NoColorSpace
   t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true
-  return t
+  return sgombera(t)
 }

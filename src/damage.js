@@ -15,12 +15,13 @@ import {Scocca,piegaGLSL,taglioGLSL} from './scocca.js'
 import {piegheGLSL,piegheUniforms,piegaDi} from './pieghe.js'
 import {real} from './route.js'
 import {lamiera} from './poi.js'
+import {apparecchio} from './leggero.js'
+import {tieni} from './scarico.js'
 
 const {abs}=Math,{clamp}=T.MathUtils
 
 export {contactFrame}
-export function makeWearMap(texels=wearPixels()){
-  const n=MASK_SIZE
+export function makeWearMap(texels=wearPixels(),n=MASK_SIZE){
   const map=new T.DataTexture(texels,n,n,T.RGBAFormat)
   map.name='Scored lacquer and safety glass'
   map.wrapS=map.wrapT=T.RepeatWrapping
@@ -317,23 +318,35 @@ export class DamageJobs {
     this.preparing=new Map()
     this.waiters=[]
     this.worker=null
-    if(typeof Worker==='function'&&typeof window==='object'){
-      try{
-        const Factory=WorkerModule.default
-        this.worker=new Factory()
-        this.worker.onmessage=({data})=>this.receive(data)
-        this.worker.onerror=()=>this.fallback()
-        this.worker.onmessageerror=()=>this.fallback()
-      }catch{this.worker=null}
-    }
+    const can=typeof Worker==='function'&&typeof window==='object'
+    // (a phone: twenty megabytes of tables wait for a blow that may never come. The worker begins with the first one, and its dents appear a moment later than those after it.)
+    this.later=can&&!apparecchio.dents
+    if(can&&!this.later)this.begin()
     this.ready=!this.worker
-    this.map=makeWearMap(this.worker?new Uint8Array(MASK_SIZE*MASK_SIZE*4):undefined)
+    this.map=makeWearMap(this.later?new Uint8Array(4):this.worker?new Uint8Array(MASK_SIZE*MASK_SIZE*4):undefined,this.later?1:MASK_SIZE)
+  }
+  begin(){
+    this.later=false
+    try{
+      const Factory=WorkerModule.default
+      this.worker=new Factory()
+      this.worker.onmessage=({data})=>this.receive(data)
+      this.worker.onerror=()=>this.fallback()
+      this.worker.onmessageerror=()=>this.fallback()
+    }catch{this.worker=null}
+  }
+  get crew(){return this.worker||this.later} // (somebody who does the long sums)
+  // The picture of scratches and bare metal.
+  wear(pixels){
+    if(this.map.image.width!==MASK_SIZE){this.map.dispose();this.map.image={data:pixels,width:MASK_SIZE,height:MASK_SIZE}}else this.map.image.data=pixels
+    this.map.needsUpdate=true
   }
   idle(){
     if(this.ready&&this.empty())return Promise.resolve()
     return new Promise(resolve=>this.waiters.push(resolve))
   }
   prepareBodies(models){
+    if(this.later)return
     for(const data of models){
       if(!data?.body)continue
       const source=sourceOf(data)
@@ -382,6 +395,7 @@ export class DamageJobs {
     this.notify()
   }
   submit(panel,frame){
+    if(this.later){this.ready=false;this.begin()}
     this.activate(panel)
     if(!this.worker){panel.applyLocal(frame);return}
     frame.ticket=++this.ticket
@@ -396,8 +410,7 @@ export class DamageJobs {
       return
     }
     if(data.pixels){
-      this.map.image.data=data.pixels
-      this.map.needsUpdate=true
+      this.wear(data.pixels)
       this.ready=true
     }else if(data.prepared){
       const source=this.preparing.get(data.prepared)
@@ -435,8 +448,7 @@ export class DamageJobs {
     this.models.clear()
     this.preparing.clear()
     if(!this.ready){
-      this.map.image.data=wearPixels()
-      this.map.needsUpdate=true
+      this.wear(wearPixels())
       this.ready=true
     }
     for(const panel of this.panels.values()){
@@ -495,12 +507,12 @@ export class PanelDamage {
     this.car=car
     this.pristine=car.shell.geometry
     this.original=car.shell.material
-    this.geometry=this.pristine.clone()
+    this.geometry=this.pristine.clone();if(apparecchio.dents)tieni(this.geometry) // (a blow writes into it at once)
     this.lamps=new LampDamage()
     this.lamps.sync(car)
     const {position}=this.pristine.attributes
     this.source=sourceOf(car.data,this.pristine)
-    if(jobs&&!car.data.lite)prepareBody(this.source,jobs.worker)
+    if(jobs&&!car.data.lite)prepareBody(this.source,jobs.crew)
     this.glass=new GlassDamage(this.source)
     this.trim=new TrimDamage(this.geometry,this.source)
     this.lenses=new LensDamage(this.geometry,this.source)

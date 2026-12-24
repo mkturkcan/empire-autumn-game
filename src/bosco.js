@@ -2,6 +2,8 @@
 // data are normal slopes, elevation and pigment indices, never display RGB.
 import * as T from 'three'
 import {binary} from './asset.js'
+import {sgombera} from './sgombero.js'
+import {frei,nur} from './frei.js'
 
 export function parseBosco(buf){
   const h=new DataView(buf)
@@ -17,12 +19,14 @@ export function parseBosco(buf){
   map.magFilter=T.LinearFilter
   map.name='Bosco / Ghiaia • beds'
   map.needsUpdate=true
-  return map
+  return sgombera(map)
 }
 export async function boscoData(){
   const resource=await binary('./surface/bosco.bin')
   if(!resource.ok)throw Error('Missing forest floor')
-  return parseBosco(await resource.arrayBuffer())
+  const file=await resource.arrayBuffer(),map=parseBosco(file),d=map.image.data
+  if(d){map.image.data=d.slice();frei(file);nur(map.image.data)} // (without its head: then the picture alone has it)
+  return map
 }
 
 // Project the bed along two slanted axes to keep a usable horizontal

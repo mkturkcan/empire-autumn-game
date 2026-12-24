@@ -5,6 +5,7 @@
 // it. Between two pieces of news it creeps on at the pace of the last seconds,
 // slower and slower towards the mark that it must not pass yet.
 import {pacco,stato,ascolta} from './deposito.js'
+import {segna,nota} from './riserva.js'
 const {min,max,exp}=Math
 const clamp=(v,a,b)=>min(b,max(a,v))
 const CATCH=.18            // s to make up what is missing
@@ -38,11 +39,11 @@ export function attesa(root,label,offline,now=()=>performance.now()/1e3){
   const show=()=>{
     if(still())return
     root.classList.toggle('again',!!stato.failed)
-    if(count)count.textContent=stato.done||!stato.total?'':mb(stato.bytes)+' of '+mb(stato.total)+' MB'
+    if(count)count.textContent=stato.done||!stato.total?nota:mb(stato.bytes)+' of '+mb(stato.total)+' MB'
     if(stato.failed||stato.broken)label.textContent=say()
   }
   ascolta(()=>{news();const t=now();if(t-heard<.12&&!stato.failed&&!stato.done)return;heard=t;show();if(!still())push(mix(own),say())})
-  return one=(amount,stage,next)=>{news();if(stage!==text)passi.push([Math.round(performance.now()),stage]);own=amount;text=stage;if(still())return;push(amount>=1?1:min(.99,mix(amount)),amount>=1?stage:say(),next==null?undefined:mix(next));show()}
+  return one=(amount,stage,next)=>{news();if(stage!==text){passi.push([Math.round(performance.now()),stage]);segna(stage)}own=amount;text=stage;if(still())return;push(amount>=1?1:min(.99,mix(amount)),amount>=1?stage:say(),next==null?undefined:mix(next));show()}
 }
 function misura(root,label,offline,now){
   // The offline copy has unpacked its files before the engine starts.
@@ -50,7 +51,8 @@ function misura(root,label,offline,now){
   const fill=root.querySelector?.('#bar i'),live=!!fill?.animate&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const o={p:start,s:start,v:PACE,top:start}
   let at=now(),mark=at,done=start,pace=PACE,film=null,timer=0
-  const write=v=>root.style.setProperty('--loaded',String(v))
+  // (on the bar and on the number beside it: on the whole screen all of it, every card, was styled anew eight times a second)
+  const own=fill?.parentNode?.style??root.style,number=root.querySelector?.('.loadNumber')?.style,write=v=>{for(const s of [own,number])s?.setProperty('--loaded',String(v))}
   // At once with every piece of news: a moment later the page may be blocked.
   const hand=()=>{
     const old=film

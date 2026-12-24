@@ -17,6 +17,7 @@ import {lite} from './leggero.js'
 import {schiarisci,Fascio,sottile} from './fascio.js'
 import {distante} from './vicinanza.js'
 import {fette} from './primo.js'
+import {sgombera} from './sgombero.js'
 
 const roads=new Set(['whiteface'])
 const {min,max,floor,hypot,atan2,PI}=Math
@@ -234,7 +235,7 @@ void main(){
 `
 const FETTE=24
 function* magro(head,data,centre,u){
-  const L=head.levels,GAP=8,PW=L.reduce((s,l)=>s+l.w+GAP,0),PH=max(...L.map(l=>l.h)),pic=new Uint8Array(4*PW*PH),pos=[],giro=[],idx=[],pieces=[]
+  const L=head.levels,GAP=8,PW=L.reduce((s,l)=>s+l.w+GAP,0)+3&~3,PH=max(...L.map(l=>l.h))+3&~3,pic=new Uint8Array(4*PW*PH),pos=[],giro=[],idx=[],pieces=[]
   for(let k=0;k<PW*PH;k++){pic[4*k]=pic[4*k+1]=pic[4*k+2]=128;pic[4*k+3]=255}
   let right=0
   const rings=[]
@@ -274,7 +275,7 @@ function* magro(head,data,centre,u){
   }
   yield
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('giro',new T.Float32BufferAttribute(giro,3));g.setIndex(new T.BufferAttribute(pos.length/3<65536?new Uint16Array(idx):new Uint32Array(idx),1))
-  const tex=new T.DataTexture(pic,PW,PH,T.RGBAFormat,T.UnsignedByteType);tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;tex.generateMipmaps=true;tex.anisotropy=4;tex.name='Monti • slope and hollows';tex.needsUpdate=true
+  const tex=new T.DataTexture(pic,PW,PH,T.RGBAFormat,T.UnsignedByteType);tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;tex.generateMipmaps=true;tex.anisotropy=4;tex.name='Monti • slope and hollows';tex.needsUpdate=true;sgombera(tex)
   u.montiLie={value:tex};u.montiPunto={value:new T.Vector2(1/PW,1/PH)}
   const m=new Fascio(g,new T.ShaderMaterial({name:'Monti • land',vertexShader:magroVertex,fragmentShader:magroFragment,uniforms:u}),pieces)
   m.name='Monti • 50 m';m.layers.set(7);m.renderOrder=9.6;m.fixed=true;m.userData.note=`${pieces.length} pieces, ${pos.length/3} corners, ${(idx.length/3e3).toFixed(0)} k triangles`

@@ -1,6 +1,7 @@
 // The darkroom's baths: read a scan, decode, flip, resize and pack it. Runs in the
 // workers of sviluppo.js and, where there are none, on the main thread. Every
 // function returns plain RGBA bytes, first row at the bottom as the GPU wants it.
+import {frei} from './frei.js'
 const plain={colorSpaceConversion:'none',premultiplyAlpha:'none'}
 let canvas=null,g=null
 const bench=(w,h)=>{
@@ -39,6 +40,7 @@ const grey=(b,k,n,w,h,to,c)=>{
   if(W===w)g.drawImage(b,-k*W,0);else g.drawImage(b,k*W,0,W,b.height,0,0,w,h)
   const d=g.getImageData(0,0,w,h).data
   for(let i=0;i<d.length;i+=4)to[i+c]=d[i+1]
+  frei(d)
 }
 const tall=new Float32Array(65026).map((_,i)=>Math.sqrt(Math.max(0,1-i/16256.25))) // third part of a normal from the square of the other two
 // {c,n,a,o,d: sources, p: grey pictures in each}: the maps that were asked for, as RGBA bytes like the original files.
@@ -82,7 +84,7 @@ export const baths={
     // (affina.js asks for some of the three only)
     if(diff&&h)for(let j=0;j<diff.length;j+=4)diff[j+3]=h[j]
     if(arm)for(let j=0;j<arm.length;j+=4){arm[j+2]=h[j];arm[j+3]=255}
-    return {diff,nor,arm}
+    frei(h);return {diff,nor,arm}
   },
   // Road scans, two maps to a texture (pave.js).
   async pave({base,max=8192,sheet}){
@@ -90,7 +92,7 @@ export const baths={
       const {diff:colour,disp:h,nor:detail,arm,width,height}=await unfold(sheet,['diff','disp','nor','arm'],true,max)
       if(colour)for(let i=0;i<colour.length;i+=4)colour[i+3]=h[i]
       if(detail)for(let i=0;i<detail.length;i+=4){detail[i+2]=arm[i+1];detail[i+3]=arm[i]}
-      return {width,height,colour,detail}
+      frei(h,arm);return {width,height,colour,detail}
     }
     const all=await scans(base,['diff','disp','nor','arm'],{...plain,imageOrientation:'flipY'}),k=part(max,all[0].width,all[0].height),width=Math.round(all[0].width*k),height=Math.round(all[0].height*k)
     const [colour,h,detail,arm]=all.map(b=>bytes(read(b,width,height)))
@@ -111,6 +113,6 @@ export const baths={
     for(let i=0;i<colour.length;i+=4){
       colour[i]=tone[colour[i]];colour[i+1]=tone[colour[i+1]];colour[i+2]=tone[colour[i+2]];colour[i+3]=a[i]
     }
-    return {colour,normal}
+    frei(a,h);return {colour,normal}
   }
 }

@@ -6,17 +6,36 @@ const plain={colorSpaceConversion:'none',premultiplyAlpha:'none'}
 const lin=Float32Array.from({length:256},(_,i)=>{const c=i/255;return c<.04045?c/12.92:((c+.055)/1.055)**2.4})
 const enc=Uint8Array.from({length:8193},(_,i)=>{const x=i/8192;return Math.round(255*(x<.0031308?x*12.92:1.055*x**(1/2.4)-.055))})
 const context=(w,h)=>new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})
+// The atlases keep numbers in transparent texels too: the colour around every leaf, the pattern of the puddles. A canvas and ImageDecoder both give those back as black (up to
+// version 11.1 the package had them so: hardly a puddle on any road, leaves that went dark toward their edges and with distance). So a PNG with alpha is read here byte by byte,
+async function bytewise(blob){
+  const b=new Uint8Array(await blob.arrayBuffer()),v=new DataView(b.buffer),w=v.getUint32(16),h=v.getUint32(20),parts=[];if(b[24]!==8||b[28])throw Error('a PNG of another kind')
+  for(let i=8;i<b.length;){const n=v.getUint32(i);if(String.fromCharCode(...b.subarray(i+4,i+8))==='IDAT')parts.push(b.subarray(i+8,i+8+n));i+=12+n}
+  const r=new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()),s=w*4,o=new Uint8ClampedArray(s*h),q=new Uint8Array(o.buffer)
+  for(let y=0,p=0,i=0;y<h;y++){
+    const f=r[p++]
+    for(let x=0;x<s;x++,p++,i++){
+      const a=x>3?q[i-4]:0,u=y?q[i-s]:0
+      if(f===0)q[i]=r[p];else if(f===1)q[i]=r[p]+a;else if(f===2)q[i]=r[p]+u;else if(f===3)q[i]=r[p]+(a+u>>1)
+      else{const c=x>3&&y?q[i-s-4]:0,e=a+u-c,A=Math.abs(e-a),B=Math.abs(e-u),C=Math.abs(e-c);q[i]=r[p]+(A<=B&&A<=C?a:B<=C?u:c)}
+    }
+  }
+  return {w,h,data:o}
+}
+// and a WebP with alpha goes over a texture, which keeps them.
+let gl=null
+async function texture(blob){
+  const b=await createImageBitmap(blob,plain),w=b.width,h=b.height;gl??=new OffscreenCanvas(1,1).getContext('webgl2');if(!gl)throw Error('no WebGL 2 for a WebP with alpha')
+  const x=gl.createTexture(),f=gl.createFramebuffer(),q=new Uint8Array(w*h*4);gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,b);b.close()
+  gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,x,0);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,q);const bad=gl.getError();gl.deleteFramebuffer(f);gl.deleteTexture(x)
+  if(bad)throw Error('WebGL '+bad);return {w,h,data:new Uint8ClampedArray(q.buffer)}
+}
 // RGBA bytes of a picture at w pixels across; the game's own way of making it smaller (sviluppo-bagni.js).
 async function pixels(url,w){
   const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status)
   const blob=await r.blob(),head=new Uint8Array(await blob.slice(0,32).arrayBuffer()),png=head[0]===0x89,webp=head[0]===0x52
-  // Where transparent texels still carry data a canvas would lose it: read those with the decoder itself.
-  if(png&&head[25]===6||webp){
-    const d=new ImageDecoder({data:await blob.arrayBuffer(),type:png?'image/png':'image/webp',premultiplyAlpha:'none',colorSpaceConversion:'none'}),{image:f}=await d.decode()
-    const W=f.displayWidth,H=f.displayHeight,data=new Uint8ClampedArray(W*H*4)
-    await f.copyTo(data,{format:'RGBA',colorSpace:'srgb'});f.close();d.close()
-    return {w:W,h:H,data}
-  }
+  if(png&&head[25]===6)return bytewise(blob)
+  if(webp)return texture(blob)
   let b=await createImageBitmap(blob,plain)
   if(w&&w<b.width){const h=Math.round(b.height*w/b.width);b.close();b=await createImageBitmap(blob,{...plain,resizeWidth:w,resizeHeight:h,resizeQuality:'high'})}
   const g=context(b.width,b.height);g.drawImage(b,0,0);const o={w:b.width,h:b.height,data:g.getImageData(0,0,b.width,b.height).data};b.close();return o

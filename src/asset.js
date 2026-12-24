@@ -1,4 +1,5 @@
 import {pacco,holds,bytes} from './deposito.js'
+import {frei} from './frei.js'
 // The portable build injects Blob URLs before the game module runs.
 // The regular website resolves the same paths relative to its index.
 function key(path){return path.replace(/^\.\//,'')}
@@ -43,9 +44,14 @@ export function packedModels(index,request){
   }
 }
 
+// What lies in a pack, with the words of a Response that its readers use. (A true one copies everything twice more.) It is read once, like any other.
+const fund=b=>({ok:true,status:200,headers:new Headers(),
+  arrayBuffer:async()=>b.byteLength===b.buffer.byteLength?b.buffer:b.slice().buffer,
+  blob:async()=>{const out=new Blob([b]);frei(b);return out},
+  text:async()=>new TextDecoder().decode(b),json:async()=>JSON.parse(new TextDecoder().decode(b)),get body(){return new Blob([b]).stream()}})
 let pooled
 export function binary(path){
-  if(holds(path))return bytes(path).then(b=>new Response(b)) // itch.io edition
+  if(holds(path))return bytes(path).then(fund) // itch.io edition
   if(pooled===undefined){
     const content=globalThis.document?.getElementById?.('strada-packs')?.textContent
     pooled=content?packedModels(JSON.parse(content),url=>fetch(url)):null

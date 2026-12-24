@@ -1,5 +1,6 @@
 import {STAGE,sections,timeStr,storeKey} from './route.js'
 import {mark} from './fisica.js'
+import {stacco} from './stacco.js'
 
 const key=storeKey(mark('empire-autumn-sectors-1'))
 const full=sections.length
@@ -49,7 +50,7 @@ export class SectorBook {
   notice(s,trial,pref){
     const last=this.outcome(s,trial,pref).rows.at(-1)
     if(!last)return ''
-    return 'Sector '+s.sector+'   ·   '+timeStr(last.elapsed)+(last.delta!=null?'   '+diff(last.delta)+' s':'')
+    return 'Sector '+s.sector+stacco+timeStr(last.elapsed)+(last.delta!=null?stacco+diff(last.delta)+' s':'')
   }
   table(s,trial,p){
     const result=s.finished&&this.result?this.result:this.outcome(s,trial,p.rival)

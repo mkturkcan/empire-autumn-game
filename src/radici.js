@@ -16,7 +16,7 @@ import * as T from 'three'
 import {common} from './light.js'
 import {real} from './route.js'
 import {mix as flora} from './miscela.js'
-import {lite,ricche} from './leggero.js'
+import {lite,ricche,apparecchio} from './leggero.js'
 import {sorteggioGLSL,fustoGLSL} from './fogliame.js'
 import {cortecciaUniforms,cortecciaGLSL,tondoGLSL} from './corteccia.js'
 import {foliageMaps} from './vegetation.js'
@@ -30,7 +30,8 @@ import * as Opera from './radice-opera.js?worker&inline'
 // million triangles; Cinematic by the clock).
 const QUANTI={Low:[0,70],Auto:[22,130],Medium:[10,90],High:[22,140],'X-High':[36,200],Ultra:[52,280],Cinematic:[60,320]}
 // The light game of a strong Mac (`ricche`): the nearest feet with their roots, in a mesh of a quarter of the triangles (radice.js, MEZZO), all others a bare sleeve.
-const RICCA=[14,76],NETTO=ricche?12:22,TOP=[72,360],R0=[.36,.3,.17,.3,.19]
+const NUDE=lite&&!ricche // (the light game but its rich form: bare sleeves only, nothing of the fine feet is ever drawn)
+const RICCA=apparecchio.feet,NETTO=ricche?12:22,TOP=[72,360],R0=[.36,.3,.17,.3,.19]
 
 export const terraGLSL=/*glsl*/`
 uniform highp sampler2D capN,capF;
@@ -369,14 +370,14 @@ export class Radici{
     groundUniforms(u)
     this.ready=false;this.seen={};this.cut=this.cut2=this.cut3=0;this.bins=new Uint16Array(256)
     const tex=s=>{const t=new T.DataTexture(new Float32Array(4*LARGA*righe(s)*TOTALE),LARGA,righe(s)*TOTALE,T.RGBAFormat,T.FloatType);t.name='Radici points';return t}
-    this.near=tex(VICINO);this.far=tex(LONTANO)
+    this.near=NUDE?new T.DataTexture(new Float32Array(4),1,1,T.RGBAFormat,T.FloatType):tex(VICINO);this.far=tex(LONTANO)
     this.shade=new T.DataArrayTexture(new Uint8Array(2*OMBRA*OMBRA*TOTALE),OMBRA,OMBRA,TOTALE);Object.assign(this.shade,{format:T.RGFormat,type:T.UnsignedByteType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,name:'Radici shade'})
     const N=erba.near,F=erba.far
     this.own={capN:{value:N.cap.texture},capF:{value:F.cap.texture},frameN:{value:N.frame},frameF:{value:F.frame},raggio:{value:75},pixel:{value:.0005},taglio:{value:100},limite:{value:new T.Vector2(1e4,1e4)},soli:{value:0}}
     const mat=(points,s,o)=>new T.ShaderMaterial({name:'Radici',uniforms:{...u,...foliageMaps(),...this.own,...o,ceppo:{value:points},rows:{value:righe(s)}},vertexShader:vertex,fragmentShader:fragment})
     const quadro=[],qi=[],S=NETTO
     for(let j=0;j<=S;j++)for(let i=0;i<=S;i++){quadro.push(2*i/S-1,2*j/S-1);if(i&&j){const b=j*(S+1)+i,a=b-S-1;qi.push(a-1,b-1,a,a,b-1,b)}}
-    this.lods=[stuolo(indici(VICINO),TOP[0]),stuolo(indici(LONTANO),TOP[1])]
+    this.lods=[stuolo(NUDE?[0,0,0]:indici(VICINO),NUDE?1:TOP[0]),stuolo(indici(LONTANO),TOP[1])]
     const add=(l,m,name,order)=>{const o=new T.Mesh(l.g,m);o.name=name;o.frustumCulled=false;o.matrixAutoUpdate=false;o.layers.set(7);o.renderOrder=order;o.visible=false;l.o=o;this.root.add(o)}
     add(this.lods[0],mat(this.near,VICINO),'Radici • near',2.2);add(this.lods[1],mat(this.far,LONTANO,ricche?{soli:{value:1}}:null),'Radici • far',2.3)
     this.plain=(LONTANO.A*(LONTANO.B-1))*6
@@ -389,7 +390,7 @@ export class Radici{
   grow(){
     let left=TOTALE
     const take=({v,near,far,shade})=>{
-      this.near.image.data.set(near,v*near.length);this.far.image.data.set(far,v*far.length);this.shade.image.data.set(shade,v*shade.length)
+      if(!NUDE)this.near.image.data.set(near,v*near.length);this.far.image.data.set(far,v*far.length);this.shade.image.data.set(shade,v*shade.length)
       if(--left)return
       for(const t of [this.near,this.far,this.shade]){t.needsUpdate=true;sgombera(t)}
       this.ready=true;this.seen={}

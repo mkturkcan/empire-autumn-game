@@ -6,13 +6,13 @@
 // within forty metres of the road.
 import * as T from 'three'
 import {real,routeName} from './route.js'
-import {lite,rich} from './leggero.js'
+import {lite,rich,lavish} from './leggero.js'
 import {common} from './light.js'
 import {poseGLSL,luceGLSL} from './neve.js'
 import {groundUniforms} from './terreno.js'
 import {PIETRA,pietraGLSL} from './litica.js'
 import {gira} from './capofila.js'
-import {crostaRicca,granaGLSL} from './ricca.js'
+import {crostaRicca,granaGLSL,veloGLSL} from './ricca.js'
 import {stille} from './stille.js'
 
 export const crostaVertex=/*glsl*/`
@@ -58,7 +58,7 @@ varying vec3 gaze;
 flat varying float block;
 flat varying vec3 mean0,mean1;
 flat varying vec4 tilt;
-${pietraGLSL}${poseGLSL}${luceGLSL}${granaGLSL}// One scan, turned by R, as colour over its mean with height, and its slope
+${pietraGLSL}${poseGLSL}${luceGLSL}${veloGLSL}${granaGLSL}// One scan, turned by R, as colour over its mean with height, and its slope
 // turned back into the plane of the face.
 vec4 scan(vec2 q,vec2 dx,vec2 dy,mat2 R,float k,vec2 o,float layer,vec3 mean,out vec2 slope){
   vec3 at=vec3(R*q*k+o,layer);
@@ -278,7 +278,7 @@ void main(){
     nr=safeNorm(mix(nr,n,.55*runs));
   }
   float wet=sat(fell*(.74+.26*skin.y)+water*.85*(1.-snow));
-  col=max(vec3(0.),mix(vec3(dot(col,LUM)),col,1.+.35*fell))*mix(1.,${BEDS?'.42':'.33'},wet*(1.-.5*water))*(1.-.45*runs);
+  col=max(vec3(0.),mix(vec3(dot(col,LUM)),col,1.+.35*fell))*mix(1.,${BEDS?'.38':'.29'},wet*(1.-.5*water))*(1.-.38*runs);
 
   float lit=surfaceLight(P+n*(.02+.04*(1.-sat(dot(n,sun)))),n);
   float diff=sat(dot(nr,sun))*smoothstep(-.18,.06,dot(n,sun))*mix(cave,1.,.5);
@@ -291,8 +291,9 @@ void main(){
   // (a film on rough grain throws the sun every way: only where water runs is there a mirror. With the full lobe a low
   // sun that the wall sends to the eye gave back more than the wetness took away, and the rock looked dry; and under a
   // grey sky the streaks shone brighter than the stone, like whitewash: running water is darker than what it runs over)
-  float rim=pow(1.-sat(dot(nr,view)),5.);
-  col=col*light+keyLight*gloss*lit*diff+ambientLight(reflect(-view,nr),P)*ao*mix(.012,.1,wet)*(.25+rim)*(1.+fell*.4*(.3+2.*smoothstep(-.1,.7,nr.y)+runs));
+  // (what the film mirrors: ricca.js, velo())
+  vec3 amb=ambientLight(nr,P)*ao,nf=safeNorm(mix(nr,n,.5*wet));
+  col=col*light+keyLight*gloss*lit*diff+mix(amb*.012*(.25+pow(1.-sat(dot(nf,view)),5.)),velo(view,nf,r,amb),wet);
   // (a tread is no table: the snow on it lies in swells, and thins out grey toward its rim)
   if(snow>.004){vec2 onda=((flat1.rb-.5)*.75+(flat2.rb-.5)*.42)*smoothstep(.55,.85,n.y);col=mix(col,neveLuce(P,safeNorm(mix(nr,n,.6)+vec3(onda.x,0.,onda.y)),lit,mix(ao,1.,.3)*mix(.5,1.,skin.y)*(1.+.5*(flat1.g-.5)*smoothstep(.55,.85,n.y))),snow);}
   gl_FragColor=vec4(aerial(col,P),1.);
@@ -368,8 +369,9 @@ export function crostaMaterial(u){
 // every second row and column, then every fourth: by how far the preset shows
 // the road (terrainReach: 774 m on Low, 1490 m on Cinematic). Over the last metres before a change the corners slide onto the coarser mesh (rupe.js, verso),
 // a whole wall at a time: it used to jump, in one picture, by up to a third of white.
-export function crostaMesh(packet,material,u){
-  const eye=u.eyePos,span=u.terrainReach
+// (the form is made in a function of its own: a wall draws with a little function that lives as long as the wall, and what the maker's helpers have hold of would live as long.
+// So every wall kept all of its lists in the page, 20 MB on the cliffs of NY-218, though they had long been on the card)
+function forma(packet){
   const g=new T.BufferGeometry(),n=new T.BufferAttribute(packet.normal,4,true)
   g.setAttribute('position',new T.BufferAttribute(packet.position,3));g.setAttribute('normal',n);g.setAttribute('norma',n)
   g.setAttribute('uv',new T.BufferAttribute(packet.uv,2));g.setAttribute('pelle',new T.BufferAttribute(packet.pelle,4,true));g.setAttribute('segno',new T.BufferAttribute(packet.segno,4,true))
@@ -377,7 +379,10 @@ export function crostaMesh(packet,material,u){
   more('passo',Int16Array,4);more('norma2',Int8Array,4);more('pelle2',Uint8Array,4);more('segno2',Uint8Array,4);more('uv2',Int16Array,2)
   g.setIndex(new T.BufferAttribute(gira(packet.index),1)) // (the corner that names the block comes first)
   g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(packet.center),packet.radius)
-  const m=new T.Mesh(g,material),{lod}=packet,c=g.boundingSphere
+  return g
+}
+export function crostaMesh(packet,material,u){
+  const eye=u.eyePos,span=u.terrainReach,g=forma(packet),m=new T.Mesh(g,material),{lod}=packet,c=g.boundingSphere
   m.name='rock';m.renderOrder=7;m.userData.own=true;m.userData.lod=lod // (which part of the index is which level: rullo.js)
   const level=k=>{if(g.drawRange.start!==lod[2*k]||g.drawRange.count!==lod[2*k+1])g.setDrawRange(lod[2*k],lod[2*k+1])}
   let near=0
@@ -385,7 +390,7 @@ export function crostaMesh(packet,material,u){
     // (shadows by the mesh that is on the screen, the wide one by the coarsest)
     if(camera.isOrthographicCamera)return level(camera.right-camera.left>300?2:near)
     const e=eye.value,d=Math.hypot(e.x-c.center.x,e.y-c.center.y,e.z-c.center.z)-c.radius,k=Math.min(1,Math.max(0,(span.value.x-774)/716))
-    const a=rich?112+60*k:lite?23+60*k:28+105*k,b=rich?285+120*k:lite?115+120*k:115+230*k,ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),x=d<a?ease((d-a)/Math.max(12,.28*a)+1):0,y=d>=a&&d<b?ease((d-b)/(.25*b)+1):0,p=u.passi.value
+    const a=lavish?112+60*k:lite?23+60*k:28+105*k,b=lavish?285+120*k:lite?115+120*k:115+230*k,ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),x=d<a?ease((d-a)/Math.max(12,.28*a)+1):0,y=d>=a&&d<b?ease((d-b)/(.25*b)+1):0,p=u.passi.value
     // (the driver's mirrors, and all of the light game's: the wall farther behind instead of one full of corners that nobody can see in there, specchietto.js)
     near=d<a?u.passId?.value>(lite?.5:1.2)&&u.passId.value<2?1:0:d<b?1:2;level(near)
     // (most walls are far from any change, then nothing is sent. Asked is the material this wall is drawn with: one that stands whole wears another, pieno.js,

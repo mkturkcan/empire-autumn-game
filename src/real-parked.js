@@ -130,7 +130,8 @@ function posa(spots){
 }
 
 export function realParked(scene,trafficData,u,common,root){
-  const spots=collect(root).filter(t=>trafficData[t.variant]),live=new Map(),pool=new Map(),sosta=new Sosta(scene,trafficData,u,common,spots)
+  const all=collect(root),da=TIPI.map(q=>q[0]).filter(v=>trafficData[v]);if(da.length)for(const t of all)if(!trafficData[t.variant])t.variant=da[Math.abs(Math.round(7*t.x+3*t.z))%da.length] // (a small machine has brought fewer bodies)
+  const spots=all.filter(t=>trafficData[t.variant]),live=new Map(),pool=new Map(),sosta=new Sosta(scene,trafficData,u,common,spots)
   const release=(t,car)=>{car.removeFromParent();if(!pool.has(t.variant))pool.set(t.variant,[]);pool.get(t.variant).push(car);live.delete(t)}
   const stand=t=>{
     const car=pool.get(t.variant)?.pop()??new Motor(trafficData[t.variant],u,common,t.tint)

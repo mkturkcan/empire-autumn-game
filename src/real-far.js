@@ -18,12 +18,16 @@ import {alpineFar} from './alpine.js'
 import {highland,forestUniforms} from './crinale.js'
 import {sink} from './balze.js'
 import {schiarisci,Fascio,sottile,BLOCK} from './fascio.js'
+import {Elenco} from './elenco.js'
 import {intera} from './primo.js'
 import {Orizzonte} from './orizzonte.js'
+import {sgombera} from './sgombero.js'
+import {base64} from './base64.js'
+import {frei,nur} from './frei.js'
 
 export {bareGLSL} from './pendio.js'
 
-const decode=s=>{const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));return new Int16Array(b.buffer)}
+const decode=s=>new Int16Array(base64(s).buffer)
 // Standing water: the survey is hydro-flattened, a lake is one height to the
 // centimetre. Patches of equal samples with their rim; least counts the inner ones.
 function lakes(y,w,h,least,mapped=null){
@@ -59,7 +63,7 @@ function shore(water,w,h){
     }
     ;[a,b]=[b,a]
   }
-  return a
+  frei(b);return a
 }
 // The coarse grid and the frame where the fine one hands over to it: the
 // outermost lines of its lattice inside the survey (the lattices share their
@@ -168,9 +172,9 @@ function* farLean(u,whole){
     }else{z[k]=onGrid(bed,x,q);dot(4*(j*PW+i),blend(sl,2,0,x,q),blend(sl,2,1,x,q),blend(wideLake,1,0,x,q),128)}
   }}
   for(let k=0;k<wide;k++)dot(4*((k/g.w|0)*PW+W+1+k%g.w),sl[2*k],sl[2*k+1],wideLake[k],cavo(g.y,g.w,g.h,k%g.w,k/g.w|0,1,.25))
-  const pos=[],road=[],idx=[],pieces=[],own=new Int32Array(2*n).fill(-1),blocks=yield* schiarisci({w:W,h:H,z,cell:step,pin:k=>pins[k]===1,near,flip:true})
+  const pos=new Elenco(Float32Array),road=new Elenco(Float32Array),idx=new Elenco(Uint32Array),pieces=[],own=new Int32Array(2*n).fill(-1),blocks=yield* schiarisci({w:W,h:H,z,cell:step,pin:k=>pins[k]===1,near,flip:true})
   const vert=(x,h,q,d=-1e5,l=1e3)=>{pos.push(x,h,q);road.push(d,l);return pos.length/3-1}
-  const ball=(from,levels)=>{const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let k=from;k<idx.length;k++)for(let e=0;e<3;e++){const v=pos[3*idx[k]+e];if(v<lo[e])lo[e]=v;if(v>hi[e])hi[e]=v}
+  const ball=(from,levels)=>{const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let k=from;k<idx.length;k++)for(let e=0;e<3;e++){const v=pos.a[3*idx.a[k]+e];if(v<lo[e])lo[e]=v;if(v>hi[e])hi[e]=v}
     return {x:.5*(lo[0]+hi[0]),y:.5*(lo[1]+hi[1])-25,z:.5*(lo[2]+hi[2]),r:.5*Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])+40,levels}}
   // (the finest level of every piece first, one after another: whoever draws the mesh by itself, filo.js, gets the whole land once)
   const put=list=>{const start=idx.length;for(const id of list){let v=own[id];if(v<0){const k=id%n,i=k%W,j=k/W|0,s=by.get(k)??[],deep=id>=n?Math.max(2,Math.min(12,near[k]*.004)):0;v=own[id]=vert(X0+i*step,z[k]-deep,Z0+j*step,...s)}idx.push(v)}return {start,count:idx.length-start}}
@@ -193,10 +197,10 @@ function* farLean(u,whole){
   const finest=idx.length
   for(const b of blocks){yield;pieces.push({...b.ball,levels:b.levels.map(({e,idx:l},k)=>({e,...k?put(l):b.fine}))})}
   yield
-  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));yield
-  const pair=new T.InterleavedBuffer(new Float32Array(road),2);geo.setAttribute('survey',new T.InterleavedBufferAttribute(pair,1,0));geo.setAttribute('via',new T.InterleavedBufferAttribute(pair,1,1))
-  yield;geo.setIndex(new T.BufferAttribute(new Uint32Array(idx),1));geo.setDrawRange(0,finest);yield
-  const tex=new T.DataTexture(pic,PW,PH,T.RGBAFormat,T.UnsignedByteType);tex.minFilter=tex.magFilter=T.LinearFilter;tex.generateMipmaps=false;tex.name='Skyline • slope and lakes';tex.needsUpdate=true
+  const geo=new T.BufferGeometry();geo.userData.sola=true;geo.setAttribute('position',new T.BufferAttribute(pos.fine(),3))
+  const pair=new T.InterleavedBuffer(road.fine(),2);geo.setAttribute('survey',new T.InterleavedBufferAttribute(pair,1,0));geo.setAttribute('via',new T.InterleavedBufferAttribute(pair,1,1))
+  yield;geo.setIndex(new T.BufferAttribute(idx.fine(),1));geo.setDrawRange(0,finest);frei(low,sl,z,near,pins,own,at,lake,wideLake);nur(pic);yield
+  const tex=new T.DataTexture(pic,PW,PH,T.RGBAFormat,T.UnsignedByteType);tex.minFilter=tex.magFilter=T.LinearFilter;tex.generateMipmaps=false;tex.name='Skyline • slope and lakes';tex.needsUpdate=true;sgombera(tex)
   Object.assign(u,{farLie:{value:tex},farFine:{value:new T.Vector4(X0,Z0,1/step,0)},farWide:{value:new T.Vector4(g.x0,g.z0,1/g.step,W+1)},farSize:{value:new T.Vector4(W-1,H-1,1/PW,1/PH)}})
   const mat=new T.ShaderMaterial({name:'Skyline • survey ground',vertexShader:lieVertex,fragmentShader:common+lontanoLieve.replace(lieHead,()=>lieFragment).replace(lieMain,()=>lieMain+'\n  vec4 lie_=lie(),vFar=vec4(lie_.z,(lie_.w-.502)*32.,0.,0.);vec3 N=vec3(lie_.x*2.00787-1.00393,0.,lie_.y*2.00787-1.00393);N.y=sqrt(max(.0025,1.-dot(N,N)));'),uniforms:u,defines:sea?{LONTANO:1,BASIN:1}:{LONTANO:1}})
   const m=new Fascio(geo,mat,pieces),root=new T.Group();m.name='Skyline • 20 m';m.layers.set(7);m.renderOrder=8;m.userData.part=true;m.userData.whole=whole;m.land=orizzonte()
@@ -220,6 +224,7 @@ function farMesh(u){
       toRoad(pos[3*k],pos[3*k+2],t);survey[k]=t.d;via[3*k]=t.l
     }
   }
+  frei(lake)
   // In tiles of 640 m (light game 1280 m) that the camera can leave out. In one piece all 856,000 triangles of ny23a went through the vertex program every frame.
   const sea=real.water!=null,rim=coarse?.rim,tiles=new Map(),side=lite?6:5
   for(let j=1;j<h;j++)for(let i=1;i<w;i++){
